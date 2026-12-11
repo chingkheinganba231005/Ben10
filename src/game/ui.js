@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 const $ = (id) => document.getElementById(id);
-const COLORS = { Ben: '#7dff4a', Gwen: '#ff8a4a', 'Grandpa Max': '#ffd25a', Heatblast: '#ff9a3a', '???': '#9fd3ff' };
+const COLORS = { Ben: '#7dff4a', Gwen: '#ff8a4a', 'Grandpa Max': '#ffd25a', Heatblast: '#ff9a3a', '???': '#9fd3ff', Vilgax: '#9be37a', Pilot: '#8fd8ff' };
 
 export class UI {
   constructor(input) {

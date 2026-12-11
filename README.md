@@ -6,7 +6,8 @@ Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textur
 > This is the first **vertical slice**, meant to be reviewed before story and mechanics are built out one piece at a time.
 
 ## What's in scene 1
-1. **Intro cutscene.** The camp at dusk: Grandpa Max cooks his weird food, Gwen blogs, and Ben sulks.
+0. **Prologue** (hold Esc / Start / tap-and-hold to skip it). A cold open in orbit above Earth: a small courier ship runs from a huge warship, launches a pod towards the night side of the planet and is destroyed; the pod burns down through the atmosphere. Then the title card, and the Rust Bucket's night drive to the campsite with opening credits.
+1. **Intro cutscene.** The camp later that night: Grandpa Max cooks his weird food, Gwen blogs, and Ben sulks.
 2. **Firewood.** Gather 3 bundles around the clearing. You can also talk to Gwen and Max.
 3. **Forest trail.** Walk the trail until green flashes light up the sky and something crashes in the woods.
 4. **Crash site.** A smoking crater with an alien pod. The pod opens and the Omnitrix jumps onto Ben's wrist.
@@ -49,7 +50,7 @@ src/
   world/       terrain (heightmap + splat-blended PBR ground + crater), sky, forest/grass, RV, pod, layout
   characters/  VRM character (recolouring, mocap animation layers, face), anim (retargeted clip runtime), Omnitrix, Heatblast
   fx/          particle pools (fire, smoke, embers)
-  game/        player controller, camera rig, cutscene director, story/missions, HUD
+  game/        player controller, camera rig, cutscene director, prologue (space battle + drive), story/missions, HUD
 public/assets/ models, textures, HDRI, VRM characters, animations, sounds (see CREDITS.md)
 tools/        retarget.py — converts the Quaternius animation library to public/assets/anim/
 ```

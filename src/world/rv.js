@@ -173,6 +173,7 @@ export function buildRV() {
   for (const zz of [0.95, -0.95]) add(new THREE.CylinderGeometry(0.025, 0.025, 4.8, 8), chrome, -2.0, 3.45, zz, 0, 0, Math.PI / 2, false);
   // ---------- chassis & wheels ----------
   add(new THREE.BoxGeometry(8.2, 0.35, 2.0), darkMetal, 0, 0.42, 0);
+  const wheels = [];
   const wheel = (x, z) => {
     const g = new THREE.Group(); g.position.set(x, 0.5, z);
     const tire = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.16, 18, 40), rubber); tire.castShadow = true;
@@ -180,6 +181,8 @@ export function buildRV() {
     const cap = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), chrome);
     cap.rotation.x = Math.sign(z) * Math.PI / 2; cap.position.z = Math.sign(z) * 0.1;
     g.add(tire, hub, cap);
+    for (const m of [tire, hub, cap]) m.userData.keep = true; // stay separate so the wheels can turn
+    wheels.push(g);
     // fender arch (dark)
     const arch = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.32, 24, 1, true, -Math.PI / 2, Math.PI), darkMetal);
     arch.rotation.x = Math.PI / 2; arch.rotation.y = Math.PI; arch.position.set(x, 0.55, z - Math.sign(z) * 0.06); arch.scale.set(1, 1, 1);
@@ -188,5 +191,6 @@ export function buildRV() {
   wheel(2.9, 1.0); wheel(2.9, -1.0); wheel(-2.6, 1.0); wheel(-2.6, -1.0);
   root.userData.porchLightPos = porch.position.clone().add(new THREE.Vector3(0, -0.15, 0.75));
   root.userData.size = { len: 8.9, width: 2.6 };
+  root.userData.wheels = wheels; root.userData.headMat = headMat; root.userData.tailMat = tail;
   return root;
 }

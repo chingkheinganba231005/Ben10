@@ -3,7 +3,7 @@ import { footprint } from './collide.js';
 import { simplify } from './lod.js';
 import { Tree } from '@dgreenheck/ez-tree';
 import { mulberry32, fbm } from '../core/noise.js';
-import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, RV, distToPolyline, BURN_TARGETS } from './layout.js';
+import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, ROAD_EXT, RV, distToPolyline, BURN_TARGETS } from './layout.js';
 
 // ---------- shared wind injection that works with InstancedMesh ----------
 export const windUniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
@@ -126,6 +126,9 @@ export class Forest {
       this.trees.push({ x: px, z: pz, y: terrain.heightAt(px, pz) - 0.15, rot: rng() * Math.PI * 2, s: sc, v: vi, burnt: false });
       this.colliders.push({ x: px, z: pz, r: this.variants[vi].high.trunkR * sc + 0.08 });
     }
+    // clear the outer road (filtered afterwards so the rest of the forest keeps its layout)
+    const keep = this.trees.map((t) => distToPolyline(t.x, t.z, ROAD_EXT) >= 3.6);
+    this.trees = this.trees.filter((_, i) => keep[i]); this.colliders = this.colliders.filter((_, i) => keep[i]);
 
     // --- instanced meshes (near = high detail, far = low) ---
     this.meshes = this.variants.map((v, i) => {
@@ -288,7 +291,7 @@ export class Grass {
  * of the viewer are drawn; those within `near` use the full mesh (and cast shadows), the rest a simplified one.
  * Call update(viewPos) every frame (it only re-buckets after the viewer moves a few metres).
  */
-export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area, minScale = 0.8, maxScale = 1.3, avoid, sink = 0, colliders, colliderR = 0, colliderShrink = 0.9, castShadow = false, tilt = 0.15, near = 22, far = 80, hiRatio = 1, loRatio = 0.15 }) {
+export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area, minScale = 0.8, maxScale = 1.3, avoid, sink = 0, colliders, colliderR = 0, colliderShrink = 0.9, castShadow = false, tilt = 0.15, near = 22, far = 80, hiRatio = 1, loRatio = 0.15, clear }) {
   const rng = mulberry32(seed);
   const meshes = [];
   sourceRoot.updateMatrixWorld(true);
@@ -301,6 +304,7 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
     const s = minScale + rng() * (maxScale - minScale);
     const y = terrain.heightAt(x, z) - sink * s;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * tilt, rng() * Math.PI * 2, (rng() - 0.5) * tilt));
+    if (clear && clear(x, z)) continue; // checked after the random draws so other instances keep their places
     xforms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s)));
   }
   if (colliders && colliderR) {

@@ -5,7 +5,7 @@ import { Forest, Grass, scatterInstanced, windUniforms } from './vegetation.js';
 import { buildRV } from './rv.js';
 import { CollisionWorld, objectColliders, footprint } from './collide.js';
 import { lodReady, simplifyObject, mergeByMaterial } from './lod.js';
-import { CAMP, FIRE, RV, TABLE, CRASH, CRASH_RADIUS, TRAIL, ROAD, FIREWOOD, BURN_TARGETS, distToPolyline } from './layout.js';
+import { CAMP, FIRE, RV, TABLE, CRASH, CRASH_RADIUS, TRAIL, ROAD, ROAD_EXT, FIREWOOD, BURN_TARGETS, distToPolyline } from './layout.js';
 import { mulberry32 } from '../core/noise.js';
 
 export class World {
@@ -140,7 +140,8 @@ export class World {
     const nearTree = (x, z, r) => this.forest.colliders.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < r * r);
     const fernN = Math.round(900 * this.quality);
     this.scatters = [];
-    const scat = (...a) => this.scatters.push(scatterInstanced(...a));
+    const onDrive = (x, z) => distToPolyline(x, z, ROAD_EXT) < 3.2;
+    const scat = (s, t, src, o) => this.scatters.push(scatterInstanced(s, t, src, { clear: onDrive, ...o }));
     scat(scene, this.terrain, fern, { near: 16, far: 62, loRatio: 0.2, count: fernN, seed: 5, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.9, maxScale: 2.0, avoid: (x, z) => avoidCamp(x, z, 8) || Math.hypot(x - CRASH.x, z - CRASH.y) < CRASH_RADIUS * 1.6 || Math.hypot(x, z + 40) > 145 });
     scat(scene, this.terrain, shrub, { near: 20, far: 95, loRatio: 0.15, count: Math.round(500 * this.quality), seed: 8, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 2.5, maxScale: 5, avoid: (x, z) => avoidCamp(x, z, 10) || Math.hypot(x, z + 40) > 145, colliders: this.colliders, colliderR: 1, colliderShrink: 0.38 });
     scat(scene, this.terrain, branches, { near: 12, far: 45, loRatio: 0.25, count: Math.round(260 * this.quality), seed: 11, area: { x: -10, z: -40, w: 240, d: 240 }, minScale: 0.8, maxScale: 1.4, avoid: (x, z) => avoidCamp(x, z, 6), sink: 0.05 });

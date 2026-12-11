@@ -17,6 +17,11 @@ export const TRAIL = [
   [-28, -52], [-38, -62], [-46, -74], [-52, -84],
 ];
 export const ROAD = [[70, 60], [40, 45], [22, 35], [12, 30]];
+// The forest road beyond the clearing, used by the Rust Bucket's arrival in the prologue.
+// Kept separate from ROAD so the original tree/rock scatter is unchanged; trees on it are hidden afterwards.
+export const ROAD_EXT = [[152, 110], [128, 95], [104, 80], [92, 71], [80, 64], [70, 60]];
+// The Rust Bucket's drive: in along the road, then down the camp spur into the clearing.
+export const DRIVE = [[152, 110], [128, 95], [104, 80], [92, 71], [80, 64], [70, 60], [55, 52], [40, 45], [30, 39.5], [22, 35], [15.5, 31], [11.6, 25], [9.6, 18], [8.7, 11.5], [8.4, 6.5]];
 
 // Firewood pickup spots (first objective)
 export const FIREWOOD = [
@@ -30,6 +35,19 @@ export const METEOR_TRIGGER = new THREE.Vector2(-15, -28);
 export const BURN_TARGETS = [
   new THREE.Vector2(-44, -96), new THREE.Vector2(-66, -80), new THREE.Vector2(-70, -102), new THREE.Vector2(-50, -108),
 ];
+
+/** Closest point on a polyline: [x, z, distance]. */
+export function closestOnPolyline(x, z, pts) {
+  let best = Infinity, bx = 0, bz = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [cx, cz] = pts[i + 1];
+    const dx = cx - ax, dz = cz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    const px = ax + dx * t, pz = az + dz * t, d = (px - x) ** 2 + (pz - z) ** 2;
+    if (d < best) { best = d; bx = px; bz = pz; }
+  }
+  return [bx, bz, Math.sqrt(best)];
+}
 
 export function distToPolyline(x, z, pts) {
   let best = Infinity;

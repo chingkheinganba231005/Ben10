@@ -15,6 +15,10 @@ Textures inside the VRM files were downscaled to 1024 px for mobile.
 - Textures: `forest_ground_04`, `forest_leaves_04`, `dirt_floor`, `burned_ground_01`, `pine_bark`
 - HDRI: `moonlit_golf`
 
+## Space (prologue)
+- Earth day, night-lights, specular and cloud maps (`public/assets/textures/space/`): NASA imagery (Blue Marble / Earth at Night, public domain), in the downscaled versions shipped with the [three.js examples](https://github.com/mrdoob/three.js/tree/r180/examples/textures/planets) (MIT).
+- The warship, courier ship, stars and Milky Way are built procedurally in `src/game/space.js`.
+
 ## Trees
 - [EZ-Tree](https://github.com/dgreenheck/ez-tree) procedural tree generator by Daniel Greenheck — MIT (bark & leaf textures bundled with the library).
 
@@ -30,6 +34,8 @@ Textures inside the VRM files were downscaled to 1024 px for mobile.
 | `omni_transform.mp3`, `omni_beep1-3.mp3`, `laser.mp3` | "50 CC0 Sci-Fi SFX" by rubberduck — OpenGameArt | CC0 |
 | `meteor_rumble.mp3` | "rumble fx" by cinameng — OpenGameArt | CC0 |
 | `whoosh.mp3` | "Air whoosh" by pyranostudios — OpenGameArt | CC0 |
+| `rv_engine.wav`, `rv_engine_off.mp3`, `rv_brake.mp3`, `rv_door.mp3` | "Car Sound Effects Pack" by GGBotNet — OpenGameArt (engine loop trimmed into a seamless loop) | CC0 |
+| `ship_engine.wav` | "Rocket Engine" by theMinesAreShakin — OpenGameArt (made loopable) | CC0 |
 
 ## Music
 | File | Track | Author | License |

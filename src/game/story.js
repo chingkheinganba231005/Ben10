@@ -42,6 +42,7 @@ export class Story {
     this.placeNPCs();
     g.player.placeAt(RV.x - 2.2, RV.z + 3.6, Math.PI * 0.85);
     g.rig.snapBehind(g.player.yaw);
+    if (g.prologue) { await g.prologue.run(); this.fromPrologue = true; g.prologue = null; }
     await this.intro();
     this.state = 'firewood';
     this.g.ui.objective('Gather firewood (0/3)');
@@ -57,7 +58,8 @@ export class Story {
     d.cut(HV(-2, 44, 5), HV(0.5, 0, 1.5), 50); // high above the clearing, looking down on camp
     ui.fade(0, 2500);
     audio.startMusic('calm');
-    ui.caption('Summer Vacation', 'Night one · somewhere deep in the woods', 4200);
+    if (this.fromPrologue) ui.caption('Later that night', 'Night one · somewhere deep in the woods', 4200);
+    else ui.caption('Summer Vacation', 'Night one · somewhere deep in the woods', 4200);
     await d.move(HV(-6, 4.5, 9.5), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-3.5, 25, 6.5), HV(-5, 11, 8.5)] });
     // Grandpa at the fire
     const mp = max.root.position;

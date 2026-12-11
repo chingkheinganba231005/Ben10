@@ -1,22 +1,30 @@
 import * as THREE from 'three';
 import { fbm, smoothstep, lerp } from '../core/noise.js';
-import { WORLD_SIZE, TERRAIN_RES, CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, distToPolyline } from './layout.js';
+import { WORLD_SIZE, TERRAIN_RES, CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, ROAD_EXT, distToPolyline, closestOnPolyline } from './layout.js';
 
 const N = TERRAIN_RES + 1;
 const HALF = WORLD_SIZE / 2;
 const CELL = WORLD_SIZE / TERRAIN_RES;
 
-function baseHeight(x, z) {
+function rawHeight(x, z, dExt) {
   let h = fbm(x * 0.0075 + 3.1, z * 0.0075 - 1.7, 5) * 16 + fbm(x * 0.035, z * 0.035, 3) * 1.6;
-  // enclosing hills at the edges of the playable valley
+  // enclosing hills at the edges of the playable valley, with a pass cut for the road
   const r = Math.hypot(x, z + 40);
-  h += smoothstep(110, 175, r) * 26;
+  h += smoothstep(110, 175, r) * 26 * (1 - 0.75 * (1 - smoothstep(6, 40, dExt)));
+  return h;
+}
+
+function baseHeight(x, z) {
+  const [cx, cz, dExt] = closestOnPolyline(x, z, ROAD_EXT);
+  let h = rawHeight(x, z, dExt);
+  // the outer road is graded flat across its width
+  if (dExt < 6.5) h = lerp(rawHeight(cx, cz, 0), h, smoothstep(2.2, 6.5, dExt));
   // gentle flattening of the campsite clearing
   const dc = Math.hypot(x - CAMP.x, z - CAMP.y);
   const campH = fbm(3.1, -1.7, 5) * 16 * 0.6;
   h = lerp(campH, h, smoothstep(13, 34, dc));
   // trail: soften the micro detail
-  const dt = Math.min(distToPolyline(x, z, TRAIL), distToPolyline(x, z, ROAD));
+  const dt = Math.min(distToPolyline(x, z, TRAIL), distToPolyline(x, z, ROAD), distToPolyline(x, z, ROAD_EXT));
   h -= (1 - smoothstep(0, 3.5, dt)) * 0.15;
   // flatten crash site surroundings so the crater reads well
   const dk = Math.hypot(x - CRASH.x, z - CRASH.y);
@@ -60,7 +68,7 @@ export class Terrain {
     const s = this.splat;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const x = -HALF + i * CELL, z = -HALF + j * CELL, k = (j * N + i) * 4;
-      const dt = Math.min(distToPolyline(x, z, TRAIL), distToPolyline(x, z, ROAD) * 0.8);
+      const dt = Math.min(distToPolyline(x, z, TRAIL), distToPolyline(x, z, ROAD) * 0.8, distToPolyline(x, z, ROAD_EXT) * 0.8);
       const dc = Math.hypot(x - CAMP.x, z - CAMP.y);
       const n1 = fbm(x * 0.15, z * 0.15, 3);
       let dirt = Math.max(1 - smoothstep(0.9 + n1 * 0.6, 2.4 + n1, dt), (1 - smoothstep(5 + n1 * 3, 11 + n1 * 3, dc)) * 0.92);

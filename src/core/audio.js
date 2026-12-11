@@ -6,6 +6,7 @@ const FILES = {
   stepLeaves1: 'step_leaves1.mp3', stepLeaves2: 'step_leaves2.mp3', stepDirt1: 'step_dirt1.mp3', stepDirt2: 'step_dirt2.mp3',
   omniTransform: 'omni_transform.mp3', omniBeep1: 'omni_beep1.mp3', omniBeep2: 'omni_beep2.mp3', omniBeep3: 'omni_beep3.mp3',
   rumble: 'meteor_rumble.mp3', whoosh: 'whoosh.mp3', laser: 'laser.mp3',
+  rvEngine: 'rv_engine.wav', rvOff: 'rv_engine_off.mp3', rvBrake: 'rv_brake.mp3', rvDoor: 'rv_door.mp3', shipEngine: 'ship_engine.wav',
 };
 const MUSIC = { calm: 'music_calm.mp3', mystery: 'music_mystery.mp3', action: 'music_action.mp3' };
 
@@ -89,6 +90,10 @@ export class Audio {
   setLoopVolume(name, v, tc = 0.3) {
     const l = this.loops[name]; if (!l) return;
     l.gain.gain.setTargetAtTime(v, this.ctx.currentTime, tc);
+  }
+  setLoopRate(name, r, tc = 0.3) {
+    const l = this.loops[name]; if (!l) return;
+    l.source.playbackRate.setTargetAtTime(r, this.ctx.currentTime, tc);
   }
   stopLoop(name, fade = 0.5) {
     const l = this.loops[name]; if (!l) return;

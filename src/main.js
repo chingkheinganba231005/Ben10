@@ -19,6 +19,7 @@ import { Player } from './game/player.js';
 import { UI } from './game/ui.js';
 import { Director } from './game/director.js';
 import { Story } from './game/story.js';
+import { Prologue } from './game/prologue.js';
 
 // ------------------------------------------------------------------ quality
 const params = new URLSearchParams(location.search);
@@ -63,7 +64,8 @@ scene.add(camera);
 const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: preset.msaa });
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(pixelRatio);
-composer.addPass(new RenderPass(scene, camera));
+const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.65, 1.0);
 // bloom is a soft glow: on mobile presets it runs at half resolution (a quarter of the pixels)
 const bloomSetSize = bloom.setSize.bind(bloom);
@@ -184,15 +186,25 @@ async function load() {
   const player = new Player({ ben, heatblast }, world, particles, audio);
   world.scene = scene;
   const director = new Director(rig, ui, input);
-  game = { scene, camera, world, particles, pod, omnitrix, rig, player, director, ui, input, audio, ben, gwen, max, heatblast };
+  game = { scene, camera, renderer, world, particles, pod, omnitrix, rig, player, director, ui, input, audio, ben, gwen, max, heatblast };
+  // swap the rendered scene (the prologue's orbit), keeping the post chain
+  game.setScene = (sc, { near = 0.08, far = 1500 } = {}) => {
+    renderPass.scene = sc || scene; camera.near = near; camera.far = far; camera.updateProjectionMatrix();
+  };
   applyPreset(presetName);
   game.story = new Story(game);
+  if (!params.has('noprologue')) {
+    setProgress('Charting a course through orbit…');
+    game.prologue = new Prologue(game);
+    await game.prologue.build();
+  }
   await audioP;
   // warm up shaders
   setProgress('Compiling shaders…');
   heatblast.root.visible = true; scene.add(pod.group);
   renderer.compile(scene, camera);
   heatblast.root.visible = false; scene.remove(pod.group);
+  if (game.prologue) { camera.far = 200000; renderer.compile(game.prologue.space.scene, camera); camera.far = 1500; }
   loadFill.style.width = '100%';
   setProgress('Ready.');
   const btn = document.getElementById('startBtn'); btn.disabled = false; btn.focus();
@@ -227,7 +239,7 @@ function frame() {
   requestAnimationFrame(frame);
   renderer.info.reset();
   if (++frameNo % (preset.shadowEvery || 1) === 0) renderer.shadowMap.needsUpdate = true;
-  const dt = Math.min(clock.getDelta(), DT_MAX);
+  const dt = game?.paused ? (clock.getDelta(), 0) : Math.min(clock.getDelta(), DT_MAX); // paused: test hook
   t += dt;
   input.update(dt);
   if (!game) { renderer.render(scene, camera); return; }
@@ -237,6 +249,8 @@ function frame() {
   if (!game.started && (input.pressed('jump') || input.pressed('advance')) && input.device === 'pad') start();
 
   director.update(dt);
+  game.prologue?.update(dt);
+  const inSpace = game.prologue?.active === 'space';
   if (game.started) story.update(dt);
   player.controls = !director.active;
   player.update(dt, director.active ? null : input, rig, t);
@@ -247,8 +261,8 @@ function frame() {
   pod.update(dt, t, particles);
   lavaUniforms.uTime.value = t;
 
-  focus.copy(player.pos);
-  world.update(dt, t, camera.position, focus, particles);
+  focus.copy(game.focusOverride || player.pos);
+  if (!inSpace) world.update(dt, t, camera.position, focus, particles);
   particles.update(dt, t);
 
   if (game.titleCam) {
@@ -314,6 +328,7 @@ function applySize() {
   composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   grade.uniforms.uRes.value.set(innerWidth, innerHeight);
+  camera.userData.pr = pixelRatio;
   game?.particles.setScale(innerHeight * pixelRatio * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
 }
 window.addEventListener('resize', applySize);
