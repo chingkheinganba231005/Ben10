@@ -195,12 +195,13 @@ window.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code ==
 
 // ------------------------------------------------------------------ loop
 const clock = new THREE.Clock();
+const DT_MAX = params.has('dtmax') ? parseFloat(params.get('dtmax')) : 1 / 20;
 let t = 0, fpsAvg = 60, lowTime = 0;
 const focus = new THREE.Vector3();
 
 function frame() {
   requestAnimationFrame(frame);
-  const dt = Math.min(clock.getDelta(), 1 / 20);
+  const dt = Math.min(clock.getDelta(), DT_MAX);
   t += dt;
   input.update(dt);
   if (!game) { renderer.render(scene, camera); return; }

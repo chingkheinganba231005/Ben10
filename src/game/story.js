@@ -54,11 +54,11 @@ export class Story {
     d.begin();
     ben.setPose('bored');
     const HV = (x, y, z) => V(x, H(x, z) + y, z);
-    d.cut(HV(-40, 26, 60), HV(0, 2, 0), 50);
+    d.cut(HV(-46, 48, 66), HV(0, 2, 0), 50);
     ui.fade(0, 2500);
     audio.startMusic('calm');
     ui.caption('Summer Vacation', 'Night one · somewhere deep in the woods', 4200);
-    await d.move(HV(-12, 6, 20), HV(1, 1.4, 2), 8, { fov: 45, via: [HV(-30, 18, 42)] });
+    await d.move(HV(-7, 4.5, 12), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-28, 40, 40), HV(-13, 16, 21)] });
     // Grandpa at the fire
     const mp = max.root.position;
     d.cut(V(mp.x + 1.6, mp.y + 1.5, mp.z + 2.2), V(mp.x, mp.y + 1.35, mp.z), 38);

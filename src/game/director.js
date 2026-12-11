@@ -32,8 +32,9 @@ export class Director {
   update(dt) {
     this.time += dt;
     if (this.active && this.skippable) {
-      if (this.input.rawHeld('skip')) this.skipHold += dt; else this.skipHold = 0;
-      if (this.skipHold > 0.6 && !this.skipping) this.skip();
+      const now = performance.now();
+      if (this.input.rawHeld('skip')) { if (!this.skipStart) this.skipStart = now; } else this.skipStart = 0;
+      if (this.skipStart && now - this.skipStart > 600 && !this.skipping) { this.skipStart = 0; this.skip(); }
     }
     for (let i = this.tweens.length - 1; i >= 0; i--) {
       const tw = this.tweens[i];
