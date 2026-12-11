@@ -20,9 +20,30 @@ export class Story {
   // ------------------------------------------------------------------ setup
   placeNPCs() {
     const { max, gwen, world } = this.g; const H = this.H;
-    // Grandpa Max at the fire, cooking
-    max.root.position.set(FIRE.x + 1.75, H(FIRE.x + 1.75, FIRE.z - 1.1), FIRE.z - 1.1);
-    max.root.rotation.y = Math.atan2(FIRE.x - max.root.position.x, FIRE.z - max.root.position.z);
+    // Grandpa Max on a camp stool at the fire, roasting sausages on a stick
+    const mx = FIRE.x + 1.5, mz = FIRE.z - 0.95;
+    max.root.position.set(mx, H(mx, mz), mz);
+    max.root.rotation.y = Math.atan2(FIRE.x - mx, FIRE.z - mz);
+    if (!this.maxStool) {
+      const st = world.models.stool.clone();
+      st.position.set(mx, H(mx, mz), mz); st.rotation.y = max.root.rotation.y + Math.PI / 2;
+      world.scene.add(st); st.updateMatrixWorld(true);
+      max.seatHeight = new THREE.Box3().setFromObject(st).max.y - H(mx, mz);
+      this.maxStool = st;
+      // the roasting stick: a peeled green branch with two sausages on the end
+      const stick = new THREE.Group();
+      const wood = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.85 });
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 1.25, 6), wood);
+      shaft.rotation.x = Math.PI / 2; shaft.position.z = 0.5; stick.add(shaft);
+      const sMat = new THREE.MeshStandardMaterial({ color: 0x7a2e18, roughness: 0.45, emissive: 0x2a0800, emissiveIntensity: 0.4 });
+      for (const z of [0.98, 1.08]) {
+        const sg = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.07, 4, 8), sMat);
+        sg.rotation.x = Math.PI / 2; sg.position.z = z; stick.add(sg);
+      }
+      stick.traverse((o) => { o.castShadow = true; });
+      world.scene.add(stick);
+      max.heldProp = { mesh: stick, bone: 'rightHand', target: V(FIRE.x + 0.15, H(FIRE.x, FIRE.z) + 0.55, FIRE.z - 0.1), when: (c) => c.pose === 'cook' || c.pose === 'campTalk' };
+    }
     max.setPose('cook');
     // Gwen on the picnic table bench with her laptop
     const tbl = world.table; tbl.updateMatrixWorld(true);
@@ -31,7 +52,7 @@ export class Story {
     const facing = tbl.localToWorld(V(0, 0, 0.15)).sub(seat);
     gwen.root.rotation.y = Math.atan2(facing.x, facing.z);
     gwen.setPose('type');
-    const lap = tbl.localToWorld(V(0.32, 0.765, 0.15));
+    const lap = tbl.localToWorld(V(0.44, 0.765, 0.15)); // right in front of her, so the typing lines up
     world.laptop.position.copy(lap); world.laptop.rotation.y = gwen.root.rotation.y + Math.PI;
     world.colliders.push({ x: seat.x, z: seat.z, r: 0.35 }, { x: max.root.position.x, z: max.root.position.z, r: 0.35 });
   }
@@ -86,7 +107,7 @@ export class Story {
     await d.say('Gwen', 'Takes one to know one, doofus.', gwen);
     // Max referees
     d.cut(V(mp.x - 2.5, mp.y + 1.7, mp.z + 2.8), V((mp.x + bp.x) / 2, 1.2 + mp.y, (mp.z + bp.z) / 2), 48);
-    max.lookAt(ben.bones.head); max.setPose(null); max.action = null; max.playAction('nod', 0.8);
+    max.lookAt(ben.bones.head); max.setPose('campTalk'); max.action = null; max.playAction('nod', 0.8);
     await d.say('Grandpa Max', "Alright, you two — truce. Ben, the fire's getting low. Grab some firewood from around the clearing, would you?", max);
     ben.setExpression('relaxed', 0.3);
     await d.say('Ben', 'Fine. Anything to get away from the Gwen-ternet.', ben);
@@ -98,6 +119,7 @@ export class Story {
     d.end();
     ui.showHUD(true);
     this.g.rig.snapBehind(player.yaw);
+    audio.stopMusic(); // gameplay at camp: just the night forest and the fire
   }
 
   _nextFirewoodMarker() {
@@ -196,7 +218,7 @@ export class Story {
     d.begin();
     const mp = max.root.position, bp = player.pos;
     d.cut(V((mp.x + bp.x) / 2 + 2.6, mp.y + 1.5, (mp.z + bp.z) / 2 + 2.6), V((mp.x + bp.x) / 2, mp.y + 1.2, (mp.z + bp.z) / 2), 45);
-    max.setPose(null); max.lookAt(ben.bones.head); ben.lookAt(max.bones.head); max.setExpression('happy', 1);
+    max.setPose('campTalk'); max.lookAt(ben.bones.head); ben.lookAt(max.bones.head); max.setExpression('happy', 1);
     await d.say('Grandpa Max', "Thanks, Ben! Now why don't you go stretch your legs — explore a little. The trail starts right past the camp.", max);
     await d.say('Grandpa Max', "Just stay on the path, and be back before the kebabs are ready!", max);
     ben.setExpression('happy', 0.6);
@@ -229,7 +251,7 @@ export class Story {
     for (let i = 0; i < 6; i++) {
       sky.uFlashDir.value.set(toC.x * 0.6 + side.x * (Math.random() - 0.5) * 0.7, 0.65 + Math.random() * 0.3, toC.z * 0.6 + side.z * (Math.random() - 0.5) * 0.7).normalize();
       d.tween(0.5, (k) => { sky.uFlash.value = Math.sin(k * Math.PI); }, 'linear');
-      audio.laser(0.05 + Math.random() * 0.05);
+      if (i % 2 === 0) audio.play('explosion', { volume: 0.1 + Math.random() * 0.06, rate: 0.42 + Math.random() * 0.1, reverb: 0.9 }); // far-off thunder of the battle in orbit
       await d.wait(0.35 + Math.random() * 0.4);
     }
     ben.setExpression('surprised', 1);
@@ -362,7 +384,7 @@ export class Story {
     this.state = 'transform';
     g.input.setTouchButton('omni', true); ben.hasWatch = true;
     ui.objective('Find out what the watch does');
-    g.audio.setMusicMood('calm');
+    g.audio.stopMusic();
   }
 
   async transform() {
@@ -500,7 +522,7 @@ export class Story {
     await d.wait(0.8);
     d.cut(bp.clone().addScaledVector(fwd, 1.6).add(V(0.3, 1.2, 0)), bp.clone().setY(bp.y + 0.95), 40);
     await d.say('Ben', "What?! No, no, no — not NOW! Change me back! I mean — change me into the fire guy again!", ben);
-    ben.setPose('shock'); ben.lookAt(V(bp.x - 10, bp.y + 3, bp.z - 6));
+    ben.setPose('dismay'); ben.lookAt(V(bp.x - 10, bp.y + 3, bp.z - 6));
     await d.say('Ben', "…I am in SO much trouble.", ben);
     audio.stopMusic();
     // wide shot of the burning forest
@@ -522,7 +544,6 @@ export class Story {
     await ui.fade(0, 1500);
     ui.objective('Free roam — head back to camp (Chapter 2 coming soon)');
     ui.setMarker(V(FIRE.x, this.H(FIRE.x, FIRE.z) + 1.6, FIRE.z));
-    audio.startMusic('calm'); audio.setMusicMood('calm');
   }
 }
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();

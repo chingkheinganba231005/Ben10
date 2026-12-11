@@ -60,7 +60,7 @@ export class Pod {
 
   update(dt, t, particles) {
     this.open += (this.openTarget - this.open) * Math.min(1, dt * 2.2);
-    for (const p of this.petals) p.quaternion.setFromAxisAngle(p.userData.axis, -this.open * 2.0);
+    for (const p of this.petals) p.quaternion.setFromAxisAngle(p.userData.axis, -this.open * 1.3); // opens like a flower, but stays above the ground (the pod sits tilted in its crater)
     this.core.material.opacity = this.open * (0.2 + Math.sin(t * 6) * 0.06);
     this.mat.emissiveIntensity = 1.3 + Math.sin(t * 2.5) * 0.5 + this.open * 0.7;
     this.hot = Math.max(0, this.hot - dt * 0.02);

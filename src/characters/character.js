@@ -292,7 +292,7 @@ export class Character {
     const air = this.airW;
     const W = wMove * (1 - air);
     this.walkW = W; this.runW = wJog * W;
-    const moving = [[A.walk, wMove * (1 - wJog), 1.35], [A.jog, wMove * wJog * (1 - wSprint), 1.0], [A.sprint, wMove * wJog * wSprint, 1.0]];
+    const moving = [[A.walk, wMove * (1 - wJog), 1.4], [A.jog, wMove * wJog * (1 - wSprint), 1.0], [A.sprint, wMove * wJog * wSprint, 1.0]];
     // shared phase so the feet stay in step while blending between gaits
     let cps = 0, wsum = 0;
     for (const [name, w, mult] of moving) {
@@ -350,9 +350,9 @@ export class Character {
         if (this.poseVar) {
           const v = this.poseVar; v.t += dt;
           const out = v.t > v.dur; this.poseVarW = damp(this.poseVarW, out ? 0 : 1, 4, dt);
-          R.sample(v.clip, v.t * (v.rate || 1), P.b, v.loop !== false);
+          R.sample(v.clip, v.t * (v.rate || 1) + (v.start || 0), P.b, v.loop !== false);
           if (v.proc) this._applyProc(v.proc(v.t), P.b, 1);
-          blendPose(P.a, P.b, this.poseVarW);
+          blendPose(P.a, P.b, this.poseVarW, v.upper ? this.upperMask : null, !v.upper);
           if (out && this.poseVarW < 0.02) { const g = def.gap || [7, 16]; this.poseVar = null; this.poseVarW = 0; this.poseVarNext = g[0] + Math.random() * (g[1] - g[0]); }
         }
       }
@@ -413,6 +413,9 @@ export class Character {
     this._rotBone(base, 'neck', this.headPitch * 0.4, this.headYaw * 0.4, 0);
     this._rotBone(base, 'head', this.headPitch * 0.6, this.headYaw * 0.6, 0);
 
+    // heavier builds: keep the arms clear of the belly
+    if (this.cfg.armOut) { this._rotBone(base, 'leftUpperArm', 0, 0, this.cfg.armOut); this._rotBone(base, 'rightUpperArm', 0, 0, -this.cfg.armOut); }
+
     // ---------- write bones ----------
     const q = base.q, names = Character.lib.bones;
     for (let i = 0; i < names.length; i++) {
@@ -448,6 +451,18 @@ export class Character {
       em.setValue('oh', this.talking ? this._mouth * 0.4 * (0.5 + 0.5 * Math.sin(this.talkPhase * 4)) : 0);
     }
     this.vrm.update(dt);
+    // a held prop (e.g. Max's roasting stick): sits in the hand and points at its target
+    const hp = this.heldProp;
+    if (hp) {
+      hp.mesh.visible = this.root.visible && (!hp.when || hp.when(this));
+      if (hp.mesh.visible) {
+        const hand = this.vrm.humanoid.getRawBoneNode(hp.bone || 'rightHand');
+        hand.updateWorldMatrix(true, false);
+        _v1.setFromMatrixPosition(hand.matrixWorld);
+        hp.mesh.position.copy(_v1);
+        hp.mesh.lookAt(hp.target);
+      }
+    }
   }
 
   /** World position of a humanoid bone (normalized rig). */
@@ -473,9 +488,10 @@ const POSES = {
     spine: [0.1 + Math.sin(t * 14) * 0.05, Math.sin(t * 9) * 0.1, 0], head: [0.25, 0, 0] }) },
   slam: { clip: 'Idle_Loop', proc: () => ({
     leftUpperArm: [-0.6, -0.5, -0.95], leftLowerArm: [0.6, -1.8, 0], rightUpperArm: [-1.1, 0.1, 0.45], rightLowerArm: [0, 1.0, 0], spine: [0.12, 0, 0], head: [0.22, 0, 0] }) },
-  shock: { clip: 'Idle_Loop', proc: () => ({
-    leftUpperArm: [-0.7, -0.2, -1.05], leftLowerArm: [0, -2.0, 0], rightUpperArm: [-0.7, 0.2, 1.05], rightLowerArm: [0, 2.0, 0],
-    spine: [-0.12, 0, 0], head: [-0.1, 0, 0], leftHand: [0, 0, -0.4], rightHand: [0, 0, 0.4] }) },
+  // ducking after a near miss: motion-captured crouch, head up toward the sky
+  shock: { clip: 'Crouch_Idle_Loop', proc: () => ({ head: [-0.25, 0, 0], neck: [-0.1, 0, 0] }) },
+  // "I'm in so much trouble": head-shake, all motion capture
+  dismay: { clip: 'Idle_No_Loop' },
   point: { clip: 'Idle_Loop', proc: () => ({ rightUpperArm: [-0.15, 1.35, 0.1], rightLowerArm: [0, 0.05, 0], rightHand: [0, 0, 0] }) },
   wave: { clip: 'Idle_Loop', proc: (t) => ({ rightUpperArm: [0, 0.2, -0.35 + Math.sin(t * 9) * 0.25], rightLowerArm: [0, 0.4, 0], rightHand: [0, 0, 0] }) },
   sit: { clip: 'Sitting_Idle_Loop', sit: true, vary: [{ clip: 'Sitting_Talking_Loop', dur: 5 }] },
@@ -483,16 +499,16 @@ const POSES = {
     leftUpperArm: [-0.62, -0.32, -1.05], leftLowerArm: [0.2, -1.55, 0], rightUpperArm: [-0.62, 0.32, 1.05], rightLowerArm: [-0.2, 1.55, 0],
     leftHand: [0, 0, Math.max(0, Math.sin(t * 13)) * 0.14], rightHand: [0, 0, -Math.max(0, Math.sin(t * 11 + 1)) * 0.14], spine: [0.12, 0, 0], head: [0.22, Math.sin(t * 0.6) * 0.08, 0] }),
     vary: [{ clip: 'Sitting_Idle_Loop', dur: 4 }, { clip: 'Sitting_Talking_Loop', dur: 4.5 }] },
-  // Grandpa Max at the campfire: pure motion capture, cycling through activities so he never holds one stance.
-  cook: { clip: 'Idle_Loop', gap: [1.5, 4], vary: [
-    { clip: 'Fixing_Kneeling', dur: 7.5, rate: 0.75, w: 3 },   // kneels to tend the fire / turn the kebabs
-    { clip: 'Crouch_Idle_Loop', dur: 5, w: 1.5 },              // crouches and watches the flames
-    { clip: 'Consume', dur: 2.6, w: 2 },                        // tastes his cooking
-    { clip: 'Yes', dur: 2.5, w: 1 },                            // satisfied nod
-    { clip: 'Idle_FoldArms_Loop', dur: 6, w: 2 },               // arms folded over the belly
-    { clip: 'Idle_No_Loop', dur: 2.5, w: 1 },                   // stretches his back
-    { clip: 'Idle_Loop', dur: 5, w: 2 },
+  // Grandpa Max at the campfire: sitting on a camp stool roasting sausages on a stick, all motion capture.
+  cook: { clip: 'Sitting_Idle_Loop', sit: true, gap: [3, 7], vary: [
+    { clip: 'Sitting_Talking_Loop', dur: 5.5, w: 2 },                                     // chats / hums to himself
+    { clip: 'Sitting_Idle_Loop', dur: 5, w: 2, proc: (t) => { const k = Math.sin(Math.min(1, t / 5) * Math.PI); // leans in to check the sausages
+      return { spine: [0.22 * k, 0, 0], chest: [0.1 * k, 0, 0], head: [0.18 * k, 0, 0] }; } },
+    { clip: 'Yes', upper: true, start: 0.3, dur: 2.2, w: 1 },                              // satisfied nod
+    { clip: 'Sitting_Idle_Loop', dur: 4, w: 1.2, proc: (t) => ({ neck: [0, Math.sin(t * 1.1) * 0.3, 0], head: [-0.05, Math.sin(t * 1.1) * 0.35, 0] }) }, // looks around the camp
   ] },
+  // seated, mid-conversation
+  campTalk: { clip: 'Sitting_Talking_Loop', sit: true },
   hero: { clip: 'Spell_Simple_Idle_Loop' },
   kneel: { clip: 'Fixing_Kneeling', rate: 0.6 },
 };

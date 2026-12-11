@@ -31,7 +31,8 @@ Textures inside the VRM files were downscaled to 1024 px for mobile.
 | `fireball.mp3`, `flame_burst.mp3`, `flame_roar.mp3`, `flame_loop.mp3` | "Fire Staff Sound Effects" by LEGIT Audio — OpenGameArt | CC0 |
 
 | `step_leaves1/2.mp3`, `step_dirt1/2.mp3` | "Different steps on wood, stone, leaves, gravel and mud" by TinyWorlds — OpenGameArt | CC0 |
-| `omni_transform.mp3`, `omni_beep1-3.mp3`, `laser.mp3` | "50 CC0 Sci-Fi SFX" by rubberduck — OpenGameArt | CC0 |
+| `omni_transform.mp3`, `omni_beep1-3.mp3` | "50 CC0 Sci-Fi SFX" by rubberduck — OpenGameArt | CC0 |
+| `plasma_shot1-3.mp3`, `plasma_heavy.mp3` | "Sci-Fi Pack Vol 1" by **JC Sounds** (https://opengameart.org/content/jc-sounds-sci-fi-pack-vol-1), trimmed and faded | CC-BY 4.0 — credit: JC Sounds |
 | `meteor_rumble.mp3` | "rumble fx" by cinameng — OpenGameArt | CC0 |
 | `whoosh.mp3` | "Air whoosh" by pyranostudios — OpenGameArt | CC0 |
 | `rv_engine.wav`, `rv_engine_off.mp3`, `rv_brake.mp3`, `rv_door.mp3` | "Car Sound Effects Pack" by GGBotNet — OpenGameArt (engine loop trimmed into a seamless loop) | CC0 |

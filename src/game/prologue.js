@@ -192,7 +192,7 @@ export class Prologue {
       cour.position.set(A.x, A.y, A.z - 70 * lt); face(cour, FWD);
       war.position.set(A.x + 20, A.y + 70, A.z + 520 - 70 * lt); face(war, FWD);
       pod.position.set(A.x - 10, A.y - 70 - 30 * lt, A.z - 40 - 70 * lt);
-      if (lt > 1.0 && !beamed) { beamed = true; S.beam.visible = true; audio.laser(0.25); audio.play('laser', { volume: 0.6, rate: 0.55, reverb: 0.6 }); }
+      if (lt > 1.0 && !beamed) { beamed = true; S.beam.visible = true; audio.heavyShot(0.9); }
       if (beamed) {
         const from = _a.copy(war.userData.bow).applyMatrix4(war.matrixWorld), to = _b.copy(cour.position);
         S.beam.position.copy(from).add(to).multiplyScalar(0.5);
@@ -256,7 +256,7 @@ export class Prologue {
     g.ui.fade(1, 0);
     // set the camp up for the drive while the screen is black (adding the headlight recompiles shaders)
     this._prepDrive();
-    g.renderer.compile(g.scene, g.camera);
+    g.compileAll();
     if (!d.skipping) {
       g.audio.setMusicMood('calm');
       el.classList.remove('hidden'); void el.offsetWidth; el.classList.add('show');
@@ -428,7 +428,7 @@ export class Prologue {
     for (const c of [g.ben, g.gwen, g.max]) c.root.visible = true;
     world.laptop.visible = true;
     fire.intensity = fireI;
-    g.renderer.compile(g.scene, g.camera);
+    g.compileAll();
     ui.hideDialog();
   }
 }

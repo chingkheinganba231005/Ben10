@@ -9,6 +9,15 @@ const KEYMAP = {
   Enter: 'advance', Escape: 'skip', KeyP: 'pause',
 };
 
+// Fallbacks for keyboards/browsers that report an empty or unexpected `code` (some iPad keyboards, IMEs)
+const KEYMAP_KEY = {
+  w: 'up', arrowup: 'up', s: 'down', arrowdown: 'down', a: 'left', arrowleft: 'left', d: 'right', arrowright: 'right',
+  ' ': 'jump', spacebar: 'jump', shift: 'sprint', e: 'interact', f: 'omni', q: 'attack', enter: 'advance', escape: 'skip', esc: 'skip', p: 'pause',
+};
+const KEYMAP_CODE = { 87: 'up', 38: 'up', 83: 'down', 40: 'down', 65: 'left', 37: 'left', 68: 'right', 39: 'right', 32: 'jump', 16: 'sprint', 69: 'interact', 70: 'omni', 81: 'attack', 13: 'advance', 27: 'skip', 80: 'pause' };
+const keyAction = (e) => KEYMAP[e.code] || KEYMAP_KEY[(e.key || '').toLowerCase()] || KEYMAP_CODE[e.keyCode];
+const keyId = (e) => e.code || ('k' + (e.keyCode || (e.key || '').toLowerCase()));
+
 // Standard gamepad mapping (Xbox layout)
 const PADMAP = { 0: 'jump', 1: 'back', 2: 'interact', 3: 'omni', 5: 'attack', 7: 'attack', 10: 'sprint', 9: 'skip', 8: 'skip' };
 
@@ -73,21 +82,35 @@ export class Input {
   }
 
   _bindKeyboard() {
+    // remember which action each physical key started, so a key-up always releases it even if the
+    // reported key changes in between (Caps Lock, Shift, layout switches)
+    const down = new Map();
+    const release = (id) => {
+      const a = down.get(id); if (!a) return;
+      down.delete(id);
+      if (![...down.values()].includes(a)) { this._keys.delete(a); if (a === 'jump') this._keys.delete('advance'); }
+    };
     window.addEventListener('keydown', (e) => {
-      const a = KEYMAP[e.code];
+      if (e.metaKey || e.ctrlKey || e.altKey) return; // browser/system shortcuts
+      const a = keyAction(e);
       if (!a) return;
-      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (a === 'jump' || ['up', 'down', 'left', 'right'].includes(a)) e.preventDefault();
       this._setDevice('kb');
-      if (!e.repeat) this._press(a, this._keys);
-      if (a === 'jump') this._press('advance', this._keys);
+      const id = keyId(e);
+      if (!down.has(id) || !this._keys.has(a)) this._press(a, this._keys);
+      down.set(id, a);
+      if (a === 'jump' && !e.repeat) this._press('advance', this._keys);
     });
     window.addEventListener('keyup', (e) => {
-      const a = KEYMAP[e.code];
-      if (!a) return;
-      this._keys.delete(a);
-      if (a === 'jump') this._keys.delete('advance');
+      const id = keyId(e);
+      if (down.has(id)) release(id);
+      else { const a = keyAction(e); if (a) { for (const [k, v] of down) if (v === a) down.delete(k); this._keys.delete(a); } }
+      // macOS/iPadOS swallow key-ups while Cmd is held: drop everything when Cmd is released
+      if (e.key === 'Meta') { down.clear(); this._keys.clear(); }
     });
-    window.addEventListener('blur', () => { this._keys.clear(); });
+    const clear = () => { down.clear(); this._keys.clear(); };
+    window.addEventListener('blur', clear);
+    document.addEventListener('visibilitychange', clear);
   }
 
   _bindMouse() {
@@ -114,7 +137,7 @@ export class Input {
     const knob = document.getElementById('stickKnob');
     const look = document.getElementById('lookZone');
     const R = 55;
-    const placeBase = (x, y) => { base.style.left = x + 'px'; base.style.top = y + 'px'; };
+    const placeBase = (x, y) => { const r = zone.getBoundingClientRect(); base.style.left = (x - r.left) + 'px'; base.style.top = (y - r.top) + 'px'; };
 
     zone.addEventListener('touchstart', (e) => {
       e.preventDefault(); this._setDevice('touch');

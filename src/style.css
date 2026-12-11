@@ -148,7 +148,19 @@ body.touch:not(.cinematic) #dialog { bottom: auto; top: calc(90px + var(--safe-t
 
 /* ---------- Touch ---------- */
 #touch { position: fixed; inset: 0; z-index: 15; pointer-events: none; }
-body.cinematic #touch #stickZone, body.cinematic #touch #lookZone, body.cinematic #tButtons { position: absolute; right: calc(22px + var(--safe-r)); bottom: calc(22px + var(--safe-b)); width: 80px; height: 180px; pointer-events: none; }
+body.cinematic #touch #stickZone, body.cinematic #touch #lookZone, body.cinematic #tButtons { display: none; }
+/* the look/tap zone covers the whole screen; the joystick zone sits on top of its lower-left part */
+#lookZone { position: absolute; inset: 0; z-index: 1; pointer-events: auto; touch-action: none; }
+#stickZone { position: absolute; left: 0; bottom: 0; width: 42%; height: 62%; z-index: 2; pointer-events: auto; touch-action: none; }
+#stickBase {
+  position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; border-radius: 50%;
+  left: calc(110px + var(--safe-l)); top: calc(100% - 120px - var(--safe-b));
+  background: radial-gradient(circle, rgba(255,255,255,.04), rgba(255,255,255,.12)); border: 2px solid rgba(255,255,255,.22);
+  transition: opacity .2s; opacity: .5; pointer-events: none;
+}
+#stickBase.active { opacity: 1; transition: none; }
+#stickKnob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(255,255,255,.5); box-shadow: 0 0 12px rgba(0,0,0,.4); }
+#tButtons { position: absolute; right: calc(22px + var(--safe-r)); bottom: calc(22px + var(--safe-b)); width: 80px; height: 180px; z-index: 3; pointer-events: none; }
 .tbtn {
   position: absolute; pointer-events: auto; width: 64px; height: 64px; border-radius: 50%; padding: 0;
   display: flex; align-items: center; justify-content: center;
@@ -194,3 +206,15 @@ body.cinematic #touch #stickZone, body.cinematic #touch #lookZone, body.cinemati
 #titleCard .tc-note { margin-top: 22px; font-family: 'Nunito'; font-weight: 800; font-size: clamp(11px, 1.3vw, 14px); letter-spacing: 5px; text-transform: uppercase; color: rgba(255,255,255,.55); }
 @keyframes tcIn { 0% { opacity: 0; letter-spacing: 70px; filter: blur(10px); } 100% { opacity: 1; } }
 @keyframes tcSub { 0%, 45% { opacity: 0; transform: translateY(10px); } 100% { opacity: 1; transform: none; } }
+
+/* Heatblast aiming reticle: four flame-orange ticks around a dot; tightens and turns hot when on a target */
+#reticle { position: fixed; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; z-index: 12; pointer-events: none; transition: transform .15s, opacity .2s; }
+#reticle.hidden { opacity: 0; }
+#reticle i { position: absolute; background: rgba(255,214,170,.9); box-shadow: 0 0 4px rgba(0,0,0,.7); border-radius: 1px; }
+#reticle i:nth-child(1) { left: 16px; top: 0; width: 2px; height: 9px; }
+#reticle i:nth-child(2) { left: 16px; bottom: 0; width: 2px; height: 9px; }
+#reticle i:nth-child(3) { top: 16px; left: 0; height: 2px; width: 9px; }
+#reticle i:nth-child(4) { top: 16px; right: 0; height: 2px; width: 9px; }
+#reticle b { position: absolute; left: 15px; top: 15px; width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,.8); }
+#reticle.lock { transform: scale(.72) rotate(45deg); }
+#reticle.lock i, #reticle.lock b { background: #ff8a2a; box-shadow: 0 0 8px rgba(255,120,30,.9); }

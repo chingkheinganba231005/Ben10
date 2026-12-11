@@ -5,7 +5,8 @@ const FILES = {
   fireball: 'fireball.mp3', flameBurst: 'flame_burst.mp3', flameRoar: 'flame_roar.mp3', flameLoop: 'flame_loop.mp3',
   stepLeaves1: 'step_leaves1.mp3', stepLeaves2: 'step_leaves2.mp3', stepDirt1: 'step_dirt1.mp3', stepDirt2: 'step_dirt2.mp3',
   omniTransform: 'omni_transform.mp3', omniBeep1: 'omni_beep1.mp3', omniBeep2: 'omni_beep2.mp3', omniBeep3: 'omni_beep3.mp3',
-  rumble: 'meteor_rumble.mp3', whoosh: 'whoosh.mp3', laser: 'laser.mp3',
+  rumble: 'meteor_rumble.mp3', whoosh: 'whoosh.mp3',
+  plasma1: 'plasma_shot1.mp3', plasma2: 'plasma_shot2.mp3', plasma3: 'plasma_shot3.mp3', plasmaHeavy: 'plasma_heavy.mp3',
   rvEngine: 'rv_engine.wav', rvOff: 'rv_engine_off.mp3', rvBrake: 'rv_brake.mp3', rvDoor: 'rv_door.mp3', shipEngine: 'ship_engine.wav',
 };
 const MUSIC = { calm: 'music_calm.mp3', mystery: 'music_mystery.mp3', action: 'music_action.mp3' };
@@ -133,7 +134,16 @@ export class Audio {
     this.play('rumble', { volume: vol * 1.2, reverb: 0.2 });
   }
 
-  laser(vol = 0.12) { if (this.ready) this.play('laser', { volume: vol * 3, rate: 0.8 + Math.random() * 0.4, reverb: 0.5 }); }
+  /** An energy-weapon shot (JC Sounds, CC-BY 4.0): three recorded variations, slightly detuned so volleys don't repeat. */
+  laser(vol = 0.12) {
+    if (!this.ready) return;
+    const now = this.ctx.currentTime;
+    if (now - (this._lastLaser || 0) < 0.07) return; // don't stack shots into a buzz
+    this._lastLaser = now;
+    this.play('plasma' + (1 + Math.floor(Math.random() * 3)), { volume: Math.min(1, vol * 5), rate: 0.85 + Math.random() * 0.2, reverb: 0.35 });
+  }
+  /** The big ship's main cannon. */
+  heavyShot(vol = 0.8) { if (this.ready) this.play('plasmaHeavy', { volume: vol, rate: 0.9, reverb: 0.5 }); }
 
   hiss(dur = 2, vol = 0.25) {
     if (!this.ready) return;

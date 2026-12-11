@@ -64,6 +64,7 @@ export class CollisionWorld {
     for (let pass = 0; pass < 2; pass++) {
       let moved = false;
       for (const c of this.near(pos.x, pos.z)) {
+        if (c.step) continue; // low enough to step over (see groundAt)
         if (c.top !== undefined && pos.y > c.top - 0.05) continue; // standing on / jumping over it
         if (c.r !== undefined) {
           const dx = pos.x - c.x, dz = pos.z - c.z, rr = c.r + radius, d2 = dx * dx + dz * dz;
@@ -84,6 +85,21 @@ export class CollisionWorld {
       }
       if (!moved) break;
     }
+  }
+
+  /** Height of the low, step-over obstacles at (x, z) (domed over their footprint), or -Infinity. */
+  groundAt(x, z) {
+    let y = -Infinity;
+    for (const c of this.near(x, z)) {
+      if (!c.step) continue;
+      let q;
+      if (c.r !== undefined) q = Math.hypot(x - c.x, z - c.z) / c.r;
+      else { const dx = x - c.x, dz = z - c.z; q = Math.hypot((dx * c.ux + dz * c.uz) / c.hx, (-dx * c.uz + dz * c.ux) / c.hz); }
+      if (q >= 1) continue;
+      const k = 1 - q * q; // dome
+      y = Math.max(y, c.base + (c.top - c.base) * 0.85 * Math.sqrt(k));
+    }
+    return y;
   }
 
   /** Is the point inside any collider footprint (below its top)? */

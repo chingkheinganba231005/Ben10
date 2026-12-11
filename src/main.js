@@ -20,6 +20,7 @@ import { UI } from './game/ui.js';
 import { Director } from './game/director.js';
 import { Story } from './game/story.js';
 import { Prologue } from './game/prologue.js';
+import { setViewClear } from './world/vegetation.js';
 
 // ------------------------------------------------------------------ quality
 const params = new URLSearchParams(location.search);
@@ -164,7 +165,7 @@ async function load() {
     ],
   });
   const max = new Character(maxV, {
-    name: 'Grandpa Max', height: 1.82, headScale: 1.02, bodyScale: [1.12, 1.0, 1.1], belly: 0.11,
+    name: 'Grandpa Max', height: 1.82, headScale: 1.02, bodyScale: [1.12, 1.0, 1.1], belly: 0.11, armOut: 0.16,
     look: [
       { match: 'Hair', color: 0xe4e4e8, opts: { lo: 0.62, hi: 1.08 } },
       { match: 'Tops', color: 0xc63a2c, opts: { lo: 0.55, hi: 1.05 }, pattern: 'hawaiian' },
@@ -191,6 +192,14 @@ async function load() {
   game.setScene = (sc, { near = 0.08, far = 1500 } = {}) => {
     renderPass.scene = sc || scene; camera.near = near; camera.far = far; camera.updateProjectionMatrix();
   };
+  // compile every material in the scene, including hidden objects (far LOD levels, culled tree buckets,
+  // props shown later), so nothing has to compile mid-cutscene: on iPad that stalled for a second or more
+  game.compileAll = (sc = scene) => {
+    const hidden = [];
+    sc.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+    renderer.compile(sc, camera);
+    for (const o of hidden) o.visible = false;
+  };
   applyPreset(presetName);
   game.story = new Story(game);
   if (!params.has('noprologue')) {
@@ -201,9 +210,9 @@ async function load() {
   await audioP;
   // warm up shaders
   setProgress('Compiling shaders…');
-  heatblast.root.visible = true; scene.add(pod.group);
-  renderer.compile(scene, camera);
-  heatblast.root.visible = false; scene.remove(pod.group);
+  scene.add(pod.group);
+  game.compileAll();
+  scene.remove(pod.group);
   if (game.prologue) { camera.far = 200000; renderer.compile(game.prologue.space.scene, camera); camera.far = 1500; }
   loadFill.style.width = '100%';
   setProgress('Ready.');
@@ -233,11 +242,16 @@ window.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code ==
 const clock = new THREE.Clock();
 const DT_MAX = params.has('dtmax') ? parseFloat(params.get('dtmax')) : 1 / 20;
 let t = 0, fpsAvg = 60, lowTime = 0;
+const _clearLook = new THREE.Vector3(), _aimP = new THREE.Vector3();
+const reticle = document.getElementById('reticle');
 const focus = new THREE.Vector3();
 
 function frame() {
   requestAnimationFrame(frame);
   renderer.info.reset();
+  // resize at the start of a frame, right before rendering: resizing the canvas clears it, and doing it
+  // after the frame was drawn showed a black frame (the start-up / cutscene flicker)
+  if (sizeDirty) { sizeDirty = false; applySize(); }
   if (++frameNo % (preset.shadowEvery || 1) === 0) renderer.shadowMap.needsUpdate = true;
   // test hooks: game.paused freezes time; game.step advances exactly one fixed step while paused (frame-by-frame capture)
   let dt = Math.min(clock.getDelta(), DT_MAX);
@@ -264,7 +278,19 @@ function frame() {
   lavaUniforms.uTime.value = t;
 
   focus.copy(game.focusOverride || player.pos);
+  // keep foliage out of the line of sight: in cutscenes, between the camera and what it frames;
+  // in play, between the camera and Ben
+  if (rig.mode === 'cinematic' && !game.titleCam) setViewClear(true, rig.cine.pos, rig.cine.look);
+  else if (!game.titleCam) setViewClear(true, camera.position, _clearLook.copy(player.pos).setY(player.pos.y + 1.2));
+  else setViewClear(false);
   if (!inSpace) world.update(dt, t, camera.position, focus, particles);
+  // night ambience: crickets everywhere, the crackle of the campfire when you're near it
+  if (game.started && audio.ready) {
+    if (!game.ambOn) { game.ambOn = true; audio.loop('crickets', 0); audio.loop('campfire', 0); }
+    const fire = world.fires[0], dF = camera.position.distanceTo(fire.pos);
+    audio.setLoopVolume('crickets', inSpace ? 0 : 0.55, 1.5);
+    audio.setLoopVolume('campfire', inSpace ? 0 : Math.min(1, fire.intensity) * 0.9 * Math.max(0, 1 - dF / 16) ** 1.5, 0.4);
+  }
   particles.update(dt, t);
 
   if (game.titleCam) {
@@ -278,6 +304,11 @@ function frame() {
     rig.update(dt, director.active ? null : input, player.pos, player.isHeatblast ? 1.75 : 1.36, player.char.speed > 0.5, player.yaw);
   }
   ui.update(camera, player.pos);
+  // Heatblast's aiming reticle (keyboard/pad: screen centre; on touch screens the tap itself aims)
+  const aiming = player.isHeatblast && player.controls && !director.active;
+  const showRet = aiming && input.device !== 'touch';
+  if (showRet !== game.reticleOn) { game.reticleOn = showRet; reticle.classList.toggle('hidden', !showRet); }
+  if (aiming && (frameNo & 3) === 0) { player.aimPoint(rig, null, _aimP); reticle.classList.toggle('lock', !!player.aimTarget); }
   grade.uniforms.uTime.value = t % 100;
   grade.uniforms.uWarm.value = world.sky.uniforms.uFireGlow.value * 0.25;
 
@@ -287,8 +318,8 @@ function frame() {
   const rawDt = Math.max(clock.elapsedTime - lastT, 1e-3); lastT = clock.elapsedTime;
   fpsAvg = fpsAvg * 0.95 + (1 / rawDt) * 0.05;
   const floor = Math.min(basePR(), preset.floor);
-  if (fpsAvg < 40 && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 2.5) { pixelRatio = Math.max(floor, pixelRatio - 0.1); applySize(); lowTime = 0; } }
-  else if (fpsAvg > 56 && pixelRatio < basePR() - 0.01) { highTime += rawDt; if (highTime > 4) { pixelRatio = Math.min(basePR(), pixelRatio + 0.1); applySize(); highTime = 0; } }
+  if (fpsAvg < 40 && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 2.5) { pixelRatio = Math.max(floor, pixelRatio - 0.1); sizeDirty = true; lowTime = 0; } }
+  else if (fpsAvg > 56 && pixelRatio < basePR() - 0.01) { highTime += rawDt; if (highTime > 4) { pixelRatio = Math.min(basePR(), pixelRatio + 0.1); sizeDirty = true; highTime = 0; } }
   else { lowTime = 0; highTime = 0; }
   if (fpsEl && (fpsTick += rawDt) > 0.5) {
     fpsTick = 0;
@@ -298,7 +329,7 @@ function frame() {
 }
 
 // ------------------------------------------------------------------ graphics presets
-let lastT = 0, highTime = 0, fpsTick = 0;
+let lastT = 0, highTime = 0, fpsTick = 0, sizeDirty = false;
 const fpsEl = showFps ? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'fpsMeter' }) : null;
 function applyPreset(name) {
   presetName = name; preset = PRESETS[name]; store.set('ben10.gfx', name);
@@ -333,7 +364,7 @@ function applySize() {
   camera.userData.pr = pixelRatio;
   game?.particles.setScale(innerHeight * pixelRatio * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
 }
-window.addEventListener('resize', applySize);
+window.addEventListener('resize', () => { sizeDirty = true; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) audio.ctx?.suspend(); else if (game?.started) audio.ctx?.resume(); });
 
 load().then(() => applySize()).catch((e) => { console.error(e); loadText.textContent = 'Failed to load: ' + e.message; });

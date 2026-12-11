@@ -78,7 +78,7 @@ export class Player {
       if (input.pressed('sprint') && input.device === 'pad') this.sprintToggle = !this.sprintToggle;
       if (mag < 0.1) this.sprintToggle = false;
       const sprint = input.held('sprint') || this.sprintToggle;
-      const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 3.2);
+      const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 1.65); // GTA-style: a natural walk by default, hold sprint to run
       let target = mag < 0.05 ? 0 : mag * maxSp;
       // Turning has angular inertia: fast runners carve wide arcs, and a hard reversal brakes first.
       if (mag > 0.05) {
@@ -105,7 +105,7 @@ export class Player {
       }
       // attack (Heatblast fireball)
       this.attackCooldown -= dt;
-      if (hb && input.pressed('attack') && this.attackCooldown <= 0) this.fireball(rig);
+      if (hb && input.pressed('attack') && this.attackCooldown <= 0) this.fireball(rig, input.device === 'touch' ? input.lastTap : null);
     } else {
       this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
       this.curSpeed = damp(this.curSpeed, 0, 10, dt); this.yawRate = 0; c.turnRate = 0; c.accel = 0;
@@ -119,7 +119,7 @@ export class Player {
     }
     this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; this.pos.y += this.vy * dt;
     this.world.resolveCollision(this.pos, 0.32);
-    const gh = this.world.terrain.heightAt(this.pos.x, this.pos.z);
+    const gh = Math.max(this.world.terrain.heightAt(this.pos.x, this.pos.z), this.world.collision.groundAt(this.pos.x, this.pos.z));
     if (this.pos.y <= gh) {
       if (!this.grounded && this.vy < -6) { c.playAction('land', 0.35); if (hb) this.particles.burst(this.pos, 20, [3, 1.2, 0.3], 3, 0.5, 0.07, 5); }
       this.pos.y = gh; this.vy = 0; this.grounded = true;
@@ -137,20 +137,51 @@ export class Player {
     this._updateProjectiles(dt);
   }
 
-  fireball(rig) {
+  /**
+   * Where the player is aiming: a ray from the camera through the screen centre (or through the tapped point on
+   * touch screens) to the first thing it meets — terrain, a collider or a burn target, with a little aim assist.
+   */
+  aimPoint(rig, screen = null, out = new THREE.Vector3()) {
+    const cam = rig.camera;
+    _ray.origin.setFromMatrixPosition(cam.matrixWorld);
+    if (screen) { _ndc.set((screen.x / innerWidth) * 2 - 1, -(screen.y / innerHeight) * 2 + 1); _rc.setFromCamera(_ndc, cam); }
+    else cam.getWorldDirection(_ray.direction);
+    const o = _ray.origin, d = _ray.direction, T = this.world.terrain;
+    this.aimTarget = null;
+    // aim assist: snap onto a burn target close to the line of sight
+    let best = 0.12;
+    for (const b of this.world.burnTargets || []) {
+      if (b.burning) continue;
+      _t.subVectors(b.pos, o); const along = _t.dot(d); if (along < 2 || along > 60) continue;
+      const off = Math.sqrt(Math.max(0, _t.lengthSq() - along * along)) / along;
+      if (off < best) { best = off; this.aimTarget = b; }
+    }
+    if (this.aimTarget) return out.copy(this.aimTarget.pos);
+    const start = Math.max(1, o.distanceTo(this.pos) * 0.9); // skip the stretch between the camera and Heatblast
+    for (let s = start; s < 70; s += 0.5) {
+      out.copy(o).addScaledVector(d, s);
+      const g = T.heightAt(out.x, out.z);
+      if (out.y < g || this.world.collision.hit(out, g, 6)) return out;
+    }
+    return out.copy(o).addScaledVector(d, 70);
+  }
+
+  fireball(rig, screen = null) {
     this.attackCooldown = 0.38;
     const c = this.char;
-    // aim: camera forward, slightly upward, auto-face that direction
-    const dir = _d.copy(rig.camera.getWorldDirection(_d));
-    dir.y = Math.max(dir.y + 0.08, -0.25); dir.normalize();
-    this.yaw = Math.atan2(dir.x, dir.z); this._sync();
+    const aim = this.aimPoint(rig, screen, new THREE.Vector3());
+    // turn to face the target, then throw
+    this.yaw = Math.atan2(aim.x - this.pos.x, aim.z - this.pos.z); this._sync();
     c.playAction('throw', 0.42);
     setTimeout(() => {
       const hand = c.boneWorld('rightHand', new THREE.Vector3());
       const mesh = new THREE.Mesh(this._coreGeo, this._coreMat);
       mesh.position.copy(hand);
       this.world.scene.add(mesh);
-      this.projectiles.push({ mesh, pos: mesh.position, vel: dir.clone().multiplyScalar(26), life: 2.2 });
+      // straight at the aim point, lifted a touch to make up for the fireball's slight drop
+      const speed = 26, dist = hand.distanceTo(aim), tf = dist / speed;
+      const dir = _d.copy(aim).sub(hand); dir.y += 0.5 * 4 * tf * tf; dir.normalize();
+      this.projectiles.push({ mesh, pos: mesh.position, vel: dir.clone().multiplyScalar(speed), life: 2.6 });
       this.audio.play('fireball', { volume: 0.7, rate: 0.9 + Math.random() * 0.2 });
     }, 140);
   }
@@ -187,3 +218,4 @@ export class Player {
   }
 }
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Vector3(), _t = new THREE.Vector3(), _d = new THREE.Vector3();
+const _rc = new THREE.Raycaster(), _ray = _rc.ray, _ndc = new THREE.Vector2();

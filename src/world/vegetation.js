@@ -75,7 +75,10 @@ function makeTreeVariant(v, lod) {
     const y = pa.getY(i);
     if (y > 0.4 && y < 1.4) trunkR = Math.max(trunkR, Math.hypot(pa.getX(i), pa.getZ(i)));
   }
-  return { bark, leaves, bg, lg, trunkR: Math.min(trunkR, 1.6), tris: (bg.index.count + lg.index.count) / 3 };
+  // crown extent (for keeping cutscene cameras out of the leaves)
+  lg.computeBoundingBox();
+  const lb = lg.boundingBox, crownR = Math.max(-lb.min.x, lb.max.x, -lb.min.z, lb.max.z) * 0.8;
+  return { bark, leaves, bg, lg, crownR, crownY0: lb.min.y, crownY1: lb.max.y, trunkR: Math.min(trunkR, 1.6), tris: (bg.index.count + lg.index.count) / 3 };
 }
 
 /** Distant-tree LOD: a quarter of the bark triangles and every other leaf card, enlarged to keep the canopy full. */
@@ -151,14 +154,15 @@ export class Forest {
 
   /** Re-bucket trees into the near/far LOD sets when the viewer moved enough. */
   update(viewPos, force = false) {
-    if (!force && viewPos.distanceToSquared(this._last) < 16) return;
-    this._last.copy(viewPos);
+    if (!force && viewPos.distanceToSquared(this._last) < 16 && this._clearVer === viewClear.ver) return;
+    this._last.copy(viewPos); this._clearVer = viewClear.ver;
     const counts = this.meshes.map(() => ({ hi: 0, lo: 0, fa: 0 }));
     const nd2 = this.nearDist * this.nearDist, md2 = this.midDist ** 2, fd2 = this.farDist ** 2;
     for (const t of this.trees) {
       if (t.hidden) continue;
       const d2 = (t.x - viewPos.x) ** 2 + (t.z - viewPos.z) ** 2;
       if (d2 > fd2) continue; // lost in the night fog anyway
+      if (viewClear.on && d2 < 900) { const v = this.variants[t.v].high; if (blocksView(t.x, t.z, v.crownR * t.s, t.y, t.y + v.crownY1 * t.s)) continue; }
       const m = this.meshes[t.v], c = counts[t.v];
       this._q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, t.rot);
       this._s.setScalar(t.s); this._p.set(t.x, t.y, t.z);
@@ -174,6 +178,31 @@ export class Forest {
   }
 
   setTint(burnColor) { for (const v of this.variants) { v.high.leaves.color.lerp(burnColor, 0.0); } }
+}
+
+// ---------- camera clearance: during cutscenes, foliage between the camera and its subject is hidden ----------
+export const viewClear = { on: false, cam: new THREE.Vector3(), look: new THREE.Vector3(), ver: 0 };
+const _lastClear = { cam: new THREE.Vector3(1e9, 0, 0), look: new THREE.Vector3() };
+/** Call each frame: on=true in cinematic mode. Bumps `ver` when the shot changed enough to re-bucket. */
+export function setViewClear(on, cam, look) {
+  if (!on) { if (viewClear.on) { viewClear.on = false; viewClear.ver++; } return; }
+  viewClear.cam.copy(cam); viewClear.look.copy(look);
+  if (!viewClear.on || cam.distanceToSquared(_lastClear.cam) > 0.36 || look.distanceToSquared(_lastClear.look) > 1) {
+    viewClear.on = true; viewClear.ver++; _lastClear.cam.copy(cam); _lastClear.look.copy(look);
+  }
+}
+/** Does a vertical cylinder (x, z, radius r, y0..y1) block the view from the camera to its subject? */
+export function blocksView(x, z, r, y0, y1) {
+  if (!viewClear.on) return false;
+  const a = viewClear.cam, b = viewClear.look;
+  const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1e-6;
+  let k = ((x - a.x) * dx + (z - a.z) * dz) / L2;
+  if (k < -0.08 || k > 0.92) return Math.hypot(x - a.x, z - a.z) < r + 0.4; // behind the camera / past the subject
+  k = Math.max(0, k);
+  const px = a.x + dx * k, pz = a.z + dz * k;
+  if (Math.hypot(x - px, z - pz) > r + 0.3) return false;
+  const y = a.y + (b.y - a.y) * k; // height of the line of sight there
+  return y > y0 - 0.3 && y < y1 + 0.3;
 }
 
 // ---------- grass: GPU-placed blades that wrap around the viewer ----------
@@ -312,7 +341,12 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
     const mw = new THREE.Matrix4();
     for (const xf of xforms) for (const m of meshes) {
       const c = footprint(m.geometry, mw.multiplyMatrices(xf, m.matrixWorld), { shrink: colliderShrink, minH: 0.25, minR: 0.2 });
-      if (c) colliders.push(c);
+      if (!c) continue;
+      // low rocks (knee height or less above the ground) are walked over: they become a little mound underfoot
+      const g = terrain.heightAt(c.x, c.z), h = c.top - g;
+      if (h < 0.12) continue;
+      if (h < 0.55) { c.step = true; c.base = g; }
+      colliders.push(c);
     }
   }
   const parts = meshes.map((m) => {
@@ -327,15 +361,22 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
   const world = xforms.map((x) => parts.map((p) => x.clone().multiply(p.local)));
   const last = new THREE.Vector3(1e9, 0, 0);
   const n2 = near * near, f2 = far * far;
+  // rough footprint radius / height of each instance, for cutscene camera clearance
+  const box = new THREE.Box3();
+  for (const m of meshes) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld)); }
+  const ext = box.getSize(new THREE.Vector3());
+  const sc = xforms.map((x) => new THREE.Vector3().setFromMatrixScale(x).x);
+  let ver = -1;
   return {
     parts, xforms,
     update(view, force = false) {
-      if (!force && view.distanceToSquared(last) < 9) return;
-      last.copy(view);
+      if (!force && view.distanceToSquared(last) < 9 && ver === viewClear.ver) return;
+      last.copy(view); ver = viewClear.ver;
       let hi = 0, lo = 0;
       for (let i = 0; i < pos.length; i++) {
         const d2 = (pos[i].x - view.x) ** 2 + (pos[i].z - view.z) ** 2;
         if (d2 > f2) continue;
+        if (viewClear.on && d2 < 400 && ext.y * sc[i] > 0.7 && blocksView(pos[i].x, pos[i].z, Math.max(ext.x, ext.z) * 0.45 * sc[i], pos[i].y, pos[i].y + ext.y * sc[i])) continue;
         const useHi = d2 < n2;
         for (let k = 0; k < parts.length; k++) (useHi ? parts[k].hi : parts[k].lo).setMatrixAt(useHi ? hi : lo, world[i][k]);
         if (useHi) hi++; else lo++;
