@@ -1,7 +1,7 @@
 # Ben 10 — *And Then There Were 10* (fan game, scene 1)
 
 An unofficial, non-commercial open-world fan retelling of the original *Ben 10* story, built in the browser with three.js.
-Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textured forest at blue hour, with a painterly colour grade.
+Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textured forest at night, with a painterly colour grade. Characters move with motion-capture animation.
 
 > This is the first **vertical slice**, meant to be reviewed before story and mechanics are built out one piece at a time.
 
@@ -19,15 +19,18 @@ Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textur
 |---|---|---|---|
 | Move | WASD / arrows | Left stick | Left thumb (floating joystick) |
 | Camera | Mouse (click to lock) | Right stick | Drag on right half |
-| Sprint | Shift | Click left stick (toggle) | » button (toggle) |
-| Jump / hover | Space (hold to hover as Heatblast) | A | ⤒ |
-| Interact | E | X | ✋ |
-| Omnitrix | F | Y | ⌚ |
-| Fireball | Left click / Q | RT / RB | 🔥 |
+| Sprint | Shift | Click left stick (toggle) | Sprint button (toggle) |
+| Jump / hover | Space (hold to hover as Heatblast) | A | Swipe up on the right half |
+| Interact | E | X | Tap the screen |
+| Omnitrix | F | Y | Omnitrix dial (appears once Ben has the watch) |
+| Fireball | Left click / Q | RT / RB | Tap the screen (as Heatblast) |
 | Advance dialog | Enter / Space / click | A | Tap |
 | Skip cutscene | Hold Esc | Hold Start | Tap & hold |
 
-On iPad the game asks for fullscreen when you press Start, and there is a ⛶ button in the HUD. On iPhone, use *Share → Add to Home Screen* to get true fullscreen through the web-app manifest.
+On touch screens only the joystick and the sprint button are shown; everything else is a tap or a swipe. Use the Fullscreen button on the title screen. On iPhone, use *Share → Add to Home Screen* to get true fullscreen through the web-app manifest.
+
+### Graphics settings
+The title screen has a **Graphics** button (Performance / Balanced / Quality; tablets and phones start on Balanced) and an **FPS meter** toggle. Add `?gfx=performance` or `?fps` to the URL to set them directly. The resolution adapts within the preset's limits when the frame rate drops.
 
 ## Run locally
 ```bash
@@ -35,7 +38,6 @@ npm install
 npm run dev        # http://localhost:5173  (also reachable from an iPad on the same Wi-Fi)
 npm run build      # production build in dist/
 ```
-Add `?q=0.6` to the URL to force the lighter quality preset; mobile devices pick it automatically. Resolution also adapts on its own when the frame rate drops.
 
 ## Deploy
 `.github/workflows/pages.yml` builds and deploys to **GitHub Pages** on every push to `main`. To use it, enable it once under *Settings → Pages → Source: GitHub Actions*.
@@ -43,12 +45,13 @@ Add `?q=0.6` to the URL to force the lighter quality preset; mobile devices pick
 ## Project layout
 ```
 src/
-  core/        input (kb/mouse, gamepad, touch), audio (samples + synth + generative score), asset loading, noise
+  core/        input (kb/mouse, gamepad, touch), audio (recorded SFX + streamed music), asset loading, noise
   world/       terrain (heightmap + splat-blended PBR ground + crater), sky, forest/grass, RV, pod, layout
-  characters/  VRM character (recolouring, procedural animation, face), Omnitrix, Heatblast
+  characters/  VRM character (recolouring, mocap animation layers, face), anim (retargeted clip runtime), Omnitrix, Heatblast
   fx/          particle pools (fire, smoke, embers)
   game/        player controller, camera rig, cutscene director, story/missions, HUD
-public/assets/ models, textures, HDRI, VRM characters, sounds (see CREDITS.md)
+public/assets/ models, textures, HDRI, VRM characters, animations, sounds (see CREDITS.md)
+tools/        retarget.py — converts the Quaternius animation library to public/assets/anim/
 ```
 
 ### Swapping in better character models
