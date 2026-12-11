@@ -58,7 +58,7 @@ export class Story {
     ui.fade(0, 2500);
     audio.startMusic('calm');
     ui.caption('Summer Vacation', 'Night one · somewhere deep in the woods', 4200);
-    await d.move(HV(-7, 4.5, 12), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-28, 40, 40), HV(-13, 16, 21)] });
+    await d.move(HV(-7, 4.5, 11), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-26, 52, 36), HV(-9, 15, 10)] });
     // Grandpa at the fire
     const mp = max.root.position;
     const mf = V(Math.sin(max.root.rotation.y), 0, Math.cos(max.root.rotation.y)), ms = V(mf.z, 0, -mf.x);
@@ -215,13 +215,17 @@ export class Story {
     d.begin({ skippable: false });
     audio.setMusicMood('mystery');
     const bp = player.pos.clone();
-    // look up at the sky
-    d.cut(V(bp.x + 1.6, bp.y + 0.6, bp.z + 1.8), V(bp.x - 2, bp.y + 6, bp.z - 6), 50);
-    ben.lookAt(V(bp.x - 20, bp.y + 60, bp.z - 50));
+    // everything is staged along the line from Ben toward the crash site
+    const toC = V(CRASH.x - bp.x, 0, CRASH.y - bp.z).normalize(), side = V(toC.z, 0, -toC.x);
+    player.yaw = Math.atan2(toC.x, toC.z); player._sync();
+    const AT = (f, s, y) => V(bp.x + toC.x * f + side.x * s, bp.y + y, bp.z + toC.z * f + side.z * s);
+    // over-the-shoulder, looking up at the sky above the crash
+    d.cut(AT(-1.9, 0.7, 1.0), AT(12, -1, 9.5), 50);
+    ben.lookAt(AT(40, 0, 60));
     // orbital battle flashes
     const sky = world.sky.uniforms;
     for (let i = 0; i < 6; i++) {
-      sky.uFlashDir.value.set(-0.3 + Math.random() * 0.6, 0.7 + Math.random() * 0.25, -0.6 + Math.random() * 0.3).normalize();
+      sky.uFlashDir.value.set(toC.x * 0.6 + side.x * (Math.random() - 0.5) * 0.7, 0.65 + Math.random() * 0.3, toC.z * 0.6 + side.z * (Math.random() - 0.5) * 0.7).normalize();
       d.tween(0.5, (k) => { sky.uFlash.value = Math.sin(k * Math.PI); }, 'linear');
       audio.laser(0.05 + Math.random() * 0.05);
       await d.wait(0.35 + Math.random() * 0.4);
@@ -229,12 +233,12 @@ export class Story {
     ben.setExpression('surprised', 1);
     await d.say('Ben', 'Whoa… are those shooting stars? Green ones?', ben, { auto: 900 });
     // the pod falls
-    const start = V(CRASH.x + 160, 140, CRASH.y + 260);
+    const start = V(CRASH.x + toC.x * 210 - side.x * 70, 150, CRASH.y + toC.z * 210 - side.z * 70);
     const end = V(CRASH.x, H(CRASH.x, CRASH.y) + 0.4, CRASH.y);
     const meteor = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 4, 2.5) }));
     world.scene.add(meteor);
     audio.whoosh(3.0, 0.6);
-    d.move(V(bp.x + 3.0, bp.y + 1.1, bp.z + 3.4), V(bp.x - 6, bp.y + 8, bp.z - 12), 2.6, { fov: 58 });
+    d.move(AT(-3.2, 1.6, 1.2), AT(14, 0, 10), 2.6, { fov: 58 });
     const L = world.fxLight2; L.color.setHex(0x8dff6a); L.distance = 60;
     await d.tween(3.0, (k) => {
       meteor.position.lerpVectors(start, end, k);
@@ -269,7 +273,7 @@ export class Story {
     world.sky.uniforms.uFireGlow.value = 0.25;
     ben.setPose('shock'); ben.playAction('flinch', 0.6);
     await d.wait(1.0);
-    d.cut(V(bp.x - Math.sin(player.yaw) * 2.0 + 0.6, bp.y + 1.4, bp.z - Math.cos(player.yaw) * 2.0), V(bp.x, bp.y + 1.2, bp.z), 40);
+    d.cut(AT(2.1, 0.7, 1.4), AT(0, 0, 1.22), 40);
     ben.lookAt(rig.camera); ben.setExpression('surprised', 1);
     await d.say('Ben', "Whoa! That was close! …Something just crashed in the woods.", ben);
     ben.setExpression('happy', 0.8); ben.setPose(null);

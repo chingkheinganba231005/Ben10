@@ -29,6 +29,8 @@ export class CameraRig {
 
     if (this.mode === 'cinematic') {
       cam.position.copy(this.cine.pos).add(shake);
+      const floor = this.terrain.heightAt(cam.position.x, cam.position.z) + 0.35;
+      if (cam.position.y < floor) cam.position.y = floor;
       cam.lookAt(this.cine.look);
       cam.fov = damp(cam.fov, this.cine.fov, 4, dt); cam.updateProjectionMatrix();
       return;

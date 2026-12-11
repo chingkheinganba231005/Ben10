@@ -49,7 +49,7 @@ export class World {
     this.fireLight.position.set(FIRE.x, 0, FIRE.z);
     this.fireLight.castShadow = this.quality >= 1;
     this.fireLight.shadow.mapSize.set(512, 512); this.fireLight.shadow.bias = -0.002; this.fireLight.shadow.radius = 4;
-    this.porchLight = new THREE.PointLight(0xffc27a, 4, 9, 1.8);
+    this.porchLight = new THREE.PointLight(0xffc27a, 2.4, 10, 1.6);
     this.fxLight = new THREE.PointLight(0xff7a2a, 0, 14, 1.6);       // fireballs / heatblast
     this.fxLight2 = new THREE.PointLight(0x7dff5a, 0, 12, 1.6);      // omnitrix / pod
     scene.add(this.fireLight, this.porchLight, this.fxLight, this.fxLight2);

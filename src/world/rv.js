@@ -105,7 +105,7 @@ export function buildRV() {
   const darkMetal = new THREE.MeshStandardMaterial({ color: 0x1b1c1e, metalness: 0.6, roughness: 0.6 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.92, bumpMap: tireTexture(), bumpScale: 2 });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x0a1218, metalness: 0.1, roughness: 0.05, clearcoat: 1, envMapIntensity: 1.6 });
-  const warmGlass = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, emissive: 0xffa040, emissiveIntensity: 1.6, roughness: 0.2 });
+  const warmGlass = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, emissive: 0xffa040, emissiveIntensity: 0.95, roughness: 0.2 });
   const curtain = new THREE.MeshStandardMaterial({ color: 0x9a5a2a, emissive: 0xff8a2a, emissiveIntensity: 0.7, roughness: 0.9 });
   const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, shadow = true) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
@@ -141,7 +141,7 @@ export function buildRV() {
   add(new THREE.BoxGeometry(0.16, 0.04, 0.05), chrome, 0.65, 1.5, zs + 0.05);
   add(new THREE.BoxGeometry(0.9, 0.06, 0.42), darkMetal, 0.35, 0.42, zs + 0.18); // step
   // porch light
-  const porch = add(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffc070, emissiveIntensity: 2.5 }), 0.95, 2.62, zs + 0.06);
+  const porch = add(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffc070, emissiveIntensity: 1.6 }), 0.95, 2.62, zs + 0.06);
   // awning roll
   add(new THREE.CylinderGeometry(0.09, 0.09, 4.4, 16), new THREE.MeshStandardMaterial({ color: 0x5a6b4a, roughness: 0.8 }), -1.5, 3.12, zs + 0.1, 0, 0, Math.PI / 2);
   // ---------- front ----------
@@ -186,7 +186,7 @@ export function buildRV() {
     root.add(g, arch);
   };
   wheel(2.9, 1.0); wheel(2.9, -1.0); wheel(-2.6, 1.0); wheel(-2.6, -1.0);
-  root.userData.porchLightPos = porch.position.clone().add(new THREE.Vector3(0, -0.1, 0.25));
+  root.userData.porchLightPos = porch.position.clone().add(new THREE.Vector3(0, -0.15, 0.75));
   root.userData.size = { len: 8.9, width: 2.6 };
   return root;
 }
