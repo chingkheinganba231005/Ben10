@@ -96,8 +96,8 @@ function slab(pts, depth, bevel, s, mirror = true) {
 
 function buildWarship() {
   const root = new THREE.Group(); root.name = 'warship';
-  const hull = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.65, roughness: 0.55, emissive: 0xffffff, emissiveIntensity: 1.3, ...hullTextures(11, { base: '#535b51', light: '#8dff6a', windows: 0.45 }) });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x9aa39a, metalness: 0.7, roughness: 0.5, ...hullTextures(12, { base: '#343a34', windows: 0 }) });
+  const hull = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.3, roughness: 0.6, emissive: 0xffffff, emissiveIntensity: 1.3, ...hullTextures(11, { base: '#535b51', light: '#8dff6a', windows: 0.45 }) });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x9aa39a, metalness: 0.3, roughness: 0.6, ...hullTextures(12, { base: '#343a34', windows: 0 }) });
   const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
   // main hull: a long armoured arrowhead
   add(slab([[0, 230], [26, 170], [48, 70], [70, -20], [104, -96], [96, -132], [58, -150], [0, -142]], 30, 7, 1 / 60), hull);
@@ -150,7 +150,7 @@ function buildWarship() {
 
 function buildCourier() {
   const root = new THREE.Group(); root.name = 'courier';
-  const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.55, roughness: 0.32, clearcoat: 0.6, emissive: 0xffffff, emissiveIntensity: 1.6, ...hullTextures(21, { base: '#c9ccd2', var: 14, light: '#7fd8ff', windows: 0.25, stripe: '#2a8f9a' }) });
+  const paint = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0.3, roughness: 0.35, clearcoat: 0.6, emissive: 0xffffff, emissiveIntensity: 1.6, ...hullTextures(21, { base: '#c9ccd2', var: 14, light: '#7fd8ff', windows: 0.25, stripe: '#2a8f9a' }) });
   const dark = new THREE.MeshStandardMaterial({ color: 0x30343a, metalness: 0.8, roughness: 0.4 });
   const add = (geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
   // fuselage (lathe, forward = +z)
@@ -203,7 +203,8 @@ function earthMaterial(maps) {
         float sp2 = fract(sin(dot(floor(vUv * vec2(6144.0, 3072.0)), vec2(39.3468, 11.135))) * 24634.6345);
         float cities = smoothstep(0.62, 0.95, sp) * 3.0 + smoothstep(0.5, 0.9, sp2) * 0.3;
         col += pow(texture2D(nightMap, vUv).rgb, vec3(1.5)) * cities * vec3(1.0, 0.72, 0.38) * 1.6 * (1.0 - day) * (1.0 - cloud * 0.85);
-        col += vec3(0.6, 0.22, 0.05) * exp(-pow(d / 0.08, 2.0)) * 0.22; // dawn band along the terminator
+        col += vec3(0.6, 0.22, 0.05) * exp(-pow((d - 0.02) / 0.025, 2.0)) * 0.1; // thin dawn band along the terminator
+        col += texture2D(dayMap, vUv).rgb * vec3(0.35, 0.45, 0.8) * 0.02 * (1.0 - day); // faint moonlit continents
         float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
         col += vec3(0.25, 0.5, 1.0) * fr * smoothstep(-0.15, 0.35, d) * 1.2;
         col += vec3(0.002, 0.004, 0.01);
@@ -310,7 +311,7 @@ export class SpaceScene {
     earth.quaternion.setFromUnitVectors(a, V(0.04, 1, 0.1).normalize());
     this.earth = earth; S.add(earth);
     const atmo = new THREE.Mesh(new THREE.SphereGeometry(EARTH_R * 1.022, 160, 100), atmosphereMaterial());
-    atmo.position.copy(EARTH_C); S.add(atmo);
+    atmo.position.copy(EARTH_C); S.add(atmo); this.atmo = atmo;
 
     // light
     const sunL = new THREE.DirectionalLight(0xfff1dc, 3.4); sunL.position.copy(SUN_DIR).multiplyScalar(1000); S.add(sunL);

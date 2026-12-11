@@ -305,7 +305,7 @@ export class Prologue {
     rv.rotation.order = 'YZX';
     rv.rotation.y = yaw;
     rv.rotation.z = Math.atan2(hf - hb, 6) + this.accelPitch;
-    rv.rotation.x = -Math.atan2(hl - hr, 2.2) * 0.8 + this.roll;
+    rv.rotation.x = -Math.atan2(hl - hr, 2.2) * 0.5 + this.roll;
     const dsp = s - (this._lastS ?? s); this._lastS = s;
     for (const wh of rv.userData.wheels) wh.rotation.z -= dsp / 0.52;
     this.fwd = _c.set(fx, 0, fz).clone();
@@ -358,7 +358,7 @@ export class Prologue {
     {
       const p = at(48), tn = this.curve.getTangentAt(48 / this.len);
       const side = V(-tn.z, 0, tn.x);
-      const cam = p.clone().addScaledVector(side, 7).add(V(0, 1.6, 0));
+      const cam = p.clone().addScaledVector(side, 9).add(V(0, 2.0, 0));
       this.shotFn = () => { rig.cine.pos.copy(cam); rig.cine.look.copy(rvPos).add(V(0, 1.4, 0)); };
       d.cut(cam, rvPos, 40);
       ui.fade(0, 1800);
@@ -368,11 +368,11 @@ export class Prologue {
     this.line('Grandpa Max', 'Three whole months on the open road, kids. Just us, the Rust Bucket and the great outdoors!', 3200);
     await d.wait(5.6);
 
-    // D2. Riding behind as the headlights open up the road into the trees
+    // D2. Leading the motorhome at a three-quarter angle as it rolls into the trees
     this.shotFn = () => {
       const f = this.fwd, r = V(-f.z, 0, f.x);
-      rig.cine.pos.copy(rvPos).addScaledVector(r, 1.2).addScaledVector(f, -12).add(V(0, 3.6, 0));
-      rig.cine.look.copy(rvPos).addScaledVector(f, 10).add(V(0, 1.2, 0));
+      rig.cine.pos.copy(rvPos).addScaledVector(r, 2.9).addScaledVector(f, 10.5).add(V(0, 2.5, 0));
+      rig.cine.look.copy(rvPos).addScaledVector(f, -0.5).add(V(0, 1.4, 0));
     };
     this.shotFn(); d.cut(rig.cine.pos, rig.cine.look, 45);
     this.line('Ben', 'Three months… stuck in a motorhome with HER.', 2200);
@@ -384,7 +384,7 @@ export class Prologue {
     // D3. Low at the roadside as it rumbles past, then watching it go
     {
       const s3 = Math.min(this.len - 40, this.s + 24), p = at(s3), tn = this.curve.getTangentAt(s3 / this.len);
-      const cam = p.clone().add(V(-tn.z * 2.7, 0.55, tn.x * 2.7));
+      const cam = p.clone().add(V(tn.z * 2.8, 1.5, -tn.x * 2.8));
       this.shotFn = () => { rig.cine.pos.copy(cam); rig.cine.look.copy(rvPos).add(V(0, 1.6, 0)); };
       this.shotFn(); d.cut(cam, rig.cine.look, 54);
     }
@@ -394,6 +394,7 @@ export class Prologue {
     await d.wait(3.2);
 
     // D4. Pulling into the clearing — the camp spur, seen from where the fire will be
+    ui.hideDialog();
     this.s = Math.max(this.s, this.len - 34);
     this.stopAt = this.len - 0.2; this.vTarget = 7;
     {

@@ -239,7 +239,9 @@ function frame() {
   requestAnimationFrame(frame);
   renderer.info.reset();
   if (++frameNo % (preset.shadowEvery || 1) === 0) renderer.shadowMap.needsUpdate = true;
-  const dt = game?.paused ? (clock.getDelta(), 0) : Math.min(clock.getDelta(), DT_MAX); // paused: test hook
+  // test hooks: game.paused freezes time; game.step advances exactly one fixed step while paused (frame-by-frame capture)
+  let dt = Math.min(clock.getDelta(), DT_MAX);
+  if (game?.paused) { dt = game.step || 0; game.step = 0; }
   t += dt;
   input.update(dt);
   if (!game) { renderer.render(scene, camera); return; }
