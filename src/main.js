@@ -6,6 +6,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { Input } from './core/input.js';
 import { Audio } from './core/audio.js';
+import { Voice } from './core/voice.js';
 import { Assets } from './core/assets.js';
 import { World } from './world/world.js';
 import { Particles } from './fx/particles.js';
@@ -110,6 +111,7 @@ const input = new Input(canvas);
 input.wantPointerLock = !isMobile;
 const audio = new Audio();
 const ui = new UI(input);
+ui.voice = new Voice(store);
 const loadFill = document.getElementById('loadfill');
 const loadText = document.getElementById('loadtext');
 let fileProg = 0;
@@ -228,7 +230,7 @@ async function load() {
 async function start() {
   if (!game || game.started) return;
   game.started = true;
-  audio.unlock();
+  audio.unlock(); ui.voice.unlock();
   if (isMobile) toggleFullscreen();
   document.getElementById('title').classList.add('hidden');
   const fd = document.getElementById('fade'); fd.style.transition = 'none'; fd.style.opacity = 1;
@@ -349,6 +351,10 @@ function applyPreset(name) {
 }
 const gfxBtn = document.getElementById('gfxBtn');
 gfxBtn.textContent = `Graphics: ${preset.label}`;
+const voiceBtn = document.getElementById('voiceBtn');
+const voiceLabel = () => { voiceBtn.textContent = ui.voice.synth ? `Voices: ${ui.voice.enabled ? 'On' : 'Off'}` : 'Voices: unavailable'; };
+voiceLabel();
+voiceBtn.addEventListener('click', () => { ui.voice.setEnabled(!ui.voice.enabled); voiceLabel(); if (ui.voice.enabled) ui.voice.speak('Ben', 'Okay, this is gonna be awesome!'); });
 const fpsBtn = document.getElementById('fpsBtn');
 fpsBtn.textContent = `FPS meter: ${showFps ? 'On' : 'Off'}`;
 fpsBtn.addEventListener('click', () => { store.set('ben10.fps', showFps ? '0' : '1'); fpsBtn.textContent = `FPS meter: ${showFps ? 'Off' : 'On'} (after reload)`; });

@@ -54,6 +54,7 @@ export class Director {
     for (const w of this.waits) w.resolve();
     this.waits.length = 0;
     this.ui._typing?.finish();
+    this.ui.voice?.stop();
   }
 
   wait(sec) {

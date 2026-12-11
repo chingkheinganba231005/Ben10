@@ -62,6 +62,7 @@ export class UI {
     d.dlgName.textContent = name; d.dlgName.style.color = COLORS[name] || '#fff';
     d.dlgText.textContent = '';
     speaker?.say(true);
+    this.voice?.speak(name, text);
     return new Promise((resolve) => {
       let i = 0, done = false, timer;
       const finish = () => {
@@ -83,7 +84,7 @@ export class UI {
       };
     });
   }
-  hideDialog() { this.el.dialog.classList.add('hidden'); this._typing = null; }
+  hideDialog() { this.el.dialog.classList.add('hidden'); this._typing = null; this.voice?.stop(); }
 
   setMarker(v3) { this.markerTarget = v3; if (!v3) this.el.marker.classList.add('hidden'); }
 
