@@ -28,9 +28,9 @@ let quality = params.has('q') ? parseFloat(params.get('q')) : (isMobile ? 0.6 : 
 // Graphics presets, switchable at runtime from the title screen (remembered between visits).
 // The adaptive resolution only scales within [floor, pr] so the image never turns to mush.
 const PRESETS = {
-  performance: { label: 'Performance', pr: 1.0, floor: 0.85, msaa: 0, shadow: 1024, fireShadow: false, grass: 0.45, treeNear: 24 },
-  balanced: { label: 'Balanced', pr: 1.5, floor: 1.1, msaa: 2, shadow: 1024, fireShadow: false, grass: 0.75, treeNear: 32 },
-  quality: { label: 'Quality', pr: 2.0, floor: 1.25, msaa: 4, shadow: 2048, fireShadow: true, grass: 1, treeNear: 42 },
+  performance: { label: 'Performance', pr: 1.0, floor: 0.85, msaa: 0, shadow: 1024, fireShadow: false, grass: 0.45, treeNear: 24, bloom: 0.5, shadowEvery: 2 },
+  balanced: { label: 'Balanced', pr: 1.5, floor: 1.1, msaa: 2, shadow: 1024, fireShadow: false, grass: 0.75, treeNear: 32, bloom: 0.5, shadowEvery: 2 },
+  quality: { label: 'Quality', pr: 2.0, floor: 1.25, msaa: 4, shadow: 2048, fireShadow: true, grass: 1, treeNear: 42, bloom: 1, shadowEvery: 1 },
 };
 const PRESET_ORDER = ['performance', 'balanced', 'quality'];
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
@@ -52,6 +52,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.info.autoReset = false; // the composer renders several passes; count the whole frame
+renderer.shadowMap.autoUpdate = false; // updated manually (every frame, or every other frame on mobile presets)
+let frameNo = 0;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 1500);
@@ -63,6 +65,9 @@ const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(pixelRatio);
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.65, 1.0);
+// bloom is a soft glow: on mobile presets it runs at half resolution (a quarter of the pixels)
+const bloomSetSize = bloom.setSize.bind(bloom);
+bloom.setSize = (w, h) => bloomSetSize(Math.max(1, Math.round(w * (preset.bloom ?? 1))), Math.max(1, Math.round(h * (preset.bloom ?? 1))));
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
@@ -221,6 +226,7 @@ const focus = new THREE.Vector3();
 function frame() {
   requestAnimationFrame(frame);
   renderer.info.reset();
+  if (++frameNo % (preset.shadowEvery || 1) === 0) renderer.shadowMap.needsUpdate = true;
   const dt = Math.min(clock.getDelta(), DT_MAX);
   t += dt;
   input.update(dt);

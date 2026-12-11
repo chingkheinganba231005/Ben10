@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { footprint } from './collide.js';
+import { simplify } from './lod.js';
 import { Tree } from '@dgreenheck/ez-tree';
 import { mulberry32, fbm } from '../core/noise.js';
 import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, RV, distToPolyline, BURN_TARGETS } from './layout.js';
@@ -77,6 +78,24 @@ function makeTreeVariant(v, lod) {
   return { bark, leaves, bg, lg, trunkR: Math.min(trunkR, 1.6), tris: (bg.index.count + lg.index.count) / 3 };
 }
 
+/** Distant-tree LOD: a quarter of the bark triangles and every other leaf card, enlarged to keep the canopy full. */
+function makeFarVariant(low) {
+  const bg = simplify(low.bg, 0.25, 0.04);
+  const src = low.lg, idx = src.index.array, pa = src.attributes.position;
+  const lg = src.clone(); const pos = lg.attributes.position;
+  const keep = [];
+  for (let q = 0; q + 6 <= idx.length; q += 6) {
+    if ((q / 6) % 2) continue;
+    const vs = [...new Set(Array.from(idx.slice(q, q + 6)))];
+    let cx = 0, cy = 0, cz = 0;
+    for (const v of vs) { cx += pa.getX(v) / vs.length; cy += pa.getY(v) / vs.length; cz += pa.getZ(v) / vs.length; }
+    for (const v of vs) pos.setXYZ(v, cx + (pa.getX(v) - cx) * 1.4, cy + (pa.getY(v) - cy) * 1.4, cz + (pa.getZ(v) - cz) * 1.4);
+    for (let k = 0; k < 6; k++) keep.push(idx[q + k]);
+  }
+  lg.setIndex(keep);
+  return { ...low, bg, lg };
+}
+
 export class Forest {
   constructor(scene, terrain, quality = 1) {
     this.scene = scene; this.terrain = terrain;
@@ -84,7 +103,7 @@ export class Forest {
     this.trees = [];
     const rng = mulberry32(1337);
     // --- variants ---
-    this.variants = VARIANTS.map((v) => ({ ...v, high: makeTreeVariant(v, 'high'), low: makeTreeVariant(v, 'low') }));
+    this.variants = VARIANTS.map((v) => { const low = makeTreeVariant(v, 'low'); return { ...v, high: makeTreeVariant(v, 'high'), low, far: makeFarVariant(low) }; });
     const wsum = VARIANTS.reduce((a, v) => a + v.weight, 0);
     const pick = () => { let r = rng() * wsum; for (let i = 0; i < VARIANTS.length; i++) { r -= VARIANTS[i].weight; if (r <= 0) return i; } return 0; };
 
@@ -119,9 +138,10 @@ export class Forest {
       return {
         hiB: mk(v.high.bg, v.high.bark, true), hiL: mk(v.high.lg, v.high.leaves, true),
         loB: mk(v.low.bg, v.low.bark, false), loL: mk(v.low.lg, v.low.leaves, false),
+        faB: mk(v.far.bg, v.low.bark, false), faL: mk(v.far.lg, v.low.leaves, false),
       };
     });
-    this.nearDist = 42 * Math.sqrt(quality);
+    this.nearDist = 42 * Math.sqrt(quality); this.midDist = 68; this.farDist = 135;
     this._last = new THREE.Vector3(1e9, 0, 0);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
   }
@@ -130,21 +150,23 @@ export class Forest {
   update(viewPos, force = false) {
     if (!force && viewPos.distanceToSquared(this._last) < 16) return;
     this._last.copy(viewPos);
-    const counts = this.meshes.map(() => ({ hi: 0, lo: 0 }));
-    const nd2 = this.nearDist * this.nearDist;
+    const counts = this.meshes.map(() => ({ hi: 0, lo: 0, fa: 0 }));
+    const nd2 = this.nearDist * this.nearDist, md2 = this.midDist ** 2, fd2 = this.farDist ** 2;
     for (const t of this.trees) {
       if (t.hidden) continue;
       const d2 = (t.x - viewPos.x) ** 2 + (t.z - viewPos.z) ** 2;
+      if (d2 > fd2) continue; // lost in the night fog anyway
       const m = this.meshes[t.v], c = counts[t.v];
       this._q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, t.rot);
       this._s.setScalar(t.s); this._p.set(t.x, t.y, t.z);
       this._m.compose(this._p, this._q, this._s);
       if (d2 < nd2) { m.hiB.setMatrixAt(c.hi, this._m); m.hiL.setMatrixAt(c.hi, this._m); c.hi++; }
-      else { m.loB.setMatrixAt(c.lo, this._m); m.loL.setMatrixAt(c.lo, this._m); c.lo++; }
+      else if (d2 < md2) { m.loB.setMatrixAt(c.lo, this._m); m.loL.setMatrixAt(c.lo, this._m); c.lo++; }
+      else { m.faB.setMatrixAt(c.fa, this._m); m.faL.setMatrixAt(c.fa, this._m); c.fa++; }
     }
     this.meshes.forEach((m, i) => {
-      m.hiB.count = m.hiL.count = counts[i].hi; m.loB.count = m.loL.count = counts[i].lo;
-      for (const k of ['hiB', 'hiL', 'loB', 'loL']) m[k].instanceMatrix.needsUpdate = true;
+      m.hiB.count = m.hiL.count = counts[i].hi; m.loB.count = m.loL.count = counts[i].lo; m.faB.count = m.faL.count = counts[i].fa;
+      for (const k of ['hiB', 'hiL', 'loB', 'loL', 'faB', 'faL']) m[k].instanceMatrix.needsUpdate = true;
     });
   }
 
@@ -261,7 +283,12 @@ export class Grass {
 }
 
 // ---------- scattered GLTF plants / rocks via instancing ----------
-export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area, minScale = 0.8, maxScale = 1.3, avoid, sink = 0, colliders, colliderR = 0, colliderShrink = 0.9, castShadow = false, tilt = 0.15 }) {
+/**
+ * Instanced scatter of a (multi-mesh) model with two LODs and distance culling. Only instances within `far`
+ * of the viewer are drawn; those within `near` use the full mesh (and cast shadows), the rest a simplified one.
+ * Call update(viewPos) every frame (it only re-buckets after the viewer moves a few metres).
+ */
+export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area, minScale = 0.8, maxScale = 1.3, avoid, sink = 0, colliders, colliderR = 0, colliderShrink = 0.9, castShadow = false, tilt = 0.15, near = 22, far = 80, hiRatio = 1, loRatio = 0.15 }) {
   const rng = mulberry32(seed);
   const meshes = [];
   sourceRoot.updateMatrixWorld(true);
@@ -284,14 +311,32 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
       if (c) colliders.push(c);
     }
   }
-  const out = [];
-  for (const m of meshes) {
-    const im = new THREE.InstancedMesh(m.geometry, m.material, xforms.length);
-    const local = m.matrixWorld.clone();
-    xforms.forEach((x, i) => im.setMatrixAt(i, x.clone().multiply(local)));
-    im.castShadow = castShadow; im.receiveShadow = true;
-    im.computeBoundingSphere();
-    scene.add(im); out.push(im);
-  }
-  return out;
+  const parts = meshes.map((m) => {
+    const mk = (geo, cast) => {
+      const im = new THREE.InstancedMesh(geo, m.material, Math.max(1, xforms.length));
+      im.castShadow = cast; im.receiveShadow = true; im.frustumCulled = false; im.count = 0;
+      scene.add(im); return im;
+    };
+    return { local: m.matrixWorld.clone(), hi: mk(hiRatio < 1 ? simplify(m.geometry, hiRatio, 0.01) : m.geometry, castShadow), lo: mk(simplify(m.geometry, loRatio, 0.05), false) };
+  });
+  const pos = xforms.map((x) => new THREE.Vector3().setFromMatrixPosition(x));
+  const world = xforms.map((x) => parts.map((p) => x.clone().multiply(p.local)));
+  const last = new THREE.Vector3(1e9, 0, 0);
+  const n2 = near * near, f2 = far * far;
+  return {
+    parts, xforms,
+    update(view, force = false) {
+      if (!force && view.distanceToSquared(last) < 9) return;
+      last.copy(view);
+      let hi = 0, lo = 0;
+      for (let i = 0; i < pos.length; i++) {
+        const d2 = (pos[i].x - view.x) ** 2 + (pos[i].z - view.z) ** 2;
+        if (d2 > f2) continue;
+        const useHi = d2 < n2;
+        for (let k = 0; k < parts.length; k++) (useHi ? parts[k].hi : parts[k].lo).setMatrixAt(useHi ? hi : lo, world[i][k]);
+        if (useHi) hi++; else lo++;
+      }
+      for (const p of parts) { p.hi.count = hi; p.lo.count = lo; p.hi.instanceMatrix.needsUpdate = true; p.lo.instanceMatrix.needsUpdate = true; }
+    },
+  };
 }

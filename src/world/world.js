@@ -4,6 +4,7 @@ import { Sky } from './sky.js';
 import { Forest, Grass, scatterInstanced, windUniforms } from './vegetation.js';
 import { buildRV } from './rv.js';
 import { CollisionWorld, objectColliders, footprint } from './collide.js';
+import { lodReady, simplifyObject, mergeByMaterial } from './lod.js';
 import { CAMP, FIRE, RV, TABLE, CRASH, CRASH_RADIUS, TRAIL, ROAD, FIREWOOD, BURN_TARGETS, distToPolyline } from './layout.js';
 import { mulberry32 } from '../core/noise.js';
 
@@ -66,6 +67,7 @@ export class World {
     // ---------- forest ----------
     progress?.('Growing pine trees…');
     await new Promise((r) => setTimeout(r, 0));
+    await lodReady;
     this.forest = new Forest(scene, this.terrain, this.quality);
     this.colliders.push(...this.forest.colliders);
     progress?.('Planting grass…');
@@ -78,6 +80,10 @@ export class World {
       'rock_moss_set_01', 'rock_moss_set_02', 'fern_02', 'shrub_03', 'dry_branches_medium_01', 'dead_tree_trunk',
     ].map((n) => A.model(n)));
     this.models = { pit, table, stool, lantern, jerry, stump, rocks1, rocks2, fern, shrub, branches, deadTrunk };
+    // the scans are far denser than a game needs: simplify once (UVs/seams kept) before cloning
+    await lodReady;
+    simplifyObject(deadTrunk, 0.12); simplifyObject(stump, 0.25); simplifyObject(jerry, 0.2);
+    simplifyObject(rocks1, 0.3); simplifyObject(rocks2, 0.3); simplifyObject(branches, 0.35);
     const place = (obj, x, z, rot = 0, s = 1, dy = 0) => {
       const o = obj.clone(); o.position.set(x, H(x, z) + dy, z); o.rotation.y = rot; o.scale.setScalar(s); scene.add(o); return o;
     };
@@ -113,7 +119,7 @@ export class World {
     this.laptop = this._laptop(); this.laptop.position.set(TABLE.x - 0.35, H(TABLE.x, TABLE.z) + 0.765, TABLE.z - 0.15); this.laptop.rotation.y = TABLE.rot + 0.4;
     scene.add(this.laptop);
     // the RV
-    this.rv = buildRV();
+    this.rv = mergeByMaterial(buildRV());
     this.rv.position.set(RV.x, H(RV.x, RV.z) - 0.05, RV.z); this.rv.rotation.y = RV.rot;
     scene.add(this.rv);
     this.rv.updateMatrixWorld(true);
@@ -133,13 +139,16 @@ export class World {
     const avoidCamp = (x, z, r = 9) => Math.hypot(x - CAMP.x, z - CAMP.y) < r || distToPolyline(x, z, TRAIL) < 2.2 || distToPolyline(x, z, ROAD) < 2.5 || Math.hypot(x - RV.x, z - RV.z) < 6;
     const nearTree = (x, z, r) => this.forest.colliders.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < r * r);
     const fernN = Math.round(900 * this.quality);
-    scatterInstanced(scene, this.terrain, fern, { count: fernN, seed: 5, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.9, maxScale: 2.0, avoid: (x, z) => avoidCamp(x, z, 8) || Math.hypot(x - CRASH.x, z - CRASH.y) < CRASH_RADIUS * 1.6 || Math.hypot(x, z + 40) > 145 });
-    scatterInstanced(scene, this.terrain, shrub, { count: Math.round(500 * this.quality), seed: 8, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 2.5, maxScale: 5, avoid: (x, z) => avoidCamp(x, z, 10) || Math.hypot(x, z + 40) > 145, colliders: this.colliders, colliderR: 1, colliderShrink: 0.38 });
-    scatterInstanced(scene, this.terrain, branches, { count: Math.round(260 * this.quality), seed: 11, area: { x: -10, z: -40, w: 240, d: 240 }, minScale: 0.8, maxScale: 1.4, avoid: (x, z) => avoidCamp(x, z, 6), sink: 0.05 });
+    this.scatters = [];
+    const scat = (...a) => this.scatters.push(scatterInstanced(...a));
+    scat(scene, this.terrain, fern, { near: 16, far: 62, loRatio: 0.2, count: fernN, seed: 5, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.9, maxScale: 2.0, avoid: (x, z) => avoidCamp(x, z, 8) || Math.hypot(x - CRASH.x, z - CRASH.y) < CRASH_RADIUS * 1.6 || Math.hypot(x, z + 40) > 145 });
+    scat(scene, this.terrain, shrub, { near: 20, far: 95, loRatio: 0.15, count: Math.round(500 * this.quality), seed: 8, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 2.5, maxScale: 5, avoid: (x, z) => avoidCamp(x, z, 10) || Math.hypot(x, z + 40) > 145, colliders: this.colliders, colliderR: 1, colliderShrink: 0.38 });
+    scat(scene, this.terrain, branches, { near: 12, far: 45, loRatio: 0.25, count: Math.round(260 * this.quality), seed: 11, area: { x: -10, z: -40, w: 240, d: 240 }, minScale: 0.8, maxScale: 1.4, avoid: (x, z) => avoidCamp(x, z, 6), sink: 0.05 });
     for (const [src, seed, n] of [[rocks1, 21, 40], [rocks2, 22, 40]]) {
-      scatterInstanced(scene, this.terrain, src, { count: n, seed, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.6, maxScale: 1.6, sink: 0.25, castShadow: true, avoid: (x, z) => avoidCamp(x, z, 11) || nearTree(x, z, 2.5), colliders: this.colliders, colliderR: 1.2, tilt: 0.3 });
+      scat(scene, this.terrain, src, { near: 26, far: 110, loRatio: 0.2, count: n, seed, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.6, maxScale: 1.6, sink: 0.25, castShadow: true, avoid: (x, z) => avoidCamp(x, z, 11) || nearTree(x, z, 2.5), colliders: this.colliders, colliderR: 1.2, tilt: 0.3 });
     }
-    // a few rocks framing the campsite clearing
+    // a few rocks framing the campsite clearing (merged into one mesh per material afterwards)
+    const rockRing = new THREE.Group(); scene.add(rockRing);
     const rng = mulberry32(42);
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + rng() * 0.4, r = 13 + rng() * 5;
@@ -147,7 +156,9 @@ export class World {
       if (distToPolyline(x, z, TRAIL) < 3 || Math.hypot(x - RV.x, z - RV.z) < 6) continue;
       const o = place(i % 2 ? rocks1 : rocks2, x, z, rng() * 6, 0.5 + rng() * 0.4, -0.2);
       objectColliders(o, this.colliders, { shrink: 0.85 });
+      rockRing.attach(o);
     }
+    mergeByMaterial(rockRing);
 
     // ---------- firewood pickups ----------
     this.firewood = FIREWOOD.map((p, i) => {
@@ -197,6 +208,7 @@ export class World {
     this.terrain.uniforms.uTime.value = t;
     this.sky.update(t, viewPos);
     this.forest.update(viewPos);
+    for (const s of this.scatters) s.update(viewPos);
     this.grass.update(viewPos, focus);
     // moon shadow follows the focus point (texel-snapped to avoid shimmering)
     const ts = 56 / this.moon.shadow.mapSize.x;
