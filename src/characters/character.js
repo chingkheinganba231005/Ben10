@@ -240,7 +240,7 @@ export class Character {
     if (name && !POSES[name]) console.warn('unknown pose', name);
     this.prevPose = this.pose; this.prevPoseW = this.poseW; this.prevPoseT = this.poseT;
     this.pose = name; this.poseW = 0; this.poseT = 0;
-    this.poseVar = null; this.poseVarW = 0; this.poseVarNext = 6 + Math.random() * 6;
+    this.poseVar = null; this.poseVarW = 0; const g = POSES[name]?.gap || [6, 12]; this.poseVarNext = g[0] + Math.random() * (g[1] - g[0]);
   }
   playAction(name, dur = 0.5) { this.action = name; this.actionT = 0; this.actionDur = dur; }
   lookAt(target) { this.lookTarget = target; } // Vector3 | Object3D | null
@@ -341,14 +341,19 @@ export class Character {
       const def = this._samplePose(name, pt, P.a); if (!def) return;
       if (name === this.pose && def.vary) { // occasional variations so long holds don't loop visibly
         this.poseVarNext -= dt;
-        if (!this.poseVar && this.poseVarNext < 0) { const v = def.vary[Math.floor(Math.random() * def.vary.length)]; this.poseVar = { ...v, t: 0, dur: v.dur || R.clip(v.clip).dur }; }
+        if (!this.poseVar && this.poseVarNext < 0) {
+          const opts = def.vary.filter((v) => v !== this._lastVar);
+          let r = Math.random() * opts.reduce((a, v) => a + (v.w || 1), 0), v = opts[0];
+          for (const o of opts) { r -= o.w || 1; if (r <= 0) { v = o; break; } }
+          this._lastVar = v; this.poseVar = { ...v, t: 0, dur: v.dur || R.clip(v.clip).dur };
+        }
         if (this.poseVar) {
           const v = this.poseVar; v.t += dt;
           const out = v.t > v.dur; this.poseVarW = damp(this.poseVarW, out ? 0 : 1, 4, dt);
           R.sample(v.clip, v.t * (v.rate || 1), P.b, v.loop !== false);
           if (v.proc) this._applyProc(v.proc(v.t), P.b, 1);
           blendPose(P.a, P.b, this.poseVarW);
-          if (out && this.poseVarW < 0.02) { this.poseVar = null; this.poseVarW = 0; this.poseVarNext = 7 + Math.random() * 9; }
+          if (out && this.poseVarW < 0.02) { const g = def.gap || [7, 16]; this.poseVar = null; this.poseVarW = 0; this.poseVarNext = g[0] + Math.random() * (g[1] - g[0]); }
         }
       }
       if (def.sit) sitW += w;
@@ -478,9 +483,16 @@ const POSES = {
     leftUpperArm: [-0.62, -0.32, -1.05], leftLowerArm: [0.2, -1.55, 0], rightUpperArm: [-0.62, 0.32, 1.05], rightLowerArm: [-0.2, 1.55, 0],
     leftHand: [0, 0, Math.max(0, Math.sin(t * 13)) * 0.14], rightHand: [0, 0, -Math.max(0, Math.sin(t * 11 + 1)) * 0.14], spine: [0.12, 0, 0], head: [0.22, Math.sin(t * 0.6) * 0.08, 0] }),
     vary: [{ clip: 'Sitting_Idle_Loop', dur: 4 }, { clip: 'Sitting_Talking_Loop', dur: 4.5 }] },
-  cook: { clip: 'Idle_Loop', proc: (t) => ({ // turning skewers over the fire
-    rightUpperArm: [-0.75, 0.35, 0.9], rightLowerArm: [Math.sin(t * 2.2) * 0.3, 1.2 + Math.sin(t * 2.2) * 0.25, 0], head: [0.2, 0, 0] }),
-    vary: [{ clip: 'Consume', dur: 2.6 }, { clip: 'Yes', dur: 2.5 }, { clip: 'Idle_Talking_Loop', dur: 4 }, { clip: 'Idle_FoldArms_Loop', dur: 4.5 }] },
+  // Grandpa Max at the campfire: pure motion capture, cycling through activities so he never holds one stance.
+  cook: { clip: 'Idle_Loop', gap: [1.5, 4], vary: [
+    { clip: 'Fixing_Kneeling', dur: 7.5, rate: 0.75, w: 3 },   // kneels to tend the fire / turn the kebabs
+    { clip: 'Crouch_Idle_Loop', dur: 5, w: 1.5 },              // crouches and watches the flames
+    { clip: 'Consume', dur: 2.6, w: 2 },                        // tastes his cooking
+    { clip: 'Yes', dur: 2.5, w: 1 },                            // satisfied nod
+    { clip: 'Idle_FoldArms_Loop', dur: 6, w: 2 },               // arms folded over the belly
+    { clip: 'Idle_No_Loop', dur: 2.5, w: 1 },                   // stretches his back
+    { clip: 'Idle_Loop', dur: 5, w: 2 },
+  ] },
   hero: { clip: 'Spell_Simple_Idle_Loop' },
   kneel: { clip: 'Fixing_Kneeling', rate: 0.6 },
 };
