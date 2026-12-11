@@ -1,0 +1,99 @@
+import * as THREE from 'three';
+
+const ease = {
+  linear: (t) => t,
+  inOut: (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2),
+  out: (t) => 1 - Math.pow(1 - t, 3),
+  in: (t) => t * t * t,
+};
+
+// Frame-driven cutscene helper. All waits advance with game time and collapse instantly while skipping.
+export class Director {
+  constructor(rig, ui, input) {
+    this.rig = rig; this.ui = ui; this.input = input;
+    this.time = 0; this.waits = []; this.tweens = [];
+    this.active = false; this.skipping = false; this.skipHold = 0; this.skippable = true;
+  }
+
+  begin({ skippable = true } = {}) {
+    this.active = true; this.skipping = false; this.skippable = skippable;
+    this.rig.mode = 'cinematic';
+    this.ui.cinematic(true);
+    this.input.enabled = false;
+  }
+  end() {
+    this.active = false; this.skipping = false;
+    this.rig.mode = 'follow';
+    this.ui.cinematic(false); this.ui.hideDialog();
+    this.input.enabled = true;
+    this.tweens.length = 0;
+  }
+
+  update(dt) {
+    this.time += dt;
+    if (this.active && this.skippable) {
+      if (this.input.rawHeld('skip')) this.skipHold += dt; else this.skipHold = 0;
+      if (this.skipHold > 0.6 && !this.skipping) this.skip();
+    }
+    for (let i = this.tweens.length - 1; i >= 0; i--) {
+      const tw = this.tweens[i];
+      tw.t = Math.min(1, tw.t + dt / tw.dur);
+      tw.fn(tw.ease(tw.t));
+      if (tw.t >= 1) { this.tweens.splice(i, 1); tw.resolve(); }
+    }
+    for (let i = this.waits.length - 1; i >= 0; i--) {
+      if (this.time >= this.waits[i].until) { const w = this.waits[i]; this.waits.splice(i, 1); w.resolve(); }
+    }
+  }
+
+  skip() {
+    this.skipping = true;
+    for (const tw of this.tweens) { tw.fn(1); tw.resolve(); }
+    this.tweens.length = 0;
+    for (const w of this.waits) w.resolve();
+    this.waits.length = 0;
+    this.ui._typing?.finish();
+  }
+
+  wait(sec) {
+    if (this.skipping) return Promise.resolve();
+    return new Promise((resolve) => this.waits.push({ until: this.time + sec, resolve }));
+  }
+
+  tween(dur, fn, e = 'inOut') {
+    if (this.skipping || dur <= 0) { fn(1); return Promise.resolve(); }
+    return new Promise((resolve) => this.tweens.push({ t: 0, dur, fn, ease: ease[e] || ease.inOut, resolve }));
+  }
+
+  /** Instant camera cut. */
+  cut(pos, look, fov = 50) {
+    this.rig.cine.pos.copy(pos); this.rig.cine.look.copy(look); this.rig.cine.fov = fov;
+    this.rig.camera.fov = fov; this.rig.camera.updateProjectionMatrix();
+  }
+
+  /** Smooth camera move (optionally along a curve through `via`). */
+  move(pos, look, dur, { fov, via, e = 'inOut' } = {}) {
+    const p0 = this.rig.cine.pos.clone(), l0 = this.rig.cine.look.clone(), f0 = this.rig.cine.fov;
+    const curve = via ? new THREE.CatmullRomCurve3([p0, ...via, pos.clone()]) : null;
+    return this.tween(dur, (k) => {
+      if (curve) curve.getPoint(k, this.rig.cine.pos); else this.rig.cine.pos.lerpVectors(p0, pos, k);
+      this.rig.cine.look.lerpVectors(l0, look, k);
+      if (fov) this.rig.cine.fov = f0 + (fov - f0) * k;
+    }, e);
+  }
+
+  /** Orbit around a point. */
+  orbit(center, radius, height, a0, a1, dur, lookOffset = new THREE.Vector3()) {
+    return this.tween(dur, (k) => {
+      const a = a0 + (a1 - a0) * k;
+      this.rig.cine.pos.set(center.x + Math.sin(a) * radius, center.y + height, center.z + Math.cos(a) * radius);
+      this.rig.cine.look.copy(center).add(lookOffset);
+    }, 'linear');
+  }
+
+  async say(name, text, speaker, { auto = 0 } = {}) {
+    if (this.skipping) return;
+    await this.ui.say(name, text, { speaker, auto });
+    if (!this.skipping) await this.wait(0.12);
+  }
+}

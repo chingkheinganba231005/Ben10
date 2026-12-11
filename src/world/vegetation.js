@@ -1,0 +1,265 @@
+import * as THREE from 'three';
+import { Tree } from '@dgreenheck/ez-tree';
+import { mulberry32, fbm } from '../core/noise.js';
+import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, RV, distToPolyline, BURN_TARGETS } from './layout.js';
+
+// ---------- shared wind injection that works with InstancedMesh ----------
+export const windUniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
+
+function addWind(material, { leaves = false, strength = 1 } = {}) {
+  material.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = windUniforms.uTime; sh.uniforms.uWind = windUniforms.uWind;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform float uWind;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        {
+          vec3 ip = vec3(0.0);
+          #ifdef USE_INSTANCING
+            ip = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+          #endif
+          float ph = ip.x * 0.07 + ip.z * 0.05;
+          float hgt = max(position.y, 0.0);
+          float bend = hgt * hgt * 0.00055 * ${strength.toFixed(3)} * uWind;
+          transformed.x += sin(uTime * 0.8 + ph) * bend + sin(uTime * 1.9 + ph * 3.0) * bend * 0.3;
+          transformed.z += cos(uTime * 0.6 + ph) * bend * 0.6;
+          ${leaves ? 'transformed += normal * sin(uTime * 4.0 + position.x * 2.0 + position.z * 3.0 + ph) * 0.06 * uWind;' : ''}
+        }`);
+  };
+  material.customProgramCacheKey = () => (leaves ? 'windLeaves' : 'windBark') + strength;
+}
+
+// ---------- tree variants ----------
+const VARIANTS = [
+  { preset: 'Pine Large', seed: 1201, scale: 0.36, weight: 4 },
+  { preset: 'Pine Medium', seed: 77, scale: 0.42, weight: 4 },
+  { preset: 'Oak Large', seed: 913, scale: 0.42, weight: 2, leafTint: 0x8aa86a },
+  { preset: 'Aspen Medium', seed: 5, scale: 0.6, weight: 1.5 },
+];
+
+function makeTreeVariant(v, lod) {
+  const t = new Tree();
+  t.loadPreset(v.preset);
+  t.options.seed = v.seed;
+  if (lod === 'low') {
+    const b = t.options.branch;
+    for (const k of Object.keys(b.sections)) b.sections[k] = Math.max(3, Math.round(b.sections[k] * 0.45));
+    for (const k of Object.keys(b.segments)) b.segments[k] = Math.max(3, Math.round(b.segments[k] * 0.6));
+    t.options.leaves.count = Math.max(2, Math.round(t.options.leaves.count * 0.45));
+    t.options.leaves.size *= 1.4;
+    t.options.leaves.billboard = 'single';
+  }
+  if (v.leafTint) t.options.leaves.tint = v.leafTint;
+  t.generate();
+  const bm = t.branchesMesh.material, lm = t.leavesMesh.material;
+  const bark = new THREE.MeshStandardMaterial({
+    map: bm.map, normalMap: bm.normalMap, aoMap: bm.aoMap, roughness: 0.95, color: 0x9a8f86,
+    normalScale: new THREE.Vector2(1.4, 1.4),
+  });
+  const leaves = new THREE.MeshStandardMaterial({
+    map: lm.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85,
+    color: new THREE.Color(v.leafTint ?? 0xffffff).multiply(new THREE.Color(0.78, 0.86, 0.74)),
+  });
+  // fake subsurface: brighten back-lit leaves a touch
+  addWind(bark, { strength: 0.4 });
+  addWind(leaves, { leaves: true, strength: 0.9 });
+  const s = v.scale;
+  const bg = t.branchesMesh.geometry.clone(); bg.scale(s, s, s);
+  const lg = t.leavesMesh.geometry.clone(); lg.scale(s, s, s);
+  if (!bg.attributes.uv1 && bg.attributes.uv) bg.setAttribute('uv1', bg.attributes.uv);
+  return { bark, leaves, bg, lg, tris: (bg.index.count + lg.index.count) / 3 };
+}
+
+export class Forest {
+  constructor(scene, terrain, quality = 1) {
+    this.scene = scene; this.terrain = terrain;
+    this.colliders = [];
+    this.trees = [];
+    const rng = mulberry32(1337);
+    // --- variants ---
+    this.variants = VARIANTS.map((v) => ({ ...v, high: makeTreeVariant(v, 'high'), low: makeTreeVariant(v, 'low') }));
+    const wsum = VARIANTS.reduce((a, v) => a + v.weight, 0);
+    const pick = () => { let r = rng() * wsum; for (let i = 0; i < VARIANTS.length; i++) { r -= VARIANTS[i].weight; if (r <= 0) return i; } return 0; };
+
+    // --- scatter (jittered grid, rejecting clearings) ---
+    const spacing = 7.2 / Math.sqrt(quality);
+    const R = 150;
+    for (let x = -R; x <= R; x += spacing) for (let z = -R - 40; z <= R - 40; z += spacing) {
+      const px = x + (rng() - 0.5) * spacing * 0.9, pz = z + (rng() - 0.5) * spacing * 0.9;
+      if (Math.hypot(px, pz + 40) > R) continue;
+      const dCamp = Math.hypot(px - CAMP.x, pz - CAMP.y);
+      const dTrail = Math.min(distToPolyline(px, pz, TRAIL), distToPolyline(px, pz, ROAD));
+      const dCrash = Math.hypot(px - CRASH.x, pz - CRASH.y);
+      const dRv = Math.hypot(px - RV.x, pz - RV.z);
+      const density = fbm(px * 0.02, pz * 0.02, 3);
+      if (dCamp < 16 + density * 6 || dTrail < 3.2 || dCrash < CRASH_RADIUS * 1.8 || dRv < 9) continue;
+      if (density < -0.32 && rng() < 0.6) continue; // little meadows
+      if (BURN_TARGETS.some((b) => Math.hypot(px - b.x, pz - b.y) < 4)) continue;
+      const vi = pick();
+      const sc = 0.75 + rng() * 0.5;
+      this.trees.push({ x: px, z: pz, y: terrain.heightAt(px, pz) - 0.15, rot: rng() * Math.PI * 2, s: sc, v: vi, burnt: false });
+      this.colliders.push({ x: px, z: pz, r: 0.45 * sc + 0.15 });
+    }
+
+    // --- instanced meshes (near = high detail, far = low) ---
+    this.meshes = this.variants.map((v, i) => {
+      const n = this.trees.filter((t) => t.v === i).length;
+      const mk = (geo, mat, cast) => {
+        const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
+        m.castShadow = cast; m.receiveShadow = true; m.count = 0; m.frustumCulled = false;
+        scene.add(m); return m;
+      };
+      return {
+        hiB: mk(v.high.bg, v.high.bark, true), hiL: mk(v.high.lg, v.high.leaves, true),
+        loB: mk(v.low.bg, v.low.bark, false), loL: mk(v.low.lg, v.low.leaves, false),
+      };
+    });
+    this.nearDist = 42 * Math.sqrt(quality);
+    this._last = new THREE.Vector3(1e9, 0, 0);
+    this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
+  }
+
+  /** Re-bucket trees into the near/far LOD sets when the viewer moved enough. */
+  update(viewPos, force = false) {
+    if (!force && viewPos.distanceToSquared(this._last) < 16) return;
+    this._last.copy(viewPos);
+    const counts = this.meshes.map(() => ({ hi: 0, lo: 0 }));
+    const nd2 = this.nearDist * this.nearDist;
+    for (const t of this.trees) {
+      if (t.hidden) continue;
+      const d2 = (t.x - viewPos.x) ** 2 + (t.z - viewPos.z) ** 2;
+      const m = this.meshes[t.v], c = counts[t.v];
+      this._q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, t.rot);
+      this._s.setScalar(t.s); this._p.set(t.x, t.y, t.z);
+      this._m.compose(this._p, this._q, this._s);
+      if (d2 < nd2) { m.hiB.setMatrixAt(c.hi, this._m); m.hiL.setMatrixAt(c.hi, this._m); c.hi++; }
+      else { m.loB.setMatrixAt(c.lo, this._m); m.loL.setMatrixAt(c.lo, this._m); c.lo++; }
+    }
+    this.meshes.forEach((m, i) => {
+      m.hiB.count = m.hiL.count = counts[i].hi; m.loB.count = m.loL.count = counts[i].lo;
+      for (const k of ['hiB', 'hiL', 'loB', 'loL']) m[k].instanceMatrix.needsUpdate = true;
+    });
+  }
+
+  setTint(burnColor) { for (const v of this.variants) { v.high.leaves.color.lerp(burnColor, 0.0); } }
+}
+
+// ---------- grass: GPU-placed blades that wrap around the viewer ----------
+export class Grass {
+  constructor(scene, terrain, count = 60000, patch = 56) {
+    this.patch = patch;
+    const blade = new THREE.BufferGeometry();
+    // 4 segments, tapered blade, slightly curved
+    const segs = 4, verts = [], uvs = [], idx = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs, w = 0.026 * (1 - t * 0.9);
+      verts.push(-w, t, 0, w, t, 0); uvs.push(0, t, 1, t);
+      if (i < segs) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    blade.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    blade.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    blade.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(verts.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    blade.setIndex(idx);
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = blade.index; geo.attributes = blade.attributes;
+    geo.instanceCount = count;
+    const rng = mulberry32(99);
+    const off = new Float32Array(count * 4);
+    for (let i = 0; i < count; i++) {
+      off[i * 4] = (rng() - 0.5) * patch; off[i * 4 + 1] = (rng() - 0.5) * patch;
+      off[i * 4 + 2] = rng() * Math.PI * 2; off[i * 4 + 3] = rng();
+    }
+    geo.setAttribute('aOffset', new THREE.InstancedBufferAttribute(off, 4));
+    this.uniforms = {
+      uCenter: { value: new THREE.Vector2() }, uPatch: { value: patch },
+      tHeight: { value: terrain.heightTex }, tSplat: { value: terrain.splatTex }, uWorld: { value: 360 },
+      uPush: { value: new THREE.Vector3(0, -100, 0) }, uBurn: { value: 0 },
+    };
+    const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.75, color: 0xffffff });
+    mat.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, this.uniforms);
+      sh.uniforms.uTime = windUniforms.uTime; sh.uniforms.uWind = windUniforms.uWind;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', `#include <common>
+          attribute vec4 aOffset; uniform vec2 uCenter; uniform float uPatch, uWorld, uTime, uWind;
+          uniform sampler2D tHeight, tSplat; uniform vec3 uPush;
+          varying float vT; varying vec3 vTint; varying float vBurn;`)
+        .replace('#include <beginnormal_vertex>', `
+          vec2 wp = aOffset.xy + uPatch * floor((uCenter - aOffset.xy) / uPatch + 0.5);
+          vec2 suv = (wp + uWorld * 0.5) / uWorld;
+          vec4 sp = texture2D(tSplat, suv);
+          float dens = sp.a;
+          float keep = step(aOffset.w, dens * 1.15);
+          float edge = 1.0 - smoothstep(uPatch * 0.32, uPatch * 0.5, length(wp - uCenter));
+          float hgt = (0.35 + fract(aOffset.w * 7.31) * 0.55) * (0.6 + dens * 0.6) * keep * edge;
+          vBurn = sp.b;
+          vec3 objectNormal = vec3(sin(aOffset.z), 0.6, cos(aOffset.z));`)
+        .replace('#include <begin_vertex>', `
+          vT = uv.y;
+          float c = cos(aOffset.z), s = sin(aOffset.z);
+          vec3 p = position;
+          p.y *= hgt; p.x *= (0.7 + hgt * 0.6);
+          // curve + wind
+          float wind = sin(uTime * 1.6 + wp.x * 0.35 + wp.y * 0.2) * 0.5 + sin(uTime * 3.7 + wp.x * 1.3) * 0.2;
+          float bendAmt = (0.15 + wind * 0.25 * uWind) * uv.y * uv.y;
+          vec3 bdir = vec3(0.8, 0.0, 0.4);
+          vec3 transformed = vec3(p.x * c, p.y, p.x * s);
+          transformed.xz += bdir.xz * bendAmt * hgt + vec2(s, -c) * 0.12 * uv.y * uv.y * hgt;
+          // trample around the player
+          vec2 toP = wp - uPush.xz; float dp = length(toP);
+          float push = (1.0 - smoothstep(0.0, 0.9, dp)) * step(abs(uPush.y - 0.0), 1e4);
+          transformed.xz += normalize(toP + 1e-4) * push * 0.35 * uv.y;
+          transformed.y *= 1.0 - push * 0.5;
+          float h = texture2D(tHeight, suv).r;
+          transformed += vec3(wp.x, h - 0.02, wp.y);
+          vTint = mix(vec3(0.36, 0.5, 0.2), vec3(0.3, 0.45, 0.17), fract(aOffset.w * 13.7));
+          vTint = mix(vTint, vec3(0.62, 0.52, 0.3), smoothstep(0.55, 0.95, fract(aOffset.w * 3.3)) * 0.6);`)
+        .replace('#include <project_vertex>', `vec4 mvPosition = viewMatrix * vec4(transformed, 1.0); gl_Position = projectionMatrix * mvPosition;`)
+        .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(transformed, 1.0);');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vT; varying vec3 vTint; varying float vBurn;')
+        .replace('#include <map_fragment>', `
+          vec3 gc = mix(vTint * 0.25, vTint, smoothstep(0.0, 0.9, vT));
+          gc = mix(gc, vec3(0.06, 0.05, 0.04), smoothstep(0.2, 0.8, vBurn));
+          diffuseColor.rgb *= gc;`);
+    };
+    mat.customProgramCacheKey = () => 'grass';
+    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.receiveShadow = true;
+    this.mesh.name = 'grass';
+    scene.add(this.mesh);
+  }
+  update(center, pusher) {
+    this.uniforms.uCenter.value.set(center.x, center.z);
+    if (pusher) this.uniforms.uPush.value.copy(pusher);
+  }
+}
+
+// ---------- scattered GLTF plants / rocks via instancing ----------
+export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area, minScale = 0.8, maxScale = 1.3, avoid, sink = 0, colliders, colliderR = 0, castShadow = false, tilt = 0.15 }) {
+  const rng = mulberry32(seed);
+  const meshes = [];
+  sourceRoot.updateMatrixWorld(true);
+  sourceRoot.traverse((o) => { if (o.isMesh) meshes.push(o); });
+  const xforms = [];
+  let tries = 0;
+  while (xforms.length < count && tries++ < count * 20) {
+    const x = area.x + (rng() - 0.5) * area.w, z = area.z + (rng() - 0.5) * area.d;
+    if (avoid && avoid(x, z)) continue;
+    const s = minScale + rng() * (maxScale - minScale);
+    const y = terrain.heightAt(x, z) - sink * s;
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * tilt, rng() * Math.PI * 2, (rng() - 0.5) * tilt));
+    xforms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s)));
+    if (colliders && colliderR) colliders.push({ x, z, r: colliderR * s });
+  }
+  const out = [];
+  for (const m of meshes) {
+    const im = new THREE.InstancedMesh(m.geometry, m.material, xforms.length);
+    const local = m.matrixWorld.clone();
+    xforms.forEach((x, i) => im.setMatrixAt(i, x.clone().multiply(local)));
+    im.castShadow = castShadow; im.receiveShadow = true;
+    im.computeBoundingSphere();
+    scene.add(im); out.push(im);
+  }
+  return out;
+}

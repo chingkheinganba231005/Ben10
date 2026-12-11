@@ -1,0 +1,261 @@
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { Input } from './core/input.js';
+import { Audio } from './core/audio.js';
+import { Assets } from './core/assets.js';
+import { World } from './world/world.js';
+import { Particles } from './fx/particles.js';
+import { Character } from './characters/character.js';
+import { Omnitrix } from './characters/omnitrix.js';
+import { makeHeatblast, lavaUniforms } from './characters/heatblast.js';
+import { Pod } from './world/pod.js';
+import { CameraRig } from './game/camera.js';
+import { Player } from './game/player.js';
+import { UI } from './game/ui.js';
+import { Director } from './game/director.js';
+import { Story } from './game/story.js';
+
+// ------------------------------------------------------------------ quality
+const params = new URLSearchParams(location.search);
+const isMobile = matchMedia('(pointer: coarse)').matches || /iPad|iPhone|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+let quality = params.has('q') ? parseFloat(params.get('q')) : (isMobile ? 0.6 : 1);
+let pixelRatio = Math.min(devicePixelRatio, isMobile ? 1.5 : 2) * (quality < 1 ? 0.9 : 1);
+
+// ------------------------------------------------------------------ renderer
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+renderer.setPixelRatio(pixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 1500);
+scene.add(camera);
+
+// ------------------------------------------------------------------ post
+const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: isMobile ? 2 : 4 });
+const composer = new EffectComposer(renderer, rt);
+composer.setPixelRatio(pixelRatio);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.65, 0.92);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const grade = new ShaderPass({
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uVignette: { value: 0.32 }, uWarm: { value: 0 }, uRes: { value: new THREE.Vector2(innerWidth, innerHeight) } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse; uniform float uTime, uVignette, uWarm; uniform vec2 uRes; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)) + uTime) * 43758.5453); }
+    void main(){
+      vec2 uv = vUv;
+      vec2 cc = uv - 0.5;
+      // subtle lens chroma at the edges
+      float ca = dot(cc, cc) * 0.006;
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + cc * ca).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - cc * ca).b;
+      // painterly grade: cool shadows, warm highlights, gentle saturation lift
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 shadowTint = vec3(0.86, 0.95, 1.12), highTint = vec3(1.06, 1.0, 0.9);
+      col *= mix(shadowTint, highTint, smoothstep(0.08, 0.7, l));
+      col = mix(vec3(l), col, 1.12);
+      col += vec3(0.010, 0.012, 0.022) * (1.0 - l); // lifted blue blacks
+      col = mix(col, col * vec3(1.15, 0.92, 0.8), uWarm);
+      // vignette
+      float v = smoothstep(0.85, 0.2, length(cc * vec2(1.0, 0.85)));
+      col *= mix(1.0 - uVignette, 1.0, v);
+      // fine film grain
+      col += (h(uv * uRes) - 0.5) * 0.018;
+      gl_FragColor = vec4(col, 1.0);
+    }`,
+});
+composer.addPass(grade);
+
+// ------------------------------------------------------------------ systems
+const input = new Input(canvas);
+input.wantPointerLock = !isMobile;
+const audio = new Audio();
+const ui = new UI(input);
+const loadFill = document.getElementById('loadfill');
+const loadText = document.getElementById('loadtext');
+let fileProg = 0;
+const setProgress = (msg) => { if (msg) loadText.textContent = msg; };
+const assets = new Assets(renderer, (p) => { fileProg = p; loadFill.style.width = `${Math.round(p * 100)}%`; });
+
+if (input.device === 'touch') { document.body.classList.add('touch'); }
+
+function toggleFullscreen() {
+  const el = document.documentElement;
+  const fs = document.fullscreenElement || document.webkitFullscreenElement;
+  if (fs) (document.exitFullscreen || document.webkitExitFullscreen)?.call(document);
+  else {
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (req) req.call(el, { navigationUI: 'hide' })?.catch?.(() => {});
+    else ui.toast('Add to Home Screen for fullscreen');
+    screen.orientation?.lock?.('landscape').catch(() => {});
+  }
+}
+document.getElementById('fsBtn').addEventListener('click', toggleFullscreen);
+document.getElementById('fsBtnTitle').addEventListener('click', toggleFullscreen);
+
+let game = null;
+
+async function load() {
+  setProgress('Loading the summer road trip…');
+  const audioP = audio.init().catch((e) => console.warn(e));
+  const world = new World(scene, renderer, assets, quality);
+  await world.build(setProgress);
+  setProgress('Waking up Ben, Gwen and Grandpa Max…');
+  const [benV, gwenV, maxV, hbV] = await Promise.all([
+    assets.vrm('base_male.vrm'), assets.vrm('gwen_base.vrm'), assets.vrm('base_male.vrm'), assets.vrm('base_male.vrm'),
+  ]);
+  const ben = new Character(benV, {
+    name: 'Ben', height: 1.36, headScale: 1.12,
+    look: [
+      { match: 'Hair', color: 0x4b2f1c, opts: { lo: 0.3, hi: 1.05 } },
+      { match: 'Tops', color: 0xf4f4f0, opts: { lo: 0.62, hi: 1.0 }, pattern: 'stripe', patternOpts: { width: 0.042, minY: 0.95 } },
+      { match: 'Tie', hide: true },
+      { match: 'Bottoms', color: 0x5b6a3a, opts: { lo: 0.45, hi: 1.0 } },
+      { match: 'Shoes', color: 0x2a2a2a, opts: { lo: 0.35, hi: 1.25 } },
+    ],
+  });
+  const gwen = new Character(gwenV, {
+    name: 'Gwen', height: 1.36, headScale: 1.08,
+    look: [
+      { match: 'Hair', color: 0xd8592a, opts: { lo: 0.38, hi: 1.15 } },
+      { match: 'Tops', color: 0x3d8ee0, opts: { lo: 0.5, hi: 1.05 } },
+      { match: 'Accessory', hide: true },
+      { match: 'Bottoms', color: 0xece6da, opts: { lo: 0.6, hi: 1.0 } },
+      { match: 'Shoes', color: 0x3a6fb0, opts: { lo: 0.45, hi: 1.1 } },
+    ],
+  });
+  const max = new Character(maxV, {
+    name: 'Grandpa Max', height: 1.82, headScale: 1.02, bodyScale: [1.22, 1.0, 1.32],
+    look: [
+      { match: 'Hair', color: 0xb9b9b6, opts: { lo: 0.45, hi: 1.05 } },
+      { match: 'Tops', color: 0xc63a2c, opts: { lo: 0.55, hi: 1.05 }, pattern: 'hawaiian' },
+      { match: 'Tie', hide: true },
+      { match: 'Bottoms', color: 0x7a6a4c, opts: { lo: 0.45, hi: 1.0 } },
+      { match: 'Shoes', color: 0x5a3a22, opts: { lo: 0.35, hi: 1.1 } },
+      { match: 'Body', color: 0xf0c9a8, opts: { lo: 0.75, hi: 1.0, keepSat: 0.5 } },
+    ],
+  });
+  const heatblast = makeHeatblast(hbV);
+  for (const c of [ben, gwen, max, heatblast]) scene.add(c.root);
+  heatblast.root.visible = false;
+
+  const particles = new Particles(scene);
+  const pod = new Pod();
+  const omnitrix = new Omnitrix();
+  const rig = new CameraRig(camera, world.terrain);
+  rig.blockers = world.cameraBlockers;
+  const player = new Player({ ben, heatblast }, world, particles, audio);
+  world.scene = scene;
+  const director = new Director(rig, ui, input);
+  game = { scene, camera, world, particles, pod, omnitrix, rig, player, director, ui, input, audio, ben, gwen, max, heatblast };
+  game.story = new Story(game);
+  await audioP;
+  // warm up shaders
+  setProgress('Compiling shaders…');
+  heatblast.root.visible = true; scene.add(pod.group);
+  renderer.compile(scene, camera);
+  heatblast.root.visible = false; scene.remove(pod.group);
+  loadFill.style.width = '100%';
+  setProgress('Ready.');
+  const btn = document.getElementById('startBtn'); btn.disabled = false; btn.focus();
+  // idle title view: the camp at dusk
+  game.titleCam = true;
+  game.story.placeNPCs();
+  player.placeAt(world.rv.position.x - 2.2, world.rv.position.z + 3.6, Math.PI * 0.85);
+}
+
+async function start() {
+  if (!game || game.started) return;
+  game.started = true;
+  audio.unlock();
+  if (isMobile) toggleFullscreen();
+  document.getElementById('title').classList.add('hidden');
+  document.getElementById('fade').style.opacity = 1;
+  game.titleCam = false;
+  game.story.start().catch((e) => console.error(e));
+}
+document.getElementById('startBtn').addEventListener('click', start);
+window.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code === 'Space') && game && !game.started && !document.getElementById('startBtn').disabled) start(); });
+
+// ------------------------------------------------------------------ loop
+const clock = new THREE.Clock();
+let t = 0, fpsAvg = 60, lowTime = 0;
+const focus = new THREE.Vector3();
+
+function frame() {
+  requestAnimationFrame(frame);
+  const dt = Math.min(clock.getDelta(), 1 / 20);
+  t += dt;
+  input.update(dt);
+  if (!game) { renderer.render(scene, camera); return; }
+  const { world, particles, player, rig, director, ui, story, gwen, max, omnitrix, pod } = game;
+
+  // gamepad "start" on the title screen
+  if (!game.started && (input.pressed('jump') || input.pressed('advance')) && input.device === 'pad') start();
+
+  director.update(dt);
+  if (game.started) story.update(dt);
+  player.controls = !director.active;
+  player.update(dt, director.active ? null : input, rig, t);
+
+  for (const c of [gwen, max]) c.update(dt, camera);
+  player.char.update(dt, camera);
+  omnitrix.update(dt, camera);
+  pod.update(dt, t, particles);
+  lavaUniforms.uTime.value = t;
+
+  focus.copy(player.pos);
+  world.update(dt, t, camera.position, focus, particles);
+  particles.update(dt, t);
+
+  if (game.titleCam) {
+    const a = t * 0.05;
+    rig.mode = 'cinematic';
+    const th = world.terrain.heightAt(0, 0);
+    rig.cine.pos.set(Math.sin(a) * 15 + 2, th + 4.5 + Math.sin(t * 0.2) * 0.5, Math.cos(a) * 15 + 2);
+    rig.cine.look.set(1, th + 1.4, 0); rig.cine.fov = 50;
+    rig.update(dt, null, player.pos);
+  } else {
+    rig.update(dt, director.active ? null : input, player.pos, player.isHeatblast ? 1.75 : 1.36, player.char.speed > 0.5, player.yaw);
+  }
+  ui.update(camera, player.pos);
+  grade.uniforms.uTime.value = t % 100;
+  grade.uniforms.uWarm.value = world.sky.uniforms.uFireGlow.value * 0.25;
+
+  composer.render(dt);
+
+  // adaptive resolution
+  fpsAvg = fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
+  if (fpsAvg < 38 && pixelRatio > 0.75) { lowTime += dt; if (lowTime > 2.5) { pixelRatio = Math.max(0.75, pixelRatio - 0.15); applySize(); lowTime = 0; } }
+  else lowTime = 0;
+}
+
+function applySize() {
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(innerWidth, innerHeight);
+  composer.setPixelRatio(pixelRatio);
+  composer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  grade.uniforms.uRes.value.set(innerWidth, innerHeight);
+  game?.particles.setScale(innerHeight * pixelRatio * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+}
+window.addEventListener('resize', applySize);
+document.addEventListener('visibilitychange', () => { if (document.hidden) audio.ctx?.suspend(); else if (game?.started) audio.ctx?.resume(); });
+
+load().then(() => applySize()).catch((e) => { console.error(e); loadText.textContent = 'Failed to load: ' + e.message; });
+frame();
+window.__game = () => game;

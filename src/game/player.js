@@ -1,0 +1,158 @@
+import * as THREE from 'three';
+import { clamp, damp, dampAngle } from '../core/noise.js';
+import { emitHeatblastFlames, lavaUniforms } from '../characters/heatblast.js';
+
+export class Player {
+  constructor(forms, world, particles, audio) {
+    this.forms = forms; // { ben: Character, heatblast: Character }
+    this.world = world; this.particles = particles; this.audio = audio;
+    this.formName = 'ben';
+    this.char = forms.ben;
+    this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3();
+    this.yaw = 0; this.grounded = true; this.vy = 0;
+    this.controls = true;
+    this.projectiles = [];
+    this.onFireballHit = null;
+    this.attackCooldown = 0;
+    this.sprintToggle = false;
+    const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.4, 0.9) });
+    this._coreGeo = new THREE.SphereGeometry(0.16, 12, 8); this._coreMat = coreMat;
+    for (const c of Object.values(forms)) c.onFootstep = (ch, sp) => {
+      const s = world.terrain.splatAt(ch.position.x, ch.position.z);
+      audio.footstep(clamp(sp / 4, 0.4, 1.2) * (ch.isHeatblast ? 1.4 : 1), s.dirt > 0.5 ? 'dirt' : 'leaves');
+      if (ch.isHeatblast) particles.burst(ch.position, 4, [3, 1.2, 0.3], 1.5, 0.4, 0.05, 4);
+    };
+  }
+
+  placeAt(x, z, yaw = 0) {
+    this.pos.set(x, this.world.terrain.heightAt(x, z), z);
+    this.yaw = yaw; this.vy = 0; this.grounded = true;
+    this._sync();
+  }
+
+  setForm(name) {
+    const prev = this.char;
+    this.formName = name; this.char = this.forms[name];
+    for (const [k, c] of Object.entries(this.forms)) c.root.visible = k === name;
+    this.char.speed = 0; this.char.pose = null; this.char.poseW = 0;
+    this._sync();
+    return prev;
+  }
+
+  _sync() {
+    this.char.root.position.copy(this.pos);
+    this.char.root.rotation.y = this.yaw;
+  }
+
+  get isHeatblast() { return this.formName === 'heatblast'; }
+
+  update(dt, input, rig, t) {
+    const c = this.char, hb = this.isHeatblast;
+    let speed = 0;
+    if (this.controls && input) {
+      const f = rig.forward(_f), r = rig.right(_r);
+      const mv = _m.set(0, 0, 0).addScaledVector(f, input.move.y).addScaledVector(r, input.move.x);
+      const mag = Math.min(1, mv.length());
+      if (input.pressed('sprint') && input.device === 'pad') this.sprintToggle = !this.sprintToggle;
+      if (mag < 0.1) this.sprintToggle = false;
+      const sprint = input.held('sprint') || this.sprintToggle;
+      const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 3.2);
+      speed = mag * maxSp;
+      if (mag > 0.05) {
+        const targetYaw = Math.atan2(mv.x, mv.z);
+        const prevYaw = this.yaw;
+        this.yaw = dampAngle(this.yaw, targetYaw, 12, dt);
+        c.turnRate = ((this.yaw - prevYaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) / Math.max(dt, 1e-3);
+      } else c.turnRate = 0;
+      const accel = this.grounded ? 10 : 3;
+      const tv = _t.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(speed);
+      if (mag < 0.05) tv.set(0, 0, 0);
+      this.vel.x = damp(this.vel.x, tv.x, accel, dt); this.vel.z = damp(this.vel.z, tv.z, accel, dt);
+      if (input.pressed('jump') && this.grounded) {
+        this.vy = hb ? 8.2 : 6.2; this.grounded = false;
+        if (hb) { this.particles.burst(this.pos, 30, [3, 1.3, 0.3], 4, 0.6, 0.08, 3); this.audio.play('fireball', { volume: 0.3, rate: 1.4 }); }
+      }
+      // attack (Heatblast fireball)
+      this.attackCooldown -= dt;
+      if (hb && input.pressed('attack') && this.attackCooldown <= 0) this.fireball(rig);
+    } else {
+      this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
+    }
+    // gravity & ground
+    this.vy -= 20 * dt;
+    if (hb && !this.grounded && input?.held('jump') && this.vy < 0) { // flame hover
+      this.vy = Math.max(this.vy, -2.2);
+      this.particles.flame(_t.copy(this.pos).setY(this.pos.y - 0.1), 0.8, 0.2);
+    }
+    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; this.pos.y += this.vy * dt;
+    this.world.resolveCollision(this.pos, 0.32);
+    const gh = this.world.terrain.heightAt(this.pos.x, this.pos.z);
+    if (this.pos.y <= gh) {
+      if (!this.grounded && this.vy < -6) { c.playAction('land', 0.35); if (hb) this.particles.burst(this.pos, 20, [3, 1.2, 0.3], 3, 0.5, 0.07, 5); }
+      this.pos.y = gh; this.vy = 0; this.grounded = true;
+    } else if (this.pos.y > gh + 0.25) this.grounded = false;
+    if (this.grounded && this.pos.y > gh) this.pos.y = gh; // snap down slopes
+    c.speed = Math.hypot(this.vel.x, this.vel.z); c.grounded = this.grounded; c.vy = this.vy;
+    this._sync();
+    if (hb) {
+      emitHeatblastFlames(c, this.particles, dt, 1);
+      lavaUniforms.uTime.value = t;
+      const L = this.world.fxLight; L.position.copy(this.pos).setY(this.pos.y + 1.3);
+      L.intensity = 14 + Math.sin(t * 17) * 2 + Math.sin(t * 7) * 2; L.distance = 14;
+      if (this.grounded && c.speed > 0.5 && Math.random() < dt * 6) this.world.terrain.scorch(this.pos.x, this.pos.z, 0.9, 0.25);
+    }
+    this._updateProjectiles(dt);
+  }
+
+  fireball(rig) {
+    this.attackCooldown = 0.38;
+    const c = this.char;
+    // aim: camera forward, slightly upward, auto-face that direction
+    const dir = _d.copy(rig.camera.getWorldDirection(_d));
+    dir.y = Math.max(dir.y + 0.08, -0.25); dir.normalize();
+    this.yaw = Math.atan2(dir.x, dir.z); this._sync();
+    c.playAction('throw', 0.42);
+    setTimeout(() => {
+      const hand = c.boneWorld('rightHand', new THREE.Vector3());
+      const mesh = new THREE.Mesh(this._coreGeo, this._coreMat);
+      mesh.position.copy(hand);
+      this.world.scene.add(mesh);
+      this.projectiles.push({ mesh, pos: mesh.position, vel: dir.clone().multiplyScalar(26), life: 2.2 });
+      this.audio.play('fireball', { volume: 0.7, rate: 0.9 + Math.random() * 0.2 });
+    }, 140);
+  }
+
+  _updateProjectiles(dt) {
+    const T = this.world.terrain;
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.life -= dt; p.vel.y -= 4 * dt;
+      p.pos.addScaledVector(p.vel, dt);
+      this.particles.fireball(p.pos, p.vel);
+      let hit = p.life <= 0 || p.pos.y < T.heightAt(p.pos.x, p.pos.z) + 0.1;
+      let target = null;
+      if (!hit) for (const c of this.world.colliders) {
+        if ((p.pos.x - c.x) ** 2 + (p.pos.z - c.z) ** 2 < c.r * c.r && p.pos.y < T.heightAt(c.x, c.z) + (c.rv ? 3.4 : 6)) { hit = true; break; }
+      }
+      for (const b of this.world.burnTargets || []) if (b.pos.distanceTo(p.pos) < 2.4) { hit = true; target = b; }
+      if (hit) {
+        this.world.scene.remove(p.mesh);
+        this.projectiles.splice(i, 1);
+        this.explode(p.pos, target);
+      }
+    }
+    if (this.projectiles.length) {
+      const L = this.world.fxLight2; L.color.setHex(0xff7a2a); L.position.copy(this.projectiles[this.projectiles.length - 1].pos); L.intensity = 10;
+    } else if (this.world.fxLight2.color.getHex() === 0xff7a2a) this.world.fxLight2.intensity = 0;
+  }
+
+  explode(pos, target) {
+    this.particles.burst(pos, 50, [3, 1.4, 0.35], 7, 0.9, 0.1, 6);
+    for (let k = 0; k < 14; k++) this.particles.flame(pos, 1.6, 0.6);
+    for (let k = 0; k < 4; k++) this.particles.smokePuff(pos, 1.3, 0.1);
+    this.audio.play('flameBurst', { volume: 0.55, rate: 1.1 + Math.random() * 0.2 });
+    this.world.terrain.scorch(pos.x, pos.z, 2.2, 0.8);
+    this.onFireballHit?.(pos, target);
+  }
+}
+const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Vector3(), _t = new THREE.Vector3(), _d = new THREE.Vector3();

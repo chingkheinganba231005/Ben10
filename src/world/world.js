@@ -1,0 +1,243 @@
+import * as THREE from 'three';
+import { Terrain } from './terrain.js';
+import { Sky } from './sky.js';
+import { Forest, Grass, scatterInstanced, windUniforms } from './vegetation.js';
+import { buildRV } from './rv.js';
+import { CAMP, FIRE, RV, TABLE, CRASH, CRASH_RADIUS, TRAIL, ROAD, FIREWOOD, BURN_TARGETS, distToPolyline } from './layout.js';
+import { mulberry32 } from '../core/noise.js';
+
+export class World {
+  constructor(scene, renderer, assets, quality) {
+    this.scene = scene; this.assets = assets; this.quality = quality;
+    this.colliders = [];
+    this.fires = []; // {pos, intensity, light?}
+    this.interactables = [];
+    this.t = 0;
+  }
+
+  async build(progress) {
+    const A = this.assets, scene = this.scene;
+    progress?.('Painting the forest floor…');
+    const [ground, leaves, dirt, burn, bark, hdr] = await Promise.all([
+      A.pbr('forest_ground_04'), A.pbr('forest_leaves_04'), A.pbr('dirt_floor'), A.pbr('burned_ground_01'), A.pbrFull('pine_bark'), A.hdri('moonlit_golf'),
+    ]);
+    this.barkTex = bark;
+    // ---------- environment lighting ----------
+    const pmrem = new THREE.PMREMGenerator(A.renderer);
+    const env = pmrem.fromEquirectangular(hdr).texture;
+    scene.environment = env; scene.environmentIntensity = 0.55;
+    hdr.dispose(); pmrem.dispose();
+
+    this.fog = new THREE.FogExp2(0x1a2236, 0.017);
+    scene.fog = this.fog;
+
+    this.sky = new Sky(); scene.add(this.sky.mesh);
+
+    this.hemi = new THREE.HemisphereLight(0x5a6fa8, 0x1a1712, 0.75);
+    scene.add(this.hemi);
+    this.moon = new THREE.DirectionalLight(0xa9bcff, 1.25);
+    this.moon.castShadow = true;
+    const sm = this.quality >= 1 ? 2048 : 1024;
+    this.moon.shadow.mapSize.set(sm, sm);
+    const sc = this.moon.shadow.camera; sc.left = -28; sc.right = 28; sc.top = 28; sc.bottom = -28; sc.near = 1; sc.far = 160;
+    this.moon.shadow.bias = -0.0004; this.moon.shadow.normalBias = 0.04;
+    this.moonDir = new THREE.Vector3(-0.35, 0.62, -0.7).normalize();
+    scene.add(this.moon, this.moon.target);
+
+    // fixed pool of point lights (count never changes -> no shader recompiles)
+    this.fireLight = new THREE.PointLight(0xff8a3a, 30, 22, 1.6);
+    this.fireLight.position.set(FIRE.x, 0, FIRE.z);
+    this.fireLight.castShadow = this.quality >= 1;
+    this.fireLight.shadow.mapSize.set(512, 512); this.fireLight.shadow.bias = -0.002; this.fireLight.shadow.radius = 4;
+    this.porchLight = new THREE.PointLight(0xffc27a, 4, 9, 1.8);
+    this.fxLight = new THREE.PointLight(0xff7a2a, 0, 14, 1.6);       // fireballs / heatblast
+    this.fxLight2 = new THREE.PointLight(0x7dff5a, 0, 12, 1.6);      // omnitrix / pod
+    scene.add(this.fireLight, this.porchLight, this.fxLight, this.fxLight2);
+
+    // ---------- terrain ----------
+    progress?.('Shaping the valley…');
+    this.terrain = new Terrain({ ground, leaves, dirt, burn });
+    scene.add(this.terrain.mesh);
+    const H = (x, z) => this.terrain.heightAt(x, z);
+    this.fireLight.position.y = H(FIRE.x, FIRE.z) + 0.8;
+
+    // ---------- forest ----------
+    progress?.('Growing pine trees…');
+    await new Promise((r) => setTimeout(r, 0));
+    this.forest = new Forest(scene, this.terrain, this.quality);
+    this.colliders.push(...this.forest.colliders);
+    progress?.('Planting grass…');
+    this.grass = new Grass(scene, this.terrain, this.quality >= 1 ? 110000 : 40000, this.quality >= 1 ? 60 : 44);
+
+    // ---------- props ----------
+    progress?.('Unpacking the camp…');
+    const [pit, table, stool, lantern, jerry, stump, rocks1, rocks2, fern, shrub, branches, deadTrunk] = await Promise.all([
+      'stone_fire_pit', 'wooden_picnic_table', 'folding_wooden_stool', 'wooden_lantern_01', 'metal_jerrycan', 'tree_stump_01',
+      'rock_moss_set_01', 'rock_moss_set_02', 'fern_02', 'shrub_03', 'dry_branches_medium_01', 'dead_tree_trunk',
+    ].map((n) => A.model(n)));
+    this.models = { pit, table, stool, lantern, jerry, stump, rocks1, rocks2, fern, shrub, branches, deadTrunk };
+    const place = (obj, x, z, rot = 0, s = 1, dy = 0) => {
+      const o = obj.clone(); o.position.set(x, H(x, z) + dy, z); o.rotation.y = rot; o.scale.setScalar(s); scene.add(o); return o;
+    };
+    // campfire
+    place(pit, FIRE.x, FIRE.z, 0.3, 1.0, 0.08);
+    this.colliders.push({ x: FIRE.x, z: FIRE.z, r: 0.85 });
+    const logMat = new THREE.MeshStandardMaterial({ map: bark.d, normalMap: bark.n, roughness: 0.9, color: 0x6b5a4a });
+    const charMat = new THREE.MeshStandardMaterial({ color: 0x140c08, roughness: 1, emissive: 0xff3a08, emissiveIntensity: 0.6 });
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 + 0.3;
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.75, 10), i % 2 ? logMat : charMat);
+      log.position.set(FIRE.x + Math.cos(a) * 0.18, H(FIRE.x, FIRE.z) + 0.22, FIRE.z + Math.sin(a) * 0.18);
+      log.rotation.set(0, -a, 1.1); log.rotateX(0.0);
+      log.lookAt(FIRE.x, H(FIRE.x, FIRE.z) + 0.55, FIRE.z); log.rotateX(Math.PI / 2);
+      log.castShadow = true; scene.add(log);
+    }
+    this.fires.push({ pos: new THREE.Vector3(FIRE.x, H(FIRE.x, FIRE.z) + 0.2, FIRE.z), intensity: 1, kind: 'camp' });
+    // seating around the fire
+    const seats = [[-2.4, 3.8, 1.2], [2.3, 4.6, -1.6], [0.6, 0.9, 3.0]];
+    this.seats = seats.map(([x, z, r]) => { const o = place(stool, x, z, r, 1.0); this.colliders.push({ x, z, r: 0.35 }); return o; });
+    place(stump, -1.2, 6.0, 0.4, 0.9, 0.05); this.colliders.push({ x: -1.2, z: 6.0, r: 0.6 });
+    // picnic table + lantern + laptop
+    this.table = place(table, TABLE.x, TABLE.z, TABLE.rot, 1.0);
+    this.colliders.push({ x: TABLE.x, z: TABLE.z, r: 1.35 });
+    const lan = place(lantern, TABLE.x + 0.3, TABLE.z + 0.6, 0.2, 1.0, 0.76);
+    this.lanternLight = new THREE.PointLight(0xffb060, 3.5, 7, 1.8);
+    this.lanternLight.position.set(lan.position.x, lan.position.y + 0.2, lan.position.z);
+    scene.add(this.lanternLight);
+    const glowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2, 0.9) });
+    const flameBulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), glowMat);
+    flameBulb.position.copy(this.lanternLight.position).add(new THREE.Vector3(0, -0.06, 0)); scene.add(flameBulb);
+    this.laptop = this._laptop(); this.laptop.position.set(TABLE.x - 0.35, H(TABLE.x, TABLE.z) + 0.765, TABLE.z - 0.15); this.laptop.rotation.y = TABLE.rot + 0.4;
+    scene.add(this.laptop);
+    // the RV
+    this.rv = buildRV();
+    this.rv.position.set(RV.x, H(RV.x, RV.z) - 0.05, RV.z); this.rv.rotation.y = RV.rot;
+    scene.add(this.rv);
+    this.rv.updateMatrixWorld(true);
+    const porch = this.rv.localToWorld(this.rv.userData.porchLightPos.clone());
+    this.porchLight.position.copy(porch);
+    // RV collision: a chain of circles along its length
+    for (let i = -4; i <= 4; i++) {
+      const p = this.rv.localToWorld(new THREE.Vector3(i * 0.98, 0, 0));
+      this.colliders.push({ x: p.x, z: p.z, r: 1.35, rv: true });
+    }
+    place(jerry, RV.x - 2.6, RV.z + 2.0, 0.6, 1.0);
+    // camp chairs by the RV door
+    place(stool, RV.x - 0.6, RV.z + 2.4, 0.9, 1.0);
+
+    // ---------- scatter: rocks, ferns, shrubs, branches ----------
+    progress?.('Scattering ferns and stones…');
+    const avoidCamp = (x, z, r = 9) => Math.hypot(x - CAMP.x, z - CAMP.y) < r || distToPolyline(x, z, TRAIL) < 2.2 || distToPolyline(x, z, ROAD) < 2.5 || Math.hypot(x - RV.x, z - RV.z) < 6;
+    const nearTree = (x, z, r) => this.forest.colliders.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < r * r);
+    const fernN = Math.round(900 * this.quality);
+    scatterInstanced(scene, this.terrain, fern, { count: fernN, seed: 5, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.9, maxScale: 2.0, avoid: (x, z) => avoidCamp(x, z, 8) || Math.hypot(x - CRASH.x, z - CRASH.y) < CRASH_RADIUS * 1.6 || Math.hypot(x, z + 40) > 145 });
+    scatterInstanced(scene, this.terrain, shrub, { count: Math.round(500 * this.quality), seed: 8, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 2.5, maxScale: 5, avoid: (x, z) => avoidCamp(x, z, 10) || Math.hypot(x, z + 40) > 145 });
+    scatterInstanced(scene, this.terrain, branches, { count: Math.round(260 * this.quality), seed: 11, area: { x: -10, z: -40, w: 240, d: 240 }, minScale: 0.8, maxScale: 1.4, avoid: (x, z) => avoidCamp(x, z, 6), sink: 0.05 });
+    for (const [src, seed, n] of [[rocks1, 21, 40], [rocks2, 22, 40]]) {
+      scatterInstanced(scene, this.terrain, src, { count: n, seed, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.6, maxScale: 1.6, sink: 0.25, castShadow: true, avoid: (x, z) => avoidCamp(x, z, 11) || nearTree(x, z, 2.5), colliders: this.colliders, colliderR: 1.2, tilt: 0.3 });
+    }
+    // a few rocks framing the campsite clearing
+    const rng = mulberry32(42);
+    for (let i = 0; i < 9; i++) {
+      const a = (i / 9) * Math.PI * 2 + rng() * 0.4, r = 13 + rng() * 5;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (distToPolyline(x, z, TRAIL) < 3 || Math.hypot(x - RV.x, z - RV.z) < 6) continue;
+      const o = place(i % 2 ? rocks1 : rocks2, x, z, rng() * 6, 0.5 + rng() * 0.4, -0.2);
+      this.colliders.push({ x, z, r: 1.1 });
+    }
+
+    // ---------- firewood pickups ----------
+    this.firewood = FIREWOOD.map((p, i) => {
+      const o = branches.clone(); o.scale.setScalar(1.2);
+      o.position.set(p.x, H(p.x, p.y) + 0.05, p.y); o.rotation.y = i * 1.7;
+      scene.add(o);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.3, 0.8), transparent: true, opacity: 0.8 }));
+      glint.position.set(p.x, H(p.x, p.y) + 0.45, p.y); scene.add(glint);
+      return { obj: o, glint, pos: new THREE.Vector3(p.x, H(p.x, p.y), p.y), taken: false };
+    });
+
+    // ---------- burn targets: dead fallen trunks near the crater ----------
+    this.burnTargets = BURN_TARGETS.map((p, i) => {
+      const o = deadTrunk.clone(); o.scale.setScalar(1.6);
+      o.position.set(p.x, H(p.x, p.y) + 0.1, p.y); o.rotation.y = i * 1.3 + 0.4;
+      scene.add(o);
+      this.colliders.push({ x: p.x, z: p.y, r: 1.2 });
+      return { obj: o, pos: new THREE.Vector3(p.x, H(p.x, p.y) + 0.4, p.y), burning: false, burnT: 0 };
+    });
+
+    // camera blockers (RV)
+    this.cameraBlockers = this.colliders.filter((c) => c.rv).map((c) => ({ ...c, h: this.rv.position.y + 3.4 }));
+    this.forest.update(new THREE.Vector3(0, 0, 0), true);
+  }
+
+  _laptop() {
+    const g = new THREE.Group();
+    const shell = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.35 });
+    const c = document.createElement('canvas'); c.width = 256; c.height = 160; const x = c.getContext('2d');
+    const gr = x.createLinearGradient(0, 0, 0, 160); gr.addColorStop(0, '#2b6fd6'); gr.addColorStop(1, '#173a7a'); x.fillStyle = gr; x.fillRect(0, 0, 256, 160);
+    x.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 7; i++) x.fillRect(18, 22 + i * 17, 120 + ((i * 53) % 90), 6);
+    x.fillStyle = '#9fe06a'; x.fillRect(170, 20, 64, 48);
+    const scr = new THREE.CanvasTexture(c); scr.colorSpace = THREE.SRGBColorSpace;
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.018, 0.24), shell);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.012), shell);
+    lid.position.set(0, 0.11, -0.12); lid.rotation.x = -0.25;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.31, 0.19), new THREE.MeshBasicMaterial({ map: scr, color: new THREE.Color(1.6, 1.6, 1.6) }));
+    screen.position.set(0, 0, 0.007); lid.add(screen);
+    g.add(base, lid);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    return g;
+  }
+
+  update(dt, t, viewPos, focus, particles) {
+    this.t = t;
+    windUniforms.uTime.value = t;
+    this.terrain.uniforms.uTime.value = t;
+    this.sky.update(t, viewPos);
+    this.forest.update(viewPos);
+    this.grass.update(viewPos, focus);
+    // moon shadow follows the focus point (texel-snapped to avoid shimmering)
+    const ts = 56 / this.moon.shadow.mapSize.x;
+    const fx = Math.round(focus.x / ts) * ts, fz = Math.round(focus.z / ts) * ts;
+    this.moon.target.position.set(fx, focus.y, fz);
+    this.moon.position.set(fx, focus.y, fz).addScaledVector(this.moonDir, 70);
+    // campfire light flicker
+    const fl = 0.82 + Math.sin(t * 13.1) * 0.06 + Math.sin(t * 7.3 + 1) * 0.07 + Math.sin(t * 23.7) * 0.04 + (Math.random() - 0.5) * 0.06;
+    this.fireLight.intensity = 28 * fl * (this.fires[0]?.intensity ?? 1);
+    this.lanternLight.intensity = 3.2 + Math.sin(t * 9) * 0.25;
+    // emit campfire particles
+    if (particles) {
+      for (const f of this.fires) {
+        if (f.intensity <= 0.01) continue;
+        f.acc = (f.acc || 0) + dt * (f.kind === 'camp' ? 55 : 40 * f.intensity);
+        while (f.acc > 1) {
+          f.acc -= 1;
+          particles.flame(f.pos, f.kind === 'camp' ? 0.85 : 1.4 * f.intensity, f.kind === 'camp' ? 0.25 : 0.9 * f.scale);
+          if (Math.random() < 0.12) particles.smokePuff(_v.copy(f.pos).setY(f.pos.y + (f.kind === 'camp' ? 1.0 : 2.0)), f.kind === 'camp' ? 0.8 : 1.6);
+          if (Math.random() < 0.08) particles.ember(f.pos, f.kind === 'camp' ? 1 : 1.6);
+        }
+      }
+    }
+    // firewood glints
+    for (const w of this.firewood) if (!w.taken) { w.glint.material.opacity = 0.45 + Math.sin(t * 4 + w.pos.x) * 0.35; w.glint.position.y = w.pos.y + 0.45 + Math.sin(t * 2) * 0.05; }
+  }
+
+  addFire(pos, intensity = 1, scale = 1) {
+    const f = { pos: pos.clone(), intensity, scale, kind: 'wild' };
+    this.fires.push(f); return f;
+  }
+
+  resolveCollision(pos, radius) {
+    for (const c of this.colliders) {
+      const dx = pos.x - c.x, dz = pos.z - c.z, rr = c.r + radius;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < rr * rr && d2 > 1e-6) {
+        const d = Math.sqrt(d2), push = (rr - d) / d;
+        pos.x += dx * push; pos.z += dz * push;
+      }
+    }
+    // keep inside the valley
+    const r = Math.hypot(pos.x, pos.z + 40);
+    if (r > 140) { pos.x *= 140 / r; pos.z = (pos.z + 40) * 140 / r - 40; }
+  }
+}
+const _v = new THREE.Vector3();

@@ -1,0 +1,229 @@
+// Unified input: keyboard + mouse, Xbox / standard gamepad, and touch.
+// Gameplay code only reads `input.move`, `input.look`, `input.held(action)` and `input.pressed(action)`.
+
+const KEYMAP = {
+  KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
+  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  Space: 'jump', ShiftLeft: 'sprint', ShiftRight: 'sprint',
+  KeyE: 'interact', KeyF: 'omni', KeyQ: 'attack',
+  Enter: 'advance', Escape: 'skip', KeyP: 'pause',
+};
+
+// Standard gamepad mapping (Xbox layout)
+const PADMAP = { 0: 'jump', 1: 'back', 2: 'interact', 3: 'omni', 5: 'attack', 7: 'attack', 10: 'sprint', 9: 'skip', 8: 'skip' };
+
+export const ACTION_GLYPHS = {
+  kb: { interact: 'E', omni: 'F', attack: 'Click', jump: 'Space', advance: 'Enter', skip: 'Esc' },
+  pad: { interact: 'X', omni: 'Y', attack: 'RT', jump: 'A', advance: 'A', skip: 'Start' },
+  touch: { interact: '✋', omni: '⌚', attack: '🔥', jump: '⤒', advance: 'Tap', skip: 'Hold' },
+};
+
+export class Input {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.move = { x: 0, y: 0 };      // x right, y forward (-1..1)
+    this.look = { x: 0, y: 0 };      // radians-ish delta this frame
+    this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb';
+    this._held = new Set();
+    this._down = new Set();          // pressed this frame (edge)
+    this._keys = new Set();
+    this._pad = new Set();
+    this._touchHeld = new Set();
+    this._mouse = { dx: 0, dy: 0 };
+    this._touchLook = { dx: 0, dy: 0 };
+    this._stick = { x: 0, y: 0, id: null, ox: 0, oy: 0 };
+    this._padMove = { x: 0, y: 0 };
+    this._padLook = { x: 0, y: 0 };
+    this.sensitivity = 1;
+    this.enabled = true;
+    this.pointerLocked = false;
+    this.onDeviceChange = null;
+    this._bindKeyboard();
+    this._bindMouse();
+    this._bindTouch();
+    window.addEventListener('gamepadconnected', () => this._setDevice('pad'));
+  }
+
+  _setDevice(d) {
+    if (this.device !== d) {
+      this.device = d;
+      document.body.classList.toggle('touch', d === 'touch');
+      document.getElementById('touch').classList.toggle('hidden', d !== 'touch');
+      this.onDeviceChange?.(d);
+    }
+  }
+
+  glyph(action) { return ACTION_GLYPHS[this.device]?.[action] ?? action; }
+
+  _press(action, set) {
+    if (!set.has(action)) { set.add(action); this._down.add(action); }
+  }
+
+  _bindKeyboard() {
+    window.addEventListener('keydown', (e) => {
+      const a = KEYMAP[e.code];
+      if (!a) return;
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      this._setDevice('kb');
+      if (!e.repeat) this._press(a, this._keys);
+      if (a === 'jump') this._press('advance', this._keys);
+    });
+    window.addEventListener('keyup', (e) => {
+      const a = KEYMAP[e.code];
+      if (!a) return;
+      this._keys.delete(a);
+      if (a === 'jump') this._keys.delete('advance');
+    });
+    window.addEventListener('blur', () => { this._keys.clear(); });
+  }
+
+  _bindMouse() {
+    const c = this.canvas;
+    c.addEventListener('mousedown', (e) => {
+      if (this.device === 'touch' && e.sourceCapabilities?.firesTouchEvents) return;
+      this._setDevice('kb');
+      if (!this.pointerLocked && this.wantPointerLock) { c.requestPointerLock?.(); }
+      if (e.button === 0) { this._press('attack', this._keys); this._press('advance', this._keys); }
+    });
+    window.addEventListener('mouseup', (e) => { if (e.button === 0) { this._keys.delete('attack'); this._keys.delete('advance'); } });
+    document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === c; });
+    window.addEventListener('mousemove', (e) => {
+      if (!this.pointerLocked) return;
+      this._mouse.dx += e.movementX; this._mouse.dy += e.movementY;
+    });
+  }
+
+  _bindTouch() {
+    const zone = document.getElementById('stickZone');
+    const base = document.getElementById('stickBase');
+    const knob = document.getElementById('stickKnob');
+    const look = document.getElementById('lookZone');
+    const R = 55;
+    const placeBase = (x, y) => { base.style.left = x + 'px'; base.style.top = y + 'px'; };
+
+    zone.addEventListener('touchstart', (e) => {
+      e.preventDefault(); this._setDevice('touch');
+      const t = e.changedTouches[0];
+      if (this._stick.id !== null) return;
+      this._stick.id = t.identifier; this._stick.ox = t.clientX; this._stick.oy = t.clientY;
+      placeBase(t.clientX, t.clientY); base.classList.add('active');
+    }, { passive: false });
+    const moveStick = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== this._stick.id) continue;
+        let dx = t.clientX - this._stick.ox, dy = t.clientY - this._stick.oy;
+        const d = Math.hypot(dx, dy);
+        if (d > R) { dx *= R / d; dy *= R / d; }
+        knob.style.transform = `translate(${dx}px, ${dy}px)`;
+        this._stick.x = dx / R; this._stick.y = -dy / R;
+      }
+    };
+    const endStick = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier !== this._stick.id) continue;
+        this._stick.id = null; this._stick.x = 0; this._stick.y = 0;
+        knob.style.transform = ''; base.classList.remove('active');
+        base.style.left = ''; base.style.top = '';
+      }
+    };
+    zone.addEventListener('touchmove', (e) => { e.preventDefault(); moveStick(e); }, { passive: false });
+    zone.addEventListener('touchend', endStick); zone.addEventListener('touchcancel', endStick);
+
+    const lookTouches = new Map();
+    look.addEventListener('touchstart', (e) => {
+      e.preventDefault(); this._setDevice('touch');
+      for (const t of e.changedTouches) lookTouches.set(t.identifier, { x: t.clientX, y: t.clientY, t0: performance.now(), sx: t.clientX, sy: t.clientY });
+    }, { passive: false });
+    look.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        const p = lookTouches.get(t.identifier); if (!p) continue;
+        this._touchLook.dx += t.clientX - p.x; this._touchLook.dy += t.clientY - p.y;
+        p.x = t.clientX; p.y = t.clientY;
+      }
+    }, { passive: false });
+    const endLook = (e) => {
+      for (const t of e.changedTouches) {
+        const p = lookTouches.get(t.identifier);
+        if (p && performance.now() - p.t0 < 250 && Math.hypot(t.clientX - p.sx, t.clientY - p.sy) < 12) {
+          this._down.add('advance'); // a tap advances dialog
+        }
+        lookTouches.delete(t.identifier);
+      }
+    };
+    look.addEventListener('touchend', endLook); look.addEventListener('touchcancel', endLook);
+
+    const bindBtn = (id, action, toggle = false) => {
+      const el = document.getElementById(id);
+      el.addEventListener('touchstart', (e) => {
+        e.preventDefault(); e.stopPropagation(); this._setDevice('touch');
+        el.classList.add('pressed');
+        if (toggle) { if (this._touchHeld.has(action)) this._touchHeld.delete(action); else this._press(action, this._touchHeld); }
+        else this._press(action, this._touchHeld);
+      }, { passive: false });
+      const up = (e) => { e.preventDefault(); if (!toggle) { this._touchHeld.delete(action); el.classList.remove('pressed'); } else el.classList.toggle('pressed', this._touchHeld.has(action)); };
+      el.addEventListener('touchend', up); el.addEventListener('touchcancel', up);
+    };
+    bindBtn('tJump', 'jump'); bindBtn('tAct', 'interact'); bindBtn('tAttack', 'attack');
+    bindBtn('tOmni', 'omni'); bindBtn('tSprint', 'sprint', true);
+
+    // tapping anywhere during cinematics advances dialog
+    window.addEventListener('touchstart', (e) => {
+      if (document.body.classList.contains('cinematic')) { this._setDevice('touch'); this._down.add('advance'); this._touchHeld.add('skip'); }
+    }, { passive: true });
+    window.addEventListener('touchend', () => { this._touchHeld.delete('skip'); }, { passive: true });
+  }
+
+  _pollGamepad() {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let gp = null;
+    for (const p of pads) if (p && p.connected) { gp = p; break; }
+    this._padMove.x = this._padMove.y = this._padLook.x = this._padLook.y = 0;
+    if (!gp) { this._pad.clear(); return; }
+    const dz = (v, d = 0.18) => (Math.abs(v) < d ? 0 : (v - Math.sign(v) * d) / (1 - d));
+    const lx = dz(gp.axes[0] || 0), ly = dz(gp.axes[1] || 0), rx = dz(gp.axes[2] || 0), ry = dz(gp.axes[3] || 0);
+    this._padMove.x = lx; this._padMove.y = -ly; this._padLook.x = rx; this._padLook.y = ry;
+    let any = Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0;
+    const now = new Set();
+    gp.buttons.forEach((b, i) => {
+      const pressed = typeof b === 'object' ? b.pressed || b.value > 0.5 : b > 0.5;
+      if (!pressed) return;
+      any = true;
+      const a = PADMAP[i]; if (a) now.add(a);
+      if (i === 0) now.add('advance');
+      if (i === 12) now.add('dup'); if (i === 13) now.add('ddown');
+    });
+    if (any) this._setDevice('pad');
+    for (const a of now) if (!this._pad.has(a)) this._down.add(a);
+    this._pad = now;
+  }
+
+  /** Call once at the start of every frame. */
+  update(dt) {
+    this._pollGamepad();
+    this._held = new Set([...this._keys, ...this._pad, ...this._touchHeld]);
+    let mx = 0, my = 0;
+    if (this._held.has('left')) mx -= 1; if (this._held.has('right')) mx += 1;
+    if (this._held.has('up')) my += 1; if (this._held.has('down')) my -= 1;
+    mx += this._stick.x + this._padMove.x; my += this._stick.y + this._padMove.y;
+    const len = Math.hypot(mx, my);
+    if (len > 1) { mx /= len; my /= len; }
+    this.move.x = this.enabled ? mx : 0; this.move.y = this.enabled ? my : 0;
+
+    const s = this.sensitivity;
+    this.look.x = (this._mouse.dx * 0.0024 + this._touchLook.dx * 0.0055 + this._padLook.x * 2.6 * dt) * s;
+    this.look.y = (this._mouse.dy * 0.0024 + this._touchLook.dy * 0.0045 + this._padLook.y * 1.8 * dt) * s;
+    this._mouse.dx = this._mouse.dy = this._touchLook.dx = this._touchLook.dy = 0;
+    this._frameDown = this._down; this._down = new Set();
+  }
+
+  held(a) { return this.enabled && this._held.has(a); }
+  pressed(a) { return this._frameDown?.has(a) && (this.enabled || a === 'advance' || a === 'skip'); }
+  rawHeld(a) { return this._held.has(a); }
+
+  rumble(strength = 0.5, ms = 200) {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (const p of pads) p?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: strength * 0.6 }).catch(() => {});
+    if (this.device === 'touch') navigator.vibrate?.(Math.min(ms, 120));
+  }
+}

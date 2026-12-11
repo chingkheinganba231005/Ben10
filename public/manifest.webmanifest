@@ -1,0 +1,10 @@
+{
+  "name": "Ben 10 — And Then There Were 10 (fan game)",
+  "short_name": "Ben 10",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#05070d",
+  "theme_color": "#05070d",
+  "start_url": "./index.html",
+  "icons": []
+}

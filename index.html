@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#05070d" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>Ben 10 — And Then There Were 10 (fan game)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Nunito:wght@600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <!-- Loading / title -->
+  <div id="title" class="screen">
+    <div class="title-bg"></div>
+    <div class="title-inner">
+      <div class="logo">
+        <span class="logo-ben">BEN</span>
+        <span class="logo-dial"><i></i></span>
+        <span class="logo-ten">10</span>
+      </div>
+      <div class="episode">Episode 1 · <b>And Then There Were 10</b></div>
+      <div id="loadbar"><div id="loadfill"></div></div>
+      <div id="loadtext">Loading the summer road trip…</div>
+      <button id="startBtn" class="btn primary" disabled>Start</button>
+      <button id="fsBtnTitle" class="btn ghost">⛶ Fullscreen</button>
+      <div class="controls-help">
+        <div><b>Keyboard</b> WASD move · Mouse look · Shift sprint · Space jump · E interact · F Omnitrix · Click / Q attack</div>
+        <div><b>Xbox</b> Left stick move · Right stick look · A jump · X interact · Y Omnitrix · RT attack · LS sprint</div>
+        <div><b>Touch</b> Left thumb move · Right thumb look · On-screen buttons</div>
+      </div>
+      <div class="fan-note">Unofficial, non-commercial fan project. Ben 10 © Cartoon Network. Asset credits in CREDITS.md.</div>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="objective"><div class="obj-label">OBJECTIVE</div><div id="objText"></div></div>
+    <div id="omniHud" class="hidden"><div class="omni-ring"><div id="omniFill"></div><i></i></div><span id="omniLabel">HEATBLAST</span></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="marker" class="hidden"><div class="marker-diamond"></div><span id="markerDist"></span></div>
+    <div id="toast" class="hidden"></div>
+    <button id="fsBtn" class="icon-btn" title="Fullscreen">⛶</button>
+  </div>
+
+  <!-- Cinematic -->
+  <div id="letterbox"><div class="bar top"></div><div class="bar bottom"></div></div>
+  <div id="dialog" class="hidden">
+    <div id="dlgName"></div>
+    <div id="dlgText"></div>
+    <div id="dlgNext">▼</div>
+  </div>
+  <div id="skipHint" class="hidden">Hold <span id="skipKey">Esc</span> to skip</div>
+  <div id="caption" class="hidden"></div>
+  <div id="fade"></div>
+  <div id="flash"></div>
+
+  <!-- Touch controls -->
+  <div id="touch" class="hidden">
+    <div id="stickZone"><div id="stickBase"><div id="stickKnob"></div></div></div>
+    <div id="lookZone"></div>
+    <div id="tButtons">
+      <button class="tbtn" id="tJump">⤒</button>
+      <button class="tbtn" id="tAct">✋</button>
+      <button class="tbtn fire" id="tAttack">🔥</button>
+      <button class="tbtn omni" id="tOmni"><i></i></button>
+      <button class="tbtn small" id="tSprint">»</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
