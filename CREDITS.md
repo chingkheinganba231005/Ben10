@@ -26,7 +26,20 @@ Textures inside the VRM files were downscaled to 1024 px for mobile.
 | `explosion.mp3` | "Synthesized explosion" — OpenGameArt | CC0 |
 | `fireball.mp3`, `flame_burst.mp3`, `flame_roar.mp3`, `flame_loop.mp3` | "Fire Staff Sound Effects" by LEGIT Audio — OpenGameArt | CC0 |
 
-Footsteps, Omnitrix beeps/transform, lasers, whooshes and the background score are synthesized live with the Web Audio API.
+| `step_leaves1/2.mp3`, `step_dirt1/2.mp3` | "Different steps on wood, stone, leaves, gravel and mud" by TinyWorlds — OpenGameArt | CC0 |
+| `omni_transform.mp3`, `omni_beep1-3.mp3`, `laser.mp3` | "50 CC0 Sci-Fi SFX" by rubberduck — OpenGameArt | CC0 |
+| `meteor_rumble.mp3` | "rumble fx" by cinameng — OpenGameArt | CC0 |
+| `whoosh.mp3` | "Air whoosh" by pyranostudios — OpenGameArt | CC0 |
+
+## Music
+| File | Track | Author | License |
+|---|---|---|---|
+| `music_calm.mp3` | "Alone with the Stars" | Tsorthan Grove — OpenGameArt | CC0 |
+| `music_mystery.mp3` | "Pondering the Cosmos" (first 2½ minutes) | Ruskerdax — OpenGameArt | CC0 |
+| `music_action.mp3` | "Battle Theme A" | cynicmusic — OpenGameArt | CC0 |
+
+## Animation
+- Motion-capture clips from the [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) and [Universal Animation Library 2](https://quaternius.com/packs/universalanimationlibrary2.html) by Quaternius — CC0. Retargeted to the VRM characters by `tools/retarget.py` (output in `public/assets/anim/`).
 
 ## Code libraries
 - [three.js](https://threejs.org) — MIT

@@ -1,9 +1,13 @@
-// WebAudio sound system: sampled SFX/ambience + a few synthesized sounds + a generative score.
+// WebAudio sound system: recorded SFX/ambience (CC0, see CREDITS.md) and streamed music with mood crossfades.
 const BASE = './assets/audio/';
 const FILES = {
   campfire: 'campfire.mp3', crickets: 'crickets.mp3', explosion: 'explosion.mp3',
   fireball: 'fireball.mp3', flameBurst: 'flame_burst.mp3', flameRoar: 'flame_roar.mp3', flameLoop: 'flame_loop.mp3',
+  stepLeaves1: 'step_leaves1.mp3', stepLeaves2: 'step_leaves2.mp3', stepDirt1: 'step_dirt1.mp3', stepDirt2: 'step_dirt2.mp3',
+  omniTransform: 'omni_transform.mp3', omniBeep1: 'omni_beep1.mp3', omniBeep2: 'omni_beep2.mp3', omniBeep3: 'omni_beep3.mp3',
+  rumble: 'meteor_rumble.mp3', whoosh: 'whoosh.mp3', laser: 'laser.mp3',
 };
+const MUSIC = { calm: 'music_calm.mp3', mystery: 'music_mystery.mp3', action: 'music_action.mp3' };
 
 export class Audio {
   constructor() {
@@ -34,7 +38,19 @@ export class Audio {
     this.ready = true;
   }
 
-  unlock() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
+  /** Call from a user gesture (Start button): resumes WebAudio and primes the music elements for iOS. */
+  unlock() {
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume();
+    if (!this.ctx || this.tracks) return;
+    this.tracks = {};
+    for (const [k, f] of Object.entries(MUSIC)) {
+      const el = new window.Audio(BASE + f); el.loop = true; el.preload = 'auto'; el.crossOrigin = 'anonymous';
+      const src = this.ctx.createMediaElementSource(el), g = this.ctx.createGain(); g.gain.value = 0;
+      src.connect(g).connect(this.music);
+      el.play().then(() => { if (this.musicMood !== k || !this._musicOn) el.pause(); }).catch(() => {});
+      this.tracks[k] = { el, g };
+    }
+  }
 
   _impulse(sec, decay) {
     const c = this.ctx, len = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, len, c.sampleRate);
@@ -84,72 +100,35 @@ export class Audio {
   // ---------- synthesized ----------
   footstep(intensity = 1, surface = 'leaves') {
     if (!this.ready) return;
-    const c = this.ctx, t = c.currentTime;
-    const s = c.createBufferSource(); s.buffer = this._noise; s.playbackRate.value = 0.7 + Math.random() * 0.5;
-    const f = c.createBiquadFilter(); f.type = 'bandpass';
-    f.frequency.value = (surface === 'leaves' ? 2200 : 900) * (0.8 + Math.random() * 0.4); f.Q.value = 0.8;
-    const f2 = c.createBiquadFilter(); f2.type = 'lowpass'; f2.frequency.value = 5000;
-    const g = c.createGain();
-    const v = 0.22 * intensity;
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(v * 0.25, t + 0.07); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
-    s.connect(f).connect(f2).connect(g).connect(this.sfx);
-    s.start(t, Math.random() * 1.5, 0.25);
-    // low thump
-    const o = c.createOscillator(), og = c.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(50, t + 0.08);
-    og.gain.setValueAtTime(0.12 * intensity, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
-    o.connect(og).connect(this.sfx); o.start(t); o.stop(t + 0.12);
+    const k = surface === 'dirt' ? (Math.random() < 0.5 ? 'stepDirt1' : 'stepDirt2') : (Math.random() < 0.5 ? 'stepLeaves1' : 'stepLeaves2');
+    this.play(k, { volume: 0.32 * intensity, rate: 0.9 + Math.random() * 0.22, reverb: 0.05 });
   }
 
-  beep(freq = 1200, dur = 0.08, vol = 0.15, type = 'square') {
+  /** Omnitrix/UI chirp. High frequencies pick the bright chirp, low ones the error buzz. */
+  beep(freq = 1200, dur = 0.08, vol = 0.15) {
     if (!this.ready) return;
-    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
-    o.type = type; o.frequency.value = freq; f.type = 'lowpass'; f.frequency.value = 3500;
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(f).connect(g).connect(this.sfx); o.start(t); o.stop(t + dur + 0.02);
+    const k = freq >= 1400 ? 'omniBeep3' : freq >= 600 ? 'omniBeep1' : 'omniBeep2';
+    this.play(k, { volume: Math.min(1, vol * 4), rate: freq >= 600 ? Math.min(1.6, Math.max(0.8, freq / 1200)) : 0.85, reverb: 0.1 });
   }
 
   omnitrixTransform() {
     if (!this.ready) return;
     const c = this.ctx, t = c.currentTime;
-    // rising sci-fi sweep
-    const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
-    o.type = 'sawtooth'; o2.type = 'square';
-    o.frequency.setValueAtTime(120, t); o.frequency.exponentialRampToValueAtTime(1800, t + 1.1);
-    o2.frequency.setValueAtTime(181, t); o2.frequency.exponentialRampToValueAtTime(2400, t + 1.1);
-    f.type = 'bandpass'; f.Q.value = 4; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(5000, t + 1.1);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.9); g.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
-    o.connect(f); o2.connect(f); f.connect(g).connect(this.sfx); g.connect(this.verbSend);
-    o.start(t); o2.start(t); o.stop(t + 1.6); o2.stop(t + 1.6);
-    // slam
-    const s = c.createBufferSource(); s.buffer = this._noise;
-    const nf = c.createBiquadFilter(); nf.type = 'lowpass'; nf.frequency.setValueAtTime(8000, t + 1.1); nf.frequency.exponentialRampToValueAtTime(200, t + 2.2);
-    const ng = c.createGain(); ng.gain.setValueAtTime(0, t); ng.gain.setValueAtTime(0.6, t + 1.1); ng.gain.exponentialRampToValueAtTime(0.001, t + 2.4);
-    s.connect(nf).connect(ng).connect(this.sfx); ng.connect(this.verbSend); s.start(t, 0, 2.5);
-    const sub = c.createOscillator(), sg = c.createGain(); sub.frequency.setValueAtTime(90, t + 1.1); sub.frequency.exponentialRampToValueAtTime(35, t + 1.9);
-    sg.gain.setValueAtTime(0, t); sg.gain.setValueAtTime(0.5, t + 1.1); sg.gain.exponentialRampToValueAtTime(0.001, t + 2.1);
-    sub.connect(sg).connect(this.sfx); sub.start(t + 1.1); sub.stop(t + 2.2);
+    this.play('omniTransform', { volume: 0.9, reverb: 0.35 });
+    setTimeout(() => this.play('flameBurst', { volume: 0.35, rate: 0.7, reverb: 0.4 }), 950);
+    // sub-bass slam under the flash
+    const sub = c.createOscillator(), sg = c.createGain(); sub.frequency.setValueAtTime(90, t + 1.0); sub.frequency.exponentialRampToValueAtTime(35, t + 1.8);
+    sg.gain.setValueAtTime(0, t); sg.gain.setValueAtTime(0.45, t + 1.0); sg.gain.exponentialRampToValueAtTime(0.001, t + 2.0);
+    sub.connect(sg).connect(this.sfx); sub.start(t + 1.0); sub.stop(t + 2.1);
   }
 
-  whoosh(dur = 3, vol = 0.5) {
+  whoosh(dur = 3, vol = 0.5) { // meteor streaking overhead
     if (!this.ready) return;
-    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(); s.buffer = this._noise; s.loop = true;
-    const f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 2;
-    f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(250, t + dur);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    const p = c.createStereoPanner ? c.createStereoPanner() : null;
-    if (p) { p.pan.setValueAtTime(-0.8, t); p.pan.linearRampToValueAtTime(0.6, t + dur); s.connect(f).connect(g).connect(p).connect(this.sfx); }
-    else s.connect(f).connect(g).connect(this.sfx);
-    g.connect(this.verbSend); s.start(t); s.stop(t + dur + 0.1);
+    this.play('whoosh', { volume: vol * 1.4, rate: Math.min(1.4, Math.max(0.7, 5.2 / (dur * 1.6))), reverb: 0.4 });
+    this.play('rumble', { volume: vol * 1.2, reverb: 0.2 });
   }
 
-  laser(vol = 0.12) {
-    if (!this.ready) return;
-    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-    o.type = 'sawtooth'; o.frequency.setValueAtTime(1800, t); o.frequency.exponentialRampToValueAtTime(200, t + 0.35);
-    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
-    o.connect(g).connect(this.sfx); g.connect(this.verbSend); o.start(t); o.stop(t + 0.45);
-  }
+  laser(vol = 0.12) { if (this.ready) this.play('laser', { volume: vol * 3, rate: 0.8 + Math.random() * 0.4, reverb: 0.5 }); }
 
   hiss(dur = 2, vol = 0.25) {
     if (!this.ready) return;
@@ -159,60 +138,28 @@ export class Audio {
     s.connect(f).connect(g).connect(this.sfx); s.start(t); s.stop(t + dur);
   }
 
-  // ---------- generative score ----------
-  // Soft, mysterious pad + celesta-like arpeggio (A minor / F major color).
+  // ---------- music (streamed, crossfaded by mood) ----------
   startMusic(mood = 'calm') {
     if (!this.ready) return;
-    this.musicMood = mood;
-    if (this._musicTimer) return;
-    const c = this.ctx;
-    this.music.gain.setTargetAtTime(0.32, c.currentTime, 2);
-    const chords = {
-      calm: [[57, 60, 64, 71], [53, 57, 60, 67], [48, 55, 60, 64], [55, 59, 62, 69]],
-      mystery: [[57, 60, 63, 70], [56, 59, 63, 68], [53, 56, 60, 67], [52, 56, 59, 63]],
-      action: [[45, 52, 57, 60], [46, 53, 58, 62], [43, 50, 55, 58], [44, 51, 56, 60]],
-    };
-    let step = 0;
-    const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
-    const playChord = () => {
-      const t = c.currentTime + 0.05;
-      const ch = chords[this.musicMood][step % 4];
-      const dur = this.musicMood === 'action' ? 2.4 : 4.8;
-      ch.forEach((n, i) => {
-        const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain(), f = c.createBiquadFilter();
-        o.type = 'sawtooth'; o2.type = 'triangle'; o.frequency.value = midi(n); o2.frequency.value = midi(n) * 1.003;
-        f.type = 'lowpass'; f.frequency.value = this.musicMood === 'action' ? 1400 : 900; f.Q.value = 0.5;
-        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.035, t + dur * 0.35); g.gain.linearRampToValueAtTime(0, t + dur * 1.05);
-        o.connect(f); o2.connect(f); f.connect(g).connect(this.music); g.connect(this.verbSend);
-        o.start(t); o2.start(t); o.stop(t + dur * 1.1); o2.stop(t + dur * 1.1);
-      });
-      // arpeggio sparkle
-      const arpN = this.musicMood === 'action' ? 8 : 6;
-      for (let k = 0; k < arpN; k++) {
-        if (Math.random() < 0.3) continue;
-        const n = ch[(k * 3 + step) % 4] + 12 + (k % 3 === 2 ? 12 : 0);
-        const tt = t + k * (dur / arpN);
-        const o = c.createOscillator(), g = c.createGain();
-        o.type = 'sine'; o.frequency.value = midi(n);
-        g.gain.setValueAtTime(0, tt); g.gain.linearRampToValueAtTime(0.045, tt + 0.01); g.gain.exponentialRampToValueAtTime(0.0008, tt + 1.4);
-        o.connect(g).connect(this.music); g.connect(this.verbSend); o.start(tt); o.stop(tt + 1.5);
-      }
-      if (this.musicMood === 'action') {
-        for (let k = 0; k < 4; k++) { // low pulse drum
-          const tt = t + k * (dur / 4); const o = c.createOscillator(), g = c.createGain();
-          o.frequency.setValueAtTime(120, tt); o.frequency.exponentialRampToValueAtTime(40, tt + 0.2);
-          g.gain.setValueAtTime(0.25, tt); g.gain.exponentialRampToValueAtTime(0.001, tt + 0.3);
-          o.connect(g).connect(this.music); o.start(tt); o.stop(tt + 0.32);
-        }
-      }
-      step++;
-      this._musicTimer = setTimeout(playChord, dur * 1000);
-    };
-    playChord();
+    this._musicOn = true;
+    this.music.gain.setTargetAtTime(0.42, this.ctx.currentTime, 1.5);
+    this.setMusicMood(mood, true);
   }
-  setMusicMood(m) { this.musicMood = m; }
+  setMusicMood(m, force = false) {
+    if (!this.tracks || (m === this.musicMood && !force)) { this.musicMood = m; return; }
+    this.musicMood = m;
+    const now = this.ctx.currentTime;
+    for (const [k, tr] of Object.entries(this.tracks)) {
+      const on = k === m && this._musicOn;
+      clearTimeout(tr.pauseT);
+      if (on) { if (tr.el.paused) { if (tr.g.gain.value < 0.01) tr.el.currentTime = 0; tr.el.play().catch(() => {}); } tr.g.gain.setTargetAtTime(1, now, 1.0); }
+      else { tr.g.gain.setTargetAtTime(0, now, 0.8); tr.pauseT = setTimeout(() => tr.el.pause(), 5000); }
+    }
+  }
   stopMusic() {
-    clearTimeout(this._musicTimer); this._musicTimer = null;
-    if (this.ctx) this.music.gain.setTargetAtTime(0, this.ctx.currentTime, 1);
+    this._musicOn = false;
+    if (!this.ctx) return;
+    this.music.gain.setTargetAtTime(0, this.ctx.currentTime, 1);
+    for (const tr of Object.values(this.tracks || {})) { clearTimeout(tr.pauseT); tr.pauseT = setTimeout(() => tr.el.pause(), 5000); }
   }
 }

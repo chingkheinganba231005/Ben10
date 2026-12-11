@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-// Painterly twilight sky dome: gradient, glowing horizon, drifting clouds, stars, a moon,
+// Painterly night sky dome: gradient, glowing horizon, drifting clouds, stars, a moon,
 // plus the orbital battle flashes and the falling pod streak for the meteor event.
 export class Sky {
   constructor() {
@@ -8,7 +8,7 @@ export class Sky {
       uTime: { value: 0 },
       uMoonDir: { value: new THREE.Vector3(-0.35, 0.42, -0.84).normalize() },
       uSunsetDir: { value: new THREE.Vector3(0.75, 0.0, 0.66).normalize() },
-      uNight: { value: 0.0 },               // 0 = blue hour, 1 = deep night
+      uNight: { value: 0.85 },              // 0 = blue hour, 1 = deep night (the episode opens at night)
       uFlash: { value: 0.0 },               // orbital battle flash
       uFlashDir: { value: new THREE.Vector3(0.3, 0.8, -0.5).normalize() },
       uFireGlow: { value: 0.0 },            // forest-fire glow on the horizon
@@ -61,12 +61,12 @@ export class Sky {
           col += vec3(1.0, 0.97, 0.9) * stars(d) * starMask * (0.55 + 0.45 * uNight);
           // moon
           float md = dot(d, uMoonDir);
-          float disc = smoothstep(0.99955, 0.99975, md);
+          float disc = smoothstep(0.99962, 0.9998, md);
           vec2 mp = vec2(dot(d, normalize(cross(uMoonDir, vec3(0,1,0)))), d.y - uMoonDir.y) * 900.0;
           float crater = fbm(mp * 0.12) * 0.35;
           col = mix(col, vec3(1.0, 0.97, 0.88) * (0.85 - crater), disc);
           col += vec3(0.55, 0.65, 0.95) * pow(max(md, 0.0), 900.0) * 0.6;
-          col += vec3(0.35, 0.45, 0.75) * pow(max(md, 0.0), 40.0) * 0.12;
+          col += vec3(0.35, 0.45, 0.75) * pow(max(md, 0.0), 40.0) * 0.12 + vec3(0.25, 0.32, 0.55) * pow(max(md, 0.0), 6.0) * 0.06; // moon halo
           // clouds (painted, thin, lit by moon & afterglow)
           if (y > 0.0) {
             vec2 cuv = d.xz / (y + 0.12) * 1.4 + vec2(uTime * 0.006, uTime * 0.002);
