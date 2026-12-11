@@ -36,13 +36,17 @@ export class Story {
       const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, 1.25, 6), wood);
       shaft.rotation.x = Math.PI / 2; shaft.position.z = 0.5; stick.add(shaft);
       const sMat = new THREE.MeshStandardMaterial({ color: 0x7a2e18, roughness: 0.45, emissive: 0x2a0800, emissiveIntensity: 0.4 });
-      for (const z of [0.98, 1.08]) {
-        const sg = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.07, 4, 8), sMat);
-        sg.rotation.x = Math.PI / 2; sg.position.z = z; stick.add(sg);
-      }
+      const sausages = [0, 1].map(() => { const sg = new THREE.Mesh(new THREE.CapsuleGeometry(0.016, 0.07, 4, 8), sMat); sg.rotation.x = Math.PI / 2; stick.add(sg); return sg; });
+      // a branch long enough that the sausages hang right over the flames
+      const fitStick = (dist) => {
+        const L = Math.min(1.9, Math.max(1.1, dist + 0.05));
+        shaft.scale.y = (L + 0.12) / 1.25; shaft.position.z = (L - 0.12) / 2;
+        sausages[0].position.z = L - 0.16; sausages[1].position.z = L - 0.05;
+      };
+      fitStick(1.4);
       stick.traverse((o) => { o.castShadow = true; });
       world.scene.add(stick);
-      max.heldProp = { mesh: stick, bone: 'rightHand', target: V(FIRE.x + 0.15, H(FIRE.x, FIRE.z) + 0.55, FIRE.z - 0.1), when: (c) => c.pose === 'cook' || c.pose === 'campTalk' };
+      max.heldProp = { mesh: stick, bone: 'rightHand', fit: fitStick, target: V(FIRE.x + 0.25, H(FIRE.x, FIRE.z) + 0.7, FIRE.z - 0.15), when: (c) => c.pose === 'cook' || c.pose === 'campTalk' };
     }
     max.setPose('cook');
     // Gwen on the picnic table bench with her laptop

@@ -461,6 +461,7 @@ export class Character {
         _v1.setFromMatrixPosition(hand.matrixWorld);
         hp.mesh.position.copy(_v1);
         hp.mesh.lookAt(hp.target);
+        hp.fit?.(_v1.distanceTo(hp.target)); // e.g. a stick long enough to reach its target
       }
     }
   }
