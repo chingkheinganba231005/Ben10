@@ -96,7 +96,7 @@ export class World {
     // seating around the fire
     const seats = [[-2.4, 3.8, 1.2], [2.3, 4.6, -1.6], [0.6, 0.9, 3.0]];
     this.seats = seats.map(([x, z, r]) => { const o = place(stool, x, z, r, 1.0); this.colliders.push({ x, z, r: 0.35 }); return o; });
-    place(stump, -1.2, 6.0, 0.4, 0.9, 0.05); this.colliders.push({ x: -1.2, z: 6.0, r: 0.6 });
+    place(deadTrunk, -1.4, 6.2, 0.2, 0.75, 0.12); this.colliders.push({ x: -1.4, z: 6.2, r: 0.7 });
     // picnic table + lantern + laptop
     this.table = place(table, TABLE.x, TABLE.z, TABLE.rot, 1.0);
     this.colliders.push({ x: TABLE.x, z: TABLE.z, r: 1.35 });

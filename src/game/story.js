@@ -61,15 +61,17 @@ export class Story {
     await d.move(HV(-7, 4.5, 12), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-28, 40, 40), HV(-13, 16, 21)] });
     // Grandpa at the fire
     const mp = max.root.position;
-    d.cut(V(mp.x + 1.6, mp.y + 1.5, mp.z + 2.2), V(mp.x, mp.y + 1.35, mp.z), 38);
+    const mf = V(Math.sin(max.root.rotation.y), 0, Math.cos(max.root.rotation.y)), ms = V(mf.z, 0, -mf.x);
+    d.cut(mp.clone().addScaledVector(mf, 2.1).addScaledVector(ms, 1.0).setY(mp.y + 1.55), V(mp.x, mp.y + 1.45, mp.z), 38);
     max.lookAt(null);
     max.setExpression('happy', 0.9);
-    const mv = d.move(V(mp.x + 1.2, mp.y + 1.6, mp.z + 1.8), V(mp.x, mp.y + 1.4, mp.z), 6);
+    const mv = d.move(mp.clone().addScaledVector(mf, 1.7).addScaledVector(ms, 0.6).setY(mp.y + 1.6), V(mp.x, mp.y + 1.5, mp.z), 6);
     await d.say('Grandpa Max', "Ahh, nothing beats the great outdoors! Who's ready for my famous marshmallow-and-sardine kebabs?", max);
     await mv;
     // Gwen at the laptop
     const gp = gwen.root.position;
-    d.cut(V(gp.x - 1.2, gp.y + 1.25, gp.z + 1.6), V(gp.x, gp.y + 0.9, gp.z), 36);
+    const gf = V(Math.sin(gwen.root.rotation.y), 0, Math.cos(gwen.root.rotation.y)), gs = V(gf.z, 0, -gf.x);
+    d.cut(gp.clone().addScaledVector(gf, 1.9).addScaledVector(gs, 1.1).setY(gp.y + 1.35), V(gp.x, gp.y + 0.95, gp.z), 36);
     gwen.setExpression('relaxed', 0.6);
     await d.say('Gwen', "Pass. I packed granola bars. Now — 'Summer blog, day one: stuck in a motorhome with my doofus cousin.'", gwen);
     // Ben, unimpressed

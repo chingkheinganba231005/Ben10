@@ -141,7 +141,7 @@ async function load() {
   const max = new Character(maxV, {
     name: 'Grandpa Max', height: 1.82, headScale: 1.02, bodyScale: [1.22, 1.0, 1.32],
     look: [
-      { match: 'Hair', color: 0xb9b9b6, opts: { lo: 0.45, hi: 1.05 } },
+      { match: 'Hair', color: 0xe4e4e8, opts: { lo: 0.62, hi: 1.08 } },
       { match: 'Tops', color: 0xc63a2c, opts: { lo: 0.55, hi: 1.05 }, pattern: 'hawaiian' },
       { match: 'Tie', hide: true },
       { match: 'Bottoms', color: 0x7a6a4c, opts: { lo: 0.45, hi: 1.0 } },

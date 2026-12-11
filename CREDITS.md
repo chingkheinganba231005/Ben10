@@ -11,8 +11,8 @@ This is an **unofficial, non-commercial fan project**. *Ben 10*, its characters 
 Textures inside the VRM files were downscaled to 1024 px for mobile.
 
 ## Environment (3D models, textures, HDRI) — all CC0 from [Poly Haven](https://polyhaven.com)
-- Models: `stone_fire_pit`, `wooden_picnic_table`, `folding_wooden_stool`, `wooden_lantern_01`, `metal_jerrycan`, `tree_stump_01`, `rock_moss_set_01`, `rock_moss_set_02`, `fern_02`, `shrub_03`, `dry_branches_medium_01`, `dead_tree_trunk`, `moon_rock_03`
-- Textures: `forest_ground_04`, `forest_leaves_04`, `dirt_floor`, `burned_ground_01`, `pine_bark`, `mossy_rock`
+- Models: `stone_fire_pit`, `wooden_picnic_table`, `folding_wooden_stool`, `wooden_lantern_01`, `metal_jerrycan`, `tree_stump_01`, `rock_moss_set_01`, `rock_moss_set_02`, `fern_02`, `shrub_03`, `dry_branches_medium_01`, `dead_tree_trunk`
+- Textures: `forest_ground_04`, `forest_leaves_04`, `dirt_floor`, `burned_ground_01`, `pine_bark`
 - HDRI: `moonlit_golf`
 
 ## Trees
