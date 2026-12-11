@@ -147,17 +147,30 @@ export class Forest {
 export class Grass {
   constructor(scene, terrain, count = 60000, patch = 56) {
     this.patch = patch;
+    // a tuft: 7 thin curved blades fanned around the instance origin
     const blade = new THREE.BufferGeometry();
-    // 4 segments, tapered blade, slightly curved
-    const segs = 4, verts = [], uvs = [], idx = [];
-    for (let i = 0; i <= segs; i++) {
-      const t = i / segs, w = 0.026 * (1 - t * 0.9);
-      verts.push(-w, t, 0, w, t, 0); uvs.push(0, t, 1, t);
-      if (i < segs) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    const segs = 3, verts = [], uvs = [], idx = [], nrm = [];
+    const brng = mulberry32(5);
+    const BLADES = 7;
+    for (let b = 0; b < BLADES; b++) {
+      const ang = (b / BLADES) * Math.PI * 2 + brng() * 0.6;
+      const lean = 0.12 + brng() * 0.28, h = 0.55 + brng() * 0.6, wBase = 0.009 + brng() * 0.006;
+      const ox = Math.cos(ang) * 0.03 * brng(), oz = Math.sin(ang) * 0.03 * brng();
+      const dx = Math.cos(ang), dz = Math.sin(ang), px = -dz, pz = dx; // lean dir & blade width dir
+      const base = verts.length / 3;
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs, w = wBase * (1 - t * 0.92);
+        const off = lean * t * t;
+        const cx = ox + dx * off, cz = oz + dz * off, cy = t * h;
+        verts.push(cx - px * w, cy, cz - pz * w, cx + px * w, cy, cz + pz * w);
+        uvs.push(0, t, 1, t);
+        nrm.push(dx * 0.3, 1, dz * 0.3, dx * 0.3, 1, dz * 0.3);
+        if (i < segs) { const a = base + i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+      }
     }
     blade.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
     blade.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    blade.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(verts.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    blade.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
     blade.setIndex(idx);
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = blade.index; geo.attributes = blade.attributes;
@@ -190,19 +203,19 @@ export class Grass {
           float dens = sp.a;
           float keep = step(aOffset.w, dens * 1.15);
           float edge = 1.0 - smoothstep(uPatch * 0.32, uPatch * 0.5, length(wp - uCenter));
-          float hgt = (0.35 + fract(aOffset.w * 7.31) * 0.55) * (0.6 + dens * 0.6) * keep * edge;
+          float hgt = (0.28 + fract(aOffset.w * 7.31) * 0.42) * (0.6 + dens * 0.6) * keep * edge;
           vBurn = sp.b;
-          vec3 objectNormal = vec3(sin(aOffset.z), 0.6, cos(aOffset.z));`)
+          vec3 objectNormal = normalize(vec3(normal.x, 1.4, normal.z));`)
         .replace('#include <begin_vertex>', `
           vT = uv.y;
           float c = cos(aOffset.z), s = sin(aOffset.z);
           vec3 p = position;
-          p.y *= hgt; p.x *= (0.7 + hgt * 0.6);
+          p *= vec3(0.8 + hgt * 0.5, hgt, 0.8 + hgt * 0.5);
           // curve + wind
           float wind = sin(uTime * 1.6 + wp.x * 0.35 + wp.y * 0.2) * 0.5 + sin(uTime * 3.7 + wp.x * 1.3) * 0.2;
           float bendAmt = (0.15 + wind * 0.25 * uWind) * uv.y * uv.y;
           vec3 bdir = vec3(0.8, 0.0, 0.4);
-          vec3 transformed = vec3(p.x * c, p.y, p.x * s);
+          vec3 transformed = vec3(p.x * c - p.z * s, p.y, p.x * s + p.z * c);
           transformed.xz += bdir.xz * bendAmt * hgt + vec2(s, -c) * 0.12 * uv.y * uv.y * hgt;
           // trample around the player
           vec2 toP = wp - uPush.xz; float dp = length(toP);

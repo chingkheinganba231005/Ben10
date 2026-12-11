@@ -67,7 +67,7 @@ export class World {
     this.forest = new Forest(scene, this.terrain, this.quality);
     this.colliders.push(...this.forest.colliders);
     progress?.('Planting grass…');
-    this.grass = new Grass(scene, this.terrain, this.quality >= 1 ? 110000 : 40000, this.quality >= 1 ? 60 : 44);
+    this.grass = new Grass(scene, this.terrain, this.quality >= 1 ? 26000 : 11000, this.quality >= 1 ? 60 : 44);
 
     // ---------- props ----------
     progress?.('Unpacking the camp…');
@@ -83,7 +83,7 @@ export class World {
     place(pit, FIRE.x, FIRE.z, 0.3, 1.0, 0.08);
     this.colliders.push({ x: FIRE.x, z: FIRE.z, r: 0.85 });
     const logMat = new THREE.MeshStandardMaterial({ map: bark.d, normalMap: bark.n, roughness: 0.9, color: 0x6b5a4a });
-    const charMat = new THREE.MeshStandardMaterial({ color: 0x140c08, roughness: 1, emissive: 0xff3a08, emissiveIntensity: 0.6 });
+    const charMat = new THREE.MeshStandardMaterial({ color: 0x140c08, roughness: 1, emissive: 0xff3a08, emissiveIntensity: 0.12 });
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2 + 0.3;
       const log = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.75, 10), i % 2 ? logMat : charMat);

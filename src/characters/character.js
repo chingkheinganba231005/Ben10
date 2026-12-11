@@ -97,6 +97,7 @@ export class Character {
    */
   constructor(vrm, cfg) {
     this.vrm = vrm; this.cfg = cfg; this.name = cfg.name;
+    this.isVRM0 = vrm.meta?.metaVersion === '0';
     this.root = new THREE.Group(); this.root.name = cfg.name;
     this.root.add(vrm.scene);
     this.bones = {}; this.rest = {};
@@ -216,11 +217,11 @@ export class Character {
       case 'sit': return {
         leftUpperLeg: [-1.45, 0.08, 0], rightUpperLeg: [-1.45, -0.08, 0], leftLowerLeg: [1.4, 0, 0], rightLowerLeg: [1.4, 0, 0],
         leftFoot: [0.05, 0, 0], rightFoot: [0.05, 0, 0],
-        leftUpperArm: [-0.35, -0.2, -1.15], leftLowerArm: [0, -0.9, 0], rightUpperArm: [-0.35, 0.2, 1.15], rightLowerArm: [0, 0.9, 0], spine: [0.1, 0, 0], _hipsY: -0.42 };
+        leftUpperArm: [-0.35, -0.2, -1.15], leftLowerArm: [0, -0.9, 0], rightUpperArm: [-0.35, 0.2, 1.15], rightLowerArm: [0, 0.9, 0], spine: [0.1, 0, 0], _hipsY: -0.21 };
       case 'type': return {
         leftUpperLeg: [-1.45, 0.08, 0], rightUpperLeg: [-1.45, -0.08, 0], leftLowerLeg: [1.4, 0, 0], rightLowerLeg: [1.4, 0, 0],
         leftUpperArm: [-0.55, -0.3, -1.1], leftLowerArm: [0.2, -1.5, 0], rightUpperArm: [-0.55, 0.3, 1.1], rightLowerArm: [-0.2, 1.5, 0],
-        leftHand: [0, 0, Math.sin(t * 13) * 0.12], rightHand: [0, 0, Math.sin(t * 11 + 1) * 0.12], spine: [0.18, 0, 0], head: [0.28, 0, 0], _hipsY: -0.42 };
+        leftHand: [0, 0, Math.sin(t * 13) * 0.12], rightHand: [0, 0, Math.sin(t * 11 + 1) * 0.12], spine: [0.18, 0, 0], head: [0.28, 0, 0], _hipsY: -0.21 };
       case 'cook': return {
         rightUpperArm: [-0.75, 0.35, 0.9], rightLowerArm: [Math.sin(t * 2.2) * 0.3, 1.2 + Math.sin(t * 2.2) * 0.25, 0],
         leftUpperArm: [-0.2, 0, -1.2], leftLowerArm: [0, -0.5, 0], spine: [0.12, 0, 0], head: [0.25, 0, 0] };
@@ -365,9 +366,10 @@ export class Character {
     add('neck', this.headPitch * 0.4, this.headYaw * 0.4, 0); add('head', this.headPitch * 0.6, this.headYaw * 0.6, 0);
 
     // ---- write bones ----
+    const m0 = this.isVRM0 ? -1 : 1; // VRM0 rigs are rotated 180° about Y: flip X/Z rotations
     for (const [b, v] of Object.entries(pose)) {
       const n = B[b]; if (!n) continue;
-      this._e.set(v[0], v[1], v[2], 'XYZ');
+      this._e.set(v[0] * m0, v[1], v[2] * m0, 'XYZ');
       n.quaternion.setFromEuler(this._e);
     }
     B.hips.position.y = this.hipsRestY + hipsY / this.scale;

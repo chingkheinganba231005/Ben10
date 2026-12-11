@@ -141,7 +141,7 @@ export function buildRV() {
   add(new THREE.BoxGeometry(0.16, 0.04, 0.05), chrome, 0.65, 1.5, zs + 0.05);
   add(new THREE.BoxGeometry(0.9, 0.06, 0.42), darkMetal, 0.35, 0.42, zs + 0.18); // step
   // porch light
-  const porch = add(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffc070, emissiveIntensity: 6 }), 0.95, 2.62, zs + 0.06);
+  const porch = add(new THREE.SphereGeometry(0.07, 16, 12), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffc070, emissiveIntensity: 2.5 }), 0.95, 2.62, zs + 0.06);
   // awning roll
   add(new THREE.CylinderGeometry(0.09, 0.09, 4.4, 16), new THREE.MeshStandardMaterial({ color: 0x5a6b4a, roughness: 0.8 }), -1.5, 3.12, zs + 0.1, 0, 0, Math.PI / 2);
   // ---------- front ----------

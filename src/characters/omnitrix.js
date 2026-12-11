@@ -66,8 +66,7 @@ export class Omnitrix {
 
   attachTo(character) {
     const arm = character.bones.leftLowerArm, hand = character.bones.leftHand;
-    const len = hand.position.length();
-    this.group.position.set(len * 0.82, 0, 0);
+    this.group.position.copy(hand.position).multiplyScalar(0.8);
     arm.add(this.group);
   }
 

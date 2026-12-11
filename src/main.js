@@ -121,15 +121,15 @@ async function load() {
   const ben = new Character(benV, {
     name: 'Ben', height: 1.36, headScale: 1.12,
     look: [
-      { match: 'Hair', color: 0x4b2f1c, opts: { lo: 0.3, hi: 1.05 } },
-      { match: 'Tops', color: 0xf4f4f0, opts: { lo: 0.62, hi: 1.0 }, pattern: 'stripe', patternOpts: { width: 0.042, minY: 0.95 } },
+      { match: 'Hair', color: 0x8a5530, opts: { lo: 0.35, hi: 1.1 } },
+      { match: 'Tops', color: 0xf6f6f2, opts: { lo: 0.8, hi: 1.0 }, pattern: 'stripe', patternOpts: { width: 0.032, minY: 0.95 } },
       { match: 'Tie', hide: true },
       { match: 'Bottoms', color: 0x5b6a3a, opts: { lo: 0.45, hi: 1.0 } },
       { match: 'Shoes', color: 0x2a2a2a, opts: { lo: 0.35, hi: 1.25 } },
     ],
   });
   const gwen = new Character(gwenV, {
-    name: 'Gwen', height: 1.36, headScale: 1.08,
+    name: 'Gwen', height: 1.36, headScale: 1.0,
     look: [
       { match: 'Hair', color: 0xd8592a, opts: { lo: 0.38, hi: 1.15 } },
       { match: 'Tops', color: 0x3d8ee0, opts: { lo: 0.5, hi: 1.05 } },
@@ -172,6 +172,8 @@ async function load() {
   loadFill.style.width = '100%';
   setProgress('Ready.');
   const btn = document.getElementById('startBtn'); btn.disabled = false; btn.focus();
+  document.getElementById('title').classList.add('ready');
+  document.getElementById('fade').style.opacity = 0;
   // idle title view: the camp at dusk
   game.titleCam = true;
   game.story.placeNPCs();
@@ -184,7 +186,7 @@ async function start() {
   audio.unlock();
   if (isMobile) toggleFullscreen();
   document.getElementById('title').classList.add('hidden');
-  document.getElementById('fade').style.opacity = 1;
+  const fd = document.getElementById('fade'); fd.style.transition = 'none'; fd.style.opacity = 1;
   game.titleCam = false;
   game.story.start().catch((e) => console.error(e));
 }

@@ -36,6 +36,7 @@ html, body {
     radial-gradient(1.2px 1.2px at 20% 80%, #ffd, transparent), radial-gradient(1px 1px at 65% 55%, #fff, transparent);
   background-size: 300px 300px;
 }
+#title.ready .title-bg { opacity: .55; transition: opacity 2s; }
 .title-inner { position: relative; text-align: center; padding: 24px; max-width: 900px; }
 .logo { display: flex; align-items: center; justify-content: center; gap: 14px; font-family: 'Bangers', 'Impact', sans-serif; }
 .logo-ben, .logo-ten {

@@ -150,7 +150,7 @@ export class Terrain {
           col = mix(col, col * vec3(0.75, 0.95, 0.6), gSplat.a * 0.35 * (1.0 - wD));
           // glowing embers in burned ground
           float ember = pow(vnoise(vWPos.xz * 1.7 + uTime * 0.05), 6.0) * wB * uEmber;
-          diffuseColor.rgb *= col;
+          diffuseColor.rgb *= col * vec3(0.62, 0.64, 0.6);
           gRough = mix(0.92, 0.78, wL) ;
           totalEmissiveRadiance += vec3(1.0, 0.35, 0.05) * ember * 6.0;
           vec3 N0 = normalize(vWNormal);

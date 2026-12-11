@@ -26,12 +26,12 @@ export class Story {
     max.setPose('cook');
     // Gwen on the picnic table bench with her laptop
     const tbl = world.table; tbl.updateMatrixWorld(true);
-    const seat = tbl.localToWorld(V(0.0, 0, 0.92));
+    const seat = tbl.localToWorld(V(0.78, 0, 0.15));
     gwen.root.position.set(seat.x, H(seat.x, seat.z), seat.z);
-    const facing = tbl.localToWorld(V(0, 0, 0)).sub(seat);
+    const facing = tbl.localToWorld(V(0, 0, 0.15)).sub(seat);
     gwen.root.rotation.y = Math.atan2(facing.x, facing.z);
     gwen.setPose('type');
-    const lap = tbl.localToWorld(V(0, 0.765, 0.32));
+    const lap = tbl.localToWorld(V(0.32, 0.765, 0.15));
     world.laptop.position.copy(lap); world.laptop.rotation.y = gwen.root.rotation.y + Math.PI;
     world.colliders.push({ x: seat.x, z: seat.z, r: 0.35 }, { x: max.root.position.x, z: max.root.position.z, r: 0.35 });
   }
@@ -143,6 +143,7 @@ export class Story {
       this.omniTime -= dt;
       ui.omni(true, Math.max(0, this.omniTime / 150));
       if (this.state === 'powers' && this.omniTime < 30) this.omniTime = 30; // keep playing until the logs are lit
+      if (this.state === 'powers' && this.burned === 0) prompt = ['attack', 'Throw a fireball   ·   hold jump to hover'];
     } else if (this.state === 'free') {
       if (input.pressed('omni')) { g.audio.beep(220, 0.25, 0.1, 'square'); this.bark('Ben', "Come on, come on… it's still recharging. Stupid watch!", player.char); }
     }
