@@ -66,7 +66,14 @@ function makeTreeVariant(v, lod) {
   const bg = t.branchesMesh.geometry.clone(); bg.scale(s, s, s);
   const lg = t.leavesMesh.geometry.clone(); lg.scale(s, s, s);
   if (!bg.attributes.uv1 && bg.attributes.uv) bg.setAttribute('uv1', bg.attributes.uv);
-  return { bark, leaves, bg, lg, tris: (bg.index.count + lg.index.count) / 3 };
+  // trunk radius at chest height, measured from the actual geometry (for collisions)
+  let trunkR = 0.2;
+  const pa = bg.attributes.position;
+  for (let i = 0; i < pa.count; i++) {
+    const y = pa.getY(i);
+    if (y > 0.4 && y < 1.4) trunkR = Math.max(trunkR, Math.hypot(pa.getX(i), pa.getZ(i)));
+  }
+  return { bark, leaves, bg, lg, trunkR: Math.min(trunkR, 1.6), tris: (bg.index.count + lg.index.count) / 3 };
 }
 
 export class Forest {
@@ -97,7 +104,7 @@ export class Forest {
       const vi = pick();
       const sc = 0.75 + rng() * 0.5;
       this.trees.push({ x: px, z: pz, y: terrain.heightAt(px, pz) - 0.15, rot: rng() * Math.PI * 2, s: sc, v: vi, burnt: false });
-      this.colliders.push({ x: px, z: pz, r: 0.45 * sc + 0.15 });
+      this.colliders.push({ x: px, z: pz, r: this.variants[vi].high.trunkR * sc + 0.08 });
     }
 
     // --- instanced meshes (near = high detail, far = low) ---
@@ -241,7 +248,11 @@ export class Grass {
     this.mesh.receiveShadow = true;
     this.mesh.name = 'grass';
     scene.add(this.mesh);
+    this.maxCount = count;
   }
+  /** 0..1: draw only part of the (randomly distributed) tufts — used by the graphics presets. */
+  setDensity(f) { this.mesh.geometry.instanceCount = Math.max(1, Math.floor(this.maxCount * Math.min(1, Math.max(0.05, f)))); }
+
   update(center, pusher) {
     this.uniforms.uCenter.value.set(center.x, center.z);
     if (pusher) this.uniforms.uPush.value.copy(pusher);
@@ -263,7 +274,25 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
     const y = terrain.heightAt(x, z) - sink * s;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * tilt, rng() * Math.PI * 2, (rng() - 0.5) * tilt));
     xforms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s)));
-    if (colliders && colliderR) colliders.push({ x, z, r: colliderR * s });
+  }
+  if (colliders && colliderR) {
+    // one circle per sub-mesh (e.g. each rock of a rock set), sized from its footprint
+    const parts = meshes.map((m) => {
+      m.geometry.computeBoundingBox();
+      const bb = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
+      const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+      return { c, r: (sz.x + sz.z) * 0.25 * 0.9, h: sz.y };
+    }).filter((p) => p.h > 0.25);
+    const tmp = new THREE.Vector3();
+    for (const xf of xforms) {
+      const sc = xf.elements[0] ** 2 + xf.elements[1] ** 2 + xf.elements[2] ** 2;
+      for (const p of parts) {
+        const r = p.r * Math.sqrt(sc);
+        if (r < 0.2) continue; // pebbles: step over them
+        tmp.copy(p.c).applyMatrix4(xf);
+        colliders.push({ x: tmp.x, z: tmp.z, r });
+      }
+    }
   }
   const out = [];
   for (const m of meshes) {

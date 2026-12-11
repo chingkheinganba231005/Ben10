@@ -314,9 +314,7 @@ export class Story {
     // walk closer
     const near = pp.clone().addScaledVector(dirIn, 1.6); near.y = H(near.x, near.z);
     const from = player.pos.clone();
-    ben.speed = 1.4;
-    await d.tween(2.2, (k) => { player.pos.lerpVectors(from, near, k); player.pos.y = H(player.pos.x, player.pos.z); player._sync(); }, 'linear');
-    ben.speed = 0;
+    await player.walkTo(d, near, 1.5);
     // pod opens
     audio.hiss(2.5, 0.3);
     pod.setOpen(1);

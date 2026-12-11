@@ -44,6 +44,25 @@ export class Player {
     this.char.root.rotation.y = this.yaw;
   }
 
+  /** Cutscene helper: walk (with a proper walk cycle) to a point at `speed` m/s, easing in and out. */
+  async walkTo(director, target, speed = 1.5) {
+    const from = this.pos.clone(), dist = Math.hypot(target.x - from.x, target.z - from.z);
+    if (dist < 0.05) return;
+    this.yaw = Math.atan2(target.x - from.x, target.z - from.z); this._sync();
+    const dur = dist / speed + 0.4;
+    let prevK = 0;
+    await director.tween(dur, (k) => {
+      // smoothstep-ish ease so the walk cycle accelerates and settles instead of popping
+      const e = k * k * (3 - 2 * k);
+      this.pos.x = from.x + (target.x - from.x) * e; this.pos.z = from.z + (target.z - from.z) * e;
+      this.pos.y = this.world.terrain.heightAt(this.pos.x, this.pos.z);
+      const de = Math.max(0, e - prevK); prevK = e;
+      this.scriptSpeed = Math.min(speed * 1.6, (de * dist) / Math.max(director.lastDt || 1 / 60, 1e-3));
+      this._sync();
+    }, 'linear');
+    this.scriptSpeed = null;
+  }
+
   get isHeatblast() { return this.formName === 'heatblast'; }
 
   update(dt, input, rig, t) {
@@ -92,7 +111,7 @@ export class Player {
       this.pos.y = gh; this.vy = 0; this.grounded = true;
     } else if (this.pos.y > gh + 0.25) this.grounded = false;
     if (this.grounded && this.pos.y > gh) this.pos.y = gh; // snap down slopes
-    c.speed = Math.hypot(this.vel.x, this.vel.z); c.grounded = this.grounded; c.vy = this.vy;
+    c.speed = this.scriptSpeed ?? Math.hypot(this.vel.x, this.vel.z); c.grounded = this.grounded; c.vy = this.vy;
     this._sync();
     if (hb) {
       emitHeatblastFlames(c, this.particles, dt, 1);

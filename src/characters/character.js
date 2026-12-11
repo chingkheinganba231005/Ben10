@@ -89,6 +89,13 @@ function tintMToon(mat, color, opts) {
 const BONES = ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head',
   'leftShoulder', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightShoulder', 'rightUpperArm', 'rightLowerArm', 'rightHand',
   'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes'];
+const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
+const FINGER_BONES = [];
+for (const side of ['left', 'right']) {
+  for (const f of FINGERS) for (const seg of ['Proximal', 'Intermediate', 'Distal']) FINGER_BONES.push(side + f + seg);
+  for (const seg of ['Metacarpal', 'Proximal', 'Distal']) FINGER_BONES.push(side + 'Thumb' + seg);
+}
+BONES.push(...FINGER_BONES);
 
 export class Character {
   /**
@@ -197,7 +204,7 @@ export class Character {
         leftHand: [0, 0, -0.6], rightHand: [0, 0, 0.6] };
       case 'watch': return { // looking at the left wrist
         leftUpperArm: [-0.55, -0.45, -1.0], leftLowerArm: [0.6, -2.0, 0], leftHand: [0, 0, 0.3],
-        rightUpperArm: [0.05, 0, 1.2], rightLowerArm: [0, 0.3, 0], head: [0.35, -0.15, 0], neck: [0.15, -0.1, 0], spine: [0.1, 0, 0] };
+        rightUpperArm: [-0.05, 0, 1.38], rightLowerArm: [0, 0.32, 0], head: [0.35, -0.15, 0], neck: [0.15, -0.1, 0], spine: [0.1, 0, 0] };
       case 'pullWatch': return {
         leftUpperArm: [-0.9, -0.2, -0.8], leftLowerArm: [0.3, -1.2, 0],
         rightUpperArm: [-0.8, 0.55, 0.95], rightLowerArm: [0, 1.6, 0], spine: [0.25 + Math.sin(t * 14) * 0.05, Math.sin(t * 9) * 0.1, 0],
@@ -207,13 +214,13 @@ export class Character {
         rightUpperArm: [-1.1, 0.1, 0.45], rightLowerArm: [0, 1.0, 0], spine: [0.15, 0, 0], head: [0.25, 0, 0] };
       case 'shock': return {
         leftUpperArm: [-0.7, -0.2, -1.05], leftLowerArm: [0, -2.0, 0], rightUpperArm: [-0.7, 0.2, 1.05], rightLowerArm: [0, 2.0, 0],
-        spine: [-0.15, 0, 0], head: [-0.12, 0, 0], leftHand: [0, 0, -0.4], rightHand: [0, 0, 0.4] };
+        spine: [-0.15, 0, 0], head: [-0.12, 0, 0], leftHand: [0, 0, -0.4], rightHand: [0, 0, 0.4], _curl: 0.08 };
       case 'point': return {
         rightUpperArm: [-0.15, 1.35, 0.1], rightLowerArm: [0, 0.05, 0], rightHand: [0, 0, 0],
-        leftUpperArm: [0, 0, -1.25], leftLowerArm: [0, -0.2, 0] };
+        leftUpperArm: [-0.07, 0, -1.4], leftLowerArm: [0, -0.32, 0] };
       case 'wave': return {
         rightUpperArm: [0, 0.2, -0.35 + Math.sin(t * 9) * 0.25], rightLowerArm: [0, 0.4, 0], rightHand: [0, 0, 0],
-        leftUpperArm: [0, 0, -1.25], leftLowerArm: [0, -0.2, 0] };
+        leftUpperArm: [-0.07, 0, -1.4], leftLowerArm: [0, -0.32, 0], _curl: 0.05 };
       case 'sit': return {
         leftUpperLeg: [-1.45, 0.08, 0], rightUpperLeg: [-1.45, -0.08, 0], leftLowerLeg: [1.4, 0, 0], rightLowerLeg: [1.4, 0, 0],
         leftFoot: [0.05, 0, 0], rightFoot: [0.05, 0, 0],
@@ -224,7 +231,7 @@ export class Character {
         leftHand: [0, 0, Math.sin(t * 13) * 0.12], rightHand: [0, 0, Math.sin(t * 11 + 1) * 0.12], spine: [0.18, 0, 0], head: [0.28, 0, 0], _hipsY: -0.21 };
       case 'cook': return {
         rightUpperArm: [-0.75, 0.35, 0.9], rightLowerArm: [Math.sin(t * 2.2) * 0.3, 1.2 + Math.sin(t * 2.2) * 0.25, 0],
-        leftUpperArm: [-0.2, 0, -1.2], leftLowerArm: [0, -0.5, 0], spine: [0.12, 0, 0], head: [0.25, 0, 0] };
+        leftUpperArm: [-0.15, 0, -1.38], leftLowerArm: [0, -0.45, 0], spine: [0.12, 0, 0], head: [0.25, 0, 0] };
       case 'hero': return { // Heatblast power stance
         leftUpperArm: [-0.3, 0.2, -0.75], leftLowerArm: [0, -1.4, 0], rightUpperArm: [-0.3, -0.2, 0.75], rightLowerArm: [0, 1.4, 0],
         leftUpperLeg: [-0.25, 0, -0.2], rightUpperLeg: [0.1, 0, 0.22], leftLowerLeg: [0.45, 0, 0], rightLowerLeg: [0.2, 0, 0], spine: [0.12, 0, 0], _hipsY: -0.08 };
@@ -232,7 +239,7 @@ export class Character {
         leftUpperLeg: [-1.3, 0, 0], leftLowerLeg: [2.2, 0, 0], leftFoot: [-0.8, 0, 0], rightUpperLeg: [0.2, 0, 0], rightLowerLeg: [2.0, 0, 0], rightFoot: [0.5, 0, 0],
         spine: [0.35, 0, 0], head: [0.3, 0, 0], rightUpperArm: [-0.6, 0.6, 1.0], rightLowerArm: [0, 0.6, 0], leftUpperArm: [-0.2, 0, -1.0], _hipsY: -0.5 };
       case 'bored': return {
-        leftUpperArm: [0.15, 0, -1.3], rightUpperArm: [0.15, 0, 1.3], spine: [-0.05, 0, 0.04], head: [0.12, 0.25, 0.1], hips: [0, 0, 0.05] };
+        leftUpperArm: [0.1, 0, -1.42], rightUpperArm: [0.1, 0, 1.42], leftLowerArm: [0, -0.25, 0], rightLowerArm: [0, 0.25, 0], spine: [-0.05, 0, 0.04], head: [0.12, 0.25, 0.1], hips: [0, 0, 0.05] };
       default: return null;
     }
   }
@@ -263,17 +270,30 @@ export class Character {
     const add = (b, x, y, z) => { const p = pose[b] || (pose[b] = [0, 0, 0]); p[0] += x; p[1] += y; p[2] += z; };
 
     // ---- base idle ----
-    const armDown = 1.22 - R * 0.12;
-    set('leftUpperArm', 0.04 + breathe * 0.01, 0, -armDown + breathe * 0.01);
-    set('rightUpperArm', 0.04 + breathe * 0.01, 0, armDown - breathe * 0.01);
-    set('leftLowerArm', 0, -0.22, 0); set('rightLowerArm', 0, 0.22, 0);
-    set('leftHand', 0, 0, 0.12); set('rightHand', 0, 0, -0.12);
+    // Arms hang close to the body (≈10° off vertical) with a relaxed elbow; running pulls them in with ~90° elbows.
+    const armDown = lerp(1.4, 1.3, R);
+    const armIn = 0.32 * R;                 // forearms angle toward the body's centre line when running
+    set('leftUpperArm', -0.07 + breathe * 0.01, -armIn, -armDown + breathe * 0.008);
+    set('rightUpperArm', -0.07 + breathe * 0.01, armIn, armDown - breathe * 0.008);
+    set('leftLowerArm', 0, -0.32, 0); set('rightLowerArm', 0, 0.32, 0);
+    set('leftHand', 0, 0, 0.1); set('rightHand', 0, 0, -0.1);
     set('spine', 0.02 + breathe * 0.012, 0, 0); set('chest', breathe * 0.015, 0, 0);
     set('neck', 0, 0, 0); set('head', Math.sin(t * 0.7) * 0.02, Math.sin(t * 0.43) * 0.04, Math.sin(t * 0.37) * 0.015);
-    set('hips', 0, 0, Math.sin(t * 0.5) * 0.015 * (1 - W));
+    set('hips', 0, 0, 0);
     for (const b of ['leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg', 'leftFoot', 'rightFoot']) set(b, 0, 0, 0);
-    add('leftUpperLeg', 0, 0, -0.03); add('rightUpperLeg', 0, 0, 0.03);
-    let hipsY = 0;
+    // natural stance: feet about hip-width apart, toes turned slightly out, feet flat
+    const stance = 0.075 * (1 - W * 0.8), toeOut = 0.09 * (1 - W * 0.7);
+    add('leftUpperLeg', 0, toeOut, stance); add('rightUpperLeg', 0, -toeOut, -stance);
+    add('leftFoot', 0, 0, -stance); add('rightFoot', 0, 0, stance);
+    // slow weight shift (contrapposto): one leg relaxes, hips tilt, shoulders counter
+    const idleW = 1 - W, shift = Math.sin(t * 0.21 + this.cfg.height * 7) * idleW;
+    add('hips', 0, shift * 0.05, -shift * 0.035);
+    add('spine', 0, -shift * 0.03, shift * 0.03);
+    const relaxL = Math.max(0, shift), relaxR = Math.max(0, -shift);
+    add('leftUpperLeg', -0.05 * relaxL, 0, 0.02 * relaxL); add('leftLowerLeg', 0.13 * relaxL, 0, 0); add('leftFoot', -0.07 * relaxL, 0, 0);
+    add('rightUpperLeg', -0.05 * relaxR, 0, -0.02 * relaxR); add('rightLowerLeg', 0.13 * relaxR, 0, 0); add('rightFoot', -0.07 * relaxR, 0, 0);
+    let hipsY = -0.006 * Math.abs(shift);
+    let curl = lerp(0.32, 1.0, R); // finger curl: relaxed at rest, loose fists when running
 
     // ---- walk / run cycle ----
     if (W > 0.001) {
@@ -283,10 +303,12 @@ export class Character {
       add('rightLowerLeg', (Math.max(0, -cs) * kneeA + 0.08) * W, 0, 0);
       add('leftFoot', (sn * 0.25 - Math.max(0, cs) * 0.3) * W, 0, 0);
       add('rightFoot', (-sn * 0.25 - Math.max(0, -cs) * 0.3) * W, 0, 0);
-      const armA = lerp(0.42, 0.95, R);
-      add('leftUpperArm', sn * armA * W, 0, R * 0.15); add('rightUpperArm', -sn * armA * W, 0, -R * 0.15);
-      add('leftLowerArm', 0, -(0.25 + R * 1.25 + Math.max(0, -sn) * 0.3) * W, 0);
-      add('rightLowerArm', 0, (0.25 + R * 1.25 + Math.max(0, sn) * 0.3) * W, 0);
+      // arms swing opposite the legs, mostly from the shoulder; the forearm bends more on the forward swing
+      const armA = lerp(0.36, 0.85, R);
+      add('leftUpperArm', sn * armA * W, 0, 0); add('rightUpperArm', -sn * armA * W, 0, 0);
+      add('leftLowerArm', 0, -(0.12 + R * 1.15 + Math.max(0, -sn) * lerp(0.35, 0.3, R)) * W, 0);
+      add('rightLowerArm', 0, (0.12 + R * 1.15 + Math.max(0, sn) * lerp(0.35, 0.3, R)) * W, 0);
+      add('leftHand', 0, 0, -sn * 0.08 * W); add('rightHand', 0, 0, -sn * 0.08 * W);
       add('hips', 0, sn * 0.12 * W, cs * 0.04 * W);
       add('spine', (0.05 + R * 0.22) * W, -sn * 0.16 * W, 0);
       add('chest', 0, -sn * 0.08 * W, 0);
@@ -313,6 +335,7 @@ export class Character {
       const pv = this._poseValues(name, t); if (!pv) return;
       for (const [b, v] of Object.entries(pv)) {
         if (b === '_hipsY') { hipsY += v * w * (this.cfg.height / 1.35); continue; }
+        if (b === '_curl') { curl = lerp(curl, v, w); continue; }
         const cur = pose[b] || [0, 0, 0];
         const absolute = b.includes('Arm') || b.includes('Leg');
         pose[b] = absolute ? [lerp(cur[0], v[0], w), lerp(cur[1], v[1], w), lerp(cur[2], v[2], w)] : [cur[0] + v[0] * w, cur[1] + v[1] * w, cur[2] + v[2] * w];
@@ -345,6 +368,20 @@ export class Character {
     if (this.talking) {
       this.talkPhase += dt;
       add('head', Math.sin(this.talkPhase * 5.3) * 0.035, Math.sin(this.talkPhase * 2.1) * 0.05, 0);
+    }
+
+    // ---- fingers ----
+    // VRM1 frame: fingers run along ±X with the palm facing -Y in T-pose, so curling is a Z rotation.
+    for (const side of ['left', 'right']) {
+      const sg = side === 'left' ? -1 : 1;
+      for (let i = 0; i < FINGERS.length; i++) {
+        const c = curl * (1 + i * 0.08); // outer fingers curl a little more
+        set(side + FINGERS[i] + 'Proximal', 0, 0, sg * c * 0.9);
+        set(side + FINGERS[i] + 'Intermediate', 0, 0, sg * c * 1.1);
+        set(side + FINGERS[i] + 'Distal', 0, 0, sg * c * 0.7);
+      }
+      set(side + 'ThumbProximal', 0, -sg * curl * 0.25, sg * curl * 0.25);
+      set(side + 'ThumbDistal', 0, 0, sg * curl * 0.35);
     }
 
     // ---- head look-at ----

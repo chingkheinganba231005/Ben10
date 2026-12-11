@@ -30,7 +30,7 @@ export class Director {
   }
 
   update(dt) {
-    this.time += dt;
+    this.time += dt; this.lastDt = dt;
     if (this.active && this.skippable) {
       const now = performance.now();
       if (this.input.rawHeld('skip')) { if (!this.skipStart) this.skipStart = now; } else this.skipStart = 0;

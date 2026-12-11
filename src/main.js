@@ -23,7 +23,22 @@ import { Story } from './game/story.js';
 const params = new URLSearchParams(location.search);
 const isMobile = matchMedia('(pointer: coarse)').matches || /iPad|iPhone|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
 let quality = params.has('q') ? parseFloat(params.get('q')) : (isMobile ? 0.6 : 1);
-let pixelRatio = Math.min(devicePixelRatio, isMobile ? 1.5 : 2) * (quality < 1 ? 0.9 : 1);
+
+// Graphics presets, switchable at runtime from the title screen (remembered between visits).
+// The adaptive resolution only scales within [floor, pr] so the image never turns to mush.
+const PRESETS = {
+  performance: { label: 'Performance', pr: 1.0, floor: 0.85, msaa: 0, shadow: 1024, fireShadow: false, grass: 0.45, treeNear: 24 },
+  balanced: { label: 'Balanced', pr: 1.5, floor: 1.1, msaa: 2, shadow: 1024, fireShadow: false, grass: 0.75, treeNear: 32 },
+  quality: { label: 'Quality', pr: 2.0, floor: 1.25, msaa: 4, shadow: 2048, fireShadow: true, grass: 1, treeNear: 42 },
+};
+const PRESET_ORDER = ['performance', 'balanced', 'quality'];
+const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+let presetName = params.get('gfx') || store.get('ben10.gfx') || (isMobile ? 'balanced' : 'quality');
+if (!PRESETS[presetName]) presetName = 'balanced';
+let preset = PRESETS[presetName];
+const basePR = () => Math.min(devicePixelRatio || 1, preset.pr);
+let pixelRatio = basePR();
+const showFps = params.has('fps') || store.get('ben10.fps') === '1';
 
 // ------------------------------------------------------------------ renderer
 const canvas = document.getElementById('game');
@@ -31,17 +46,18 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPrefer
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.info.autoReset = false; // the composer renders several passes; count the whole frame
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 1500);
 scene.add(camera);
 
 // ------------------------------------------------------------------ post
-const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: isMobile ? 2 : 4 });
+const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: preset.msaa });
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(pixelRatio);
 composer.addPass(new RenderPass(scene, camera));
@@ -162,6 +178,7 @@ async function load() {
   world.scene = scene;
   const director = new Director(rig, ui, input);
   game = { scene, camera, world, particles, pod, omnitrix, rig, player, director, ui, input, audio, ben, gwen, max, heatblast };
+  applyPreset(presetName);
   game.story = new Story(game);
   await audioP;
   // warm up shaders
@@ -201,6 +218,7 @@ const focus = new THREE.Vector3();
 
 function frame() {
   requestAnimationFrame(frame);
+  renderer.info.reset();
   const dt = Math.min(clock.getDelta(), DT_MAX);
   t += dt;
   input.update(dt);
@@ -241,11 +259,45 @@ function frame() {
 
   composer.render(dt);
 
-  // adaptive resolution
-  fpsAvg = fpsAvg * 0.95 + (1 / Math.max(dt, 1e-3)) * 0.05;
-  if (fpsAvg < 38 && pixelRatio > 0.75) { lowTime += dt; if (lowTime > 2.5) { pixelRatio = Math.max(0.75, pixelRatio - 0.15); applySize(); lowTime = 0; } }
-  else lowTime = 0;
+  // adaptive resolution, bounded by the preset so it can't fall to a blurry mess
+  const rawDt = Math.max(clock.elapsedTime - lastT, 1e-3); lastT = clock.elapsedTime;
+  fpsAvg = fpsAvg * 0.95 + (1 / rawDt) * 0.05;
+  const floor = Math.min(basePR(), preset.floor);
+  if (fpsAvg < 40 && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 2.5) { pixelRatio = Math.max(floor, pixelRatio - 0.1); applySize(); lowTime = 0; } }
+  else if (fpsAvg > 56 && pixelRatio < basePR() - 0.01) { highTime += rawDt; if (highTime > 4) { pixelRatio = Math.min(basePR(), pixelRatio + 0.1); applySize(); highTime = 0; } }
+  else { lowTime = 0; highTime = 0; }
+  if (fpsEl && (fpsTick += rawDt) > 0.5) {
+    fpsTick = 0;
+    const info = renderer.info.render;
+    fpsEl.textContent = `${fpsAvg.toFixed(0)} fps · ${preset.label} · ${(pixelRatio).toFixed(2)}x · ${info.calls} draws`;
+  }
 }
+
+// ------------------------------------------------------------------ graphics presets
+let lastT = 0, highTime = 0, fpsTick = 0;
+const fpsEl = showFps ? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'fpsMeter' }) : null;
+function applyPreset(name) {
+  presetName = name; preset = PRESETS[name]; store.set('ben10.gfx', name);
+  pixelRatio = basePR();
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = preset.msaa; t.dispose(); }
+  applySize();
+  gfxBtn.textContent = `Graphics: ${preset.label}`;
+  if (!game) return;
+  const w = game.world;
+  w.fireLight.castShadow = preset.fireShadow;
+  if (w.moon.shadow.mapSize.x !== preset.shadow) {
+    w.moon.shadow.mapSize.set(preset.shadow, preset.shadow);
+    w.moon.shadow.map?.dispose(); w.moon.shadow.map = null;
+  }
+  w.grass.setDensity(preset.grass);
+  w.forest.nearDist = preset.treeNear; w.forest.update(camera.position, true);
+}
+const gfxBtn = document.getElementById('gfxBtn');
+gfxBtn.textContent = `Graphics: ${preset.label}`;
+const fpsBtn = document.getElementById('fpsBtn');
+fpsBtn.textContent = `FPS meter: ${showFps ? 'On' : 'Off'}`;
+fpsBtn.addEventListener('click', () => { store.set('ben10.fps', showFps ? '0' : '1'); fpsBtn.textContent = `FPS meter: ${showFps ? 'Off' : 'On'} (after reload)`; });
+gfxBtn.addEventListener('click', () => applyPreset(PRESET_ORDER[(PRESET_ORDER.indexOf(presetName) + 1) % PRESET_ORDER.length]));
 
 function applySize() {
   renderer.setPixelRatio(pixelRatio);

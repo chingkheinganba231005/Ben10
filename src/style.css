@@ -173,3 +173,8 @@ body.cinematic #touch #stickZone, body.cinematic #touch #lookZone, body.cinemati
 #tSprint { left: -40px; bottom: 0; width: 52px; height: 52px; font-size: 22px; }
 .tbtn.omni i { inset: 24%; }
 .tbtn.disabled { opacity: .25; }
+
+/* title settings + fps meter */
+.settings-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
+.btn.small { margin: 0; letter-spacing: 1px; font-size: 13px; padding: 8px 16px; background: rgba(255,255,255,.08); color: #dfe8e0; box-shadow: none; border: 1px solid rgba(255,255,255,.18); }
+#fpsMeter { position: fixed; left: calc(12px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); z-index: 60; font: 600 12px/1 Nunito, sans-serif; color: #b8ff9a; background: rgba(0,0,0,.45); padding: 5px 8px; border-radius: 6px; pointer-events: none; }

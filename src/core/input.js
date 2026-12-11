@@ -23,7 +23,11 @@ export class Input {
     this.canvas = canvas;
     this.move = { x: 0, y: 0 };      // x right, y forward (-1..1)
     this.look = { x: 0, y: 0 };      // radians-ish delta this frame
-    this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb';
+    // iPadOS reports itself as a Mac, and with a keyboard/trackpad attached it reports a fine pointer,
+    // so treat any multi-touch device as touch-first; the first key press or mouse click switches over.
+    const ua = navigator.userAgent;
+    const touchFirst = matchMedia('(pointer: coarse)').matches || /iPad|iPhone|Android/i.test(ua) || (navigator.maxTouchPoints > 1 && /Mac/.test(ua));
+    this.device = touchFirst ? 'touch' : 'kb';
     this._held = new Set();
     this._down = new Set();          // pressed this frame (edge)
     this._keys = new Set();
@@ -41,16 +45,22 @@ export class Input {
     this._bindKeyboard();
     this._bindMouse();
     this._bindTouch();
+    this._applyDevice(); // show the touch controls straight away on touch-first devices
     window.addEventListener('gamepadconnected', () => this._setDevice('pad'));
   }
 
   _setDevice(d) {
     if (this.device !== d) {
       this.device = d;
-      document.body.classList.toggle('touch', d === 'touch');
-      document.getElementById('touch').classList.toggle('hidden', d !== 'touch');
+      this._applyDevice();
       this.onDeviceChange?.(d);
     }
+  }
+
+  _applyDevice() {
+    const d = this.device;
+    document.body.classList.toggle('touch', d === 'touch');
+    document.getElementById('touch').classList.toggle('hidden', d !== 'touch');
   }
 
   glyph(action) { return ACTION_GLYPHS[this.device]?.[action] ?? action; }
@@ -79,13 +89,15 @@ export class Input {
 
   _bindMouse() {
     const c = this.canvas;
-    c.addEventListener('mousedown', (e) => {
-      if (this.device === 'touch' && e.sourceCapabilities?.firesTouchEvents) return;
+    // any finger on the screen means touch controls; a real mouse/trackpad click means keyboard+mouse
+    window.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' || e.pointerType === 'pen') this._setDevice('touch'); }, { capture: true, passive: true });
+    c.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'mouse') return; // taps are handled by the touch zones (and Safari's synthesized mouse events are ignored)
       this._setDevice('kb');
       if (!this.pointerLocked && this.wantPointerLock) { c.requestPointerLock?.(); }
       if (e.button === 0) { this._press('attack', this._keys); this._press('advance', this._keys); }
     });
-    window.addEventListener('mouseup', (e) => { if (e.button === 0) { this._keys.delete('attack'); this._keys.delete('advance'); } });
+    window.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse' && e.button === 0) { this._keys.delete('attack'); this._keys.delete('advance'); } });
     document.addEventListener('pointerlockchange', () => { this.pointerLocked = document.pointerLockElement === c; });
     window.addEventListener('mousemove', (e) => {
       if (!this.pointerLocked) return;
