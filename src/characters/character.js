@@ -206,8 +206,8 @@ export class Character {
         leftUpperArm: [-0.6, -0.5, -0.95], leftLowerArm: [0.6, -1.8, 0],
         rightUpperArm: [-1.1, 0.1, 0.45], rightLowerArm: [0, 1.0, 0], spine: [0.15, 0, 0], head: [0.25, 0, 0] };
       case 'shock': return {
-        leftUpperArm: [-0.3, 0, -0.25], leftLowerArm: [0, -1.1, 0], rightUpperArm: [-0.3, 0, 0.25], rightLowerArm: [0, 1.1, 0],
-        spine: [-0.15, 0, 0], head: [-0.15, 0, 0], leftHand: [0, 0, -0.5], rightHand: [0, 0, 0.5] };
+        leftUpperArm: [-0.7, -0.2, -1.05], leftLowerArm: [0, -2.0, 0], rightUpperArm: [-0.7, 0.2, 1.05], rightLowerArm: [0, 2.0, 0],
+        spine: [-0.15, 0, 0], head: [-0.12, 0, 0], leftHand: [0, 0, -0.4], rightHand: [0, 0, 0.4] };
       case 'point': return {
         rightUpperArm: [-0.15, 1.35, 0.1], rightLowerArm: [0, 0.05, 0], rightHand: [0, 0, 0],
         leftUpperArm: [0, 0, -1.25], leftLowerArm: [0, -0.2, 0] };

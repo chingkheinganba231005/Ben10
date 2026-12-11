@@ -54,11 +54,11 @@ export class Story {
     d.begin();
     ben.setPose('bored');
     const HV = (x, y, z) => V(x, H(x, z) + y, z);
-    d.cut(HV(-5, 46, 9), HV(0.5, 0, 1.5), 50); // high above the clearing, looking down on camp
+    d.cut(HV(-2, 44, 5), HV(0.5, 0, 1.5), 50); // high above the clearing, looking down on camp
     ui.fade(0, 2500);
     audio.startMusic('calm');
     ui.caption('Summer Vacation', 'Night one · somewhere deep in the woods', 4200);
-    await d.move(HV(-6, 4.5, 9.5), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-5, 26, 8.5), HV(-5.5, 11, 9)] });
+    await d.move(HV(-6, 4.5, 9.5), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-3.5, 25, 6.5), HV(-5, 11, 8.5)] });
     // Grandpa at the fire
     const mp = max.root.position;
     const mf = V(Math.sin(max.root.rotation.y), 0, Math.cos(max.root.rotation.y)), ms = V(mf.z, 0, -mf.x);
@@ -235,18 +235,28 @@ export class Story {
     // the pod falls
     const start = V(CRASH.x + toC.x * 210 - side.x * 70, 150, CRASH.y + toC.z * 210 - side.z * 70);
     const end = V(CRASH.x, H(CRASH.x, CRASH.y) + 0.4, CRASH.y);
-    const meteor = new THREE.Mesh(new THREE.SphereGeometry(0.9, 16, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 4, 2.5) }));
+    const meteor = new THREE.Group();
+    meteor.add(new THREE.Mesh(new THREE.SphereGeometry(1.6, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 6, 3.5) })));
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.6, 0.35), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+    meteor.add(halo);
     world.scene.add(meteor);
     audio.whoosh(3.0, 0.6);
-    d.move(AT(-3.2, 1.6, 1.2), AT(14, 0, 10), 2.6, { fov: 58 });
-    const L = world.fxLight2; L.color.setHex(0x8dff6a); L.distance = 60;
+    // cut above the treetops: watch it streak across the night sky and dive into the forest
+    const hc = H(CRASH.x - toC.x * 70 + side.x * 45, CRASH.y - toC.z * 70 + side.z * 45);
+    const skyCam = V(CRASH.x - toC.x * 70 + side.x * 45, Math.max(hc, H(CRASH.x, CRASH.y)) + 48, CRASH.y - toC.z * 70 + side.z * 45);
+    const skyCam2 = skyCam.clone().add(V(0, -6, 0)).addScaledVector(toC, 14);
+    d.cut(skyCam, start.clone().lerp(end, 0.3), 55);
+    const L = world.fxLight2; L.color.setHex(0x8dff6a); L.distance = 90;
     await d.tween(3.0, (k) => {
       meteor.position.lerpVectors(start, end, k);
-      L.position.copy(meteor.position); L.intensity = 60;
-      for (let i = 0; i < 6; i++) particles.fire.spawn({ pos: meteor.position, vel: { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.5) * 2, z: (Math.random() - 0.5) * 2 }, life: 0.9, size: [5, 1], color: [1.5, 3, 1.2], color2: [2.5, 0.6, 0.1], alpha: [1, 0], drag: 1 });
-      particles.smokePuff(meteor.position, 2.5, 0.15);
-      d.rig.cine.look.lerp(meteor.position, 0.08);
-      d.rig.cine.fov = 58;
+      halo.scale.setScalar(0.85 + Math.random() * 0.3);
+      L.position.copy(meteor.position); L.intensity = 80;
+      for (let i = 0; i < 10; i++) particles.fire.spawn({ pos: meteor.position, vel: { x: (Math.random() - 0.5) * 3, y: (Math.random() - 0.5) * 3, z: (Math.random() - 0.5) * 3 }, life: 1.4, size: [14, 2], color: [1.5, 3, 1.2], color2: [2.5, 0.6, 0.1], alpha: [1, 0], drag: 1 });
+      particles.smokePuff(meteor.position, 5, 0.25);
+      // camera drifts in and keeps the meteor framed, leading it toward the impact point
+      d.rig.cine.pos.lerpVectors(skyCam, skyCam2, k);
+      d.rig.cine.look.copy(meteor.position).lerp(end, 0.35);
+      d.rig.cine.fov = 55 - 5 * k;
     }, 'in');
     // impact!
     world.scene.remove(meteor);
@@ -257,7 +267,7 @@ export class Story {
     rig.shake(1.2);
     world.terrain.enableCrater();
     world.terrain.uniforms.uEmber.value = 1;
-    L.position.copy(end).setY(end.y + 3); L.intensity = 40;
+    L.position.copy(end).setY(end.y + 3); L.intensity = 22;
     particles.burst(end, 200, [1.5, 3, 1], 22, 2.2, 0.25, 9);
     for (let i = 0; i < 60; i++) particles.smokePuff(V(end.x + (Math.random() - 0.5) * 8, end.y + Math.random() * 6, end.z + (Math.random() - 0.5) * 8), 3, 0.1);
     // place pod & crash fires
@@ -273,14 +283,14 @@ export class Story {
     world.sky.uniforms.uFireGlow.value = 0.25;
     ben.setPose('shock'); ben.playAction('flinch', 0.6);
     await d.wait(1.0);
-    d.cut(AT(2.1, 0.7, 1.4), AT(0, 0, 1.22), 40);
+    d.cut(AT(1.3, 1.9, 1.4), AT(0.15, 0, 1.22), 42); // three-quarter on Ben, the burning crash glow off to the side
     ben.lookAt(rig.camera); ben.setExpression('surprised', 1);
     await d.say('Ben', "Whoa! That was close! …Something just crashed in the woods.", ben);
     ben.setExpression('happy', 0.8); ben.setPose(null);
     await d.say('Ben', "Okay, Gwen's gonna be SO jealous. I've gotta check this out!", ben);
     ben.lookAt(null); ben.clearExpression();
     d.end();
-    L.intensity = 18; L.distance = 30;
+    L.intensity = 6; L.distance = 24;
     audio.setMusicMood('mystery');
     this.state = 'investigate';
     ui.objective('Investigate the crash site');
@@ -310,7 +320,7 @@ export class Story {
     // pod opens
     audio.hiss(2.5, 0.3);
     pod.setOpen(1);
-    const L = world.fxLight2; L.color.setHex(0x8dff6a); L.position.copy(pp).setY(pp.y + 0.8); L.intensity = 25; L.distance = 12;
+    const L = world.fxLight2; L.color.setHex(0x8dff6a); L.position.copy(pp).setY(pp.y + 0.9); L.intensity = 3.5; L.distance = 8;
     const side = V(-dirIn.z, 0, dirIn.x);
     d.cut(pp.clone().addScaledVector(side, 2.2).addScaledVector(dirIn, 1.0).setY(pp.y + 1.2), pp.clone().addScaledVector(dirIn, 0.6).setY(pp.y + 0.6), 42);
     ben.setPose('kneel');
@@ -389,7 +399,7 @@ export class Story {
     player.setForm('heatblast');
     const hb = player.char;
     hb.setPose('hero');
-    world.fxLight.intensity = 16;
+    world.fxLight.intensity = 6;
     audio.play('flameRoar', { volume: 0.9, rate: 1.0 });
     particles.burst(V(bp.x, bp.y + 1, bp.z), 160, [3, 1.4, 0.4], 9, 1.4, 0.12, 3);
     for (let i = 0; i < 40; i++) particles.flame(V(bp.x, bp.y + Math.random() * 1.8, bp.z), 1.8, 0.6);
@@ -504,10 +514,11 @@ export class Story {
     // let the fires calm down so the player can roam
     for (const f of world.fires) if (f.kind === 'wild') f.intensity *= 0.45;
     ben.setPose(null); ben.clearExpression(); ben.lookAt(null);
+    this.state = 'free'; // before d.end(), so the 'fire' state can't re-show the Omnitrix HUD
+    ui.omni(false);
     d.end();
     rig.snapBehind(player.yaw);
     await ui.fade(0, 1500);
-    this.state = 'free';
     ui.objective('Free roam — head back to camp (Chapter 2 coming soon)');
     ui.setMarker(V(FIRE.x, this.H(FIRE.x, FIRE.z) + 1.6, FIRE.z));
     audio.startMusic('calm'); audio.setMusicMood('calm');

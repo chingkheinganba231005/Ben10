@@ -98,7 +98,7 @@ export class Player {
       emitHeatblastFlames(c, this.particles, dt, 1);
       lavaUniforms.uTime.value = t;
       const L = this.world.fxLight; L.position.copy(this.pos).setY(this.pos.y + 1.3);
-      L.intensity = 14 + Math.sin(t * 17) * 2 + Math.sin(t * 7) * 2; L.distance = 14;
+      L.intensity = 5 + Math.sin(t * 17) * 0.8 + Math.sin(t * 7) * 0.8; L.distance = 12;
       if (this.grounded && c.speed > 0.5 && Math.random() < dt * 6) this.world.terrain.scorch(this.pos.x, this.pos.z, 0.9, 0.25);
     }
     this._updateProjectiles(dt);

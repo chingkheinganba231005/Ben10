@@ -91,7 +91,7 @@ export class Forest {
       const dCrash = Math.hypot(px - CRASH.x, pz - CRASH.y);
       const dRv = Math.hypot(px - RV.x, pz - RV.z);
       const density = fbm(px * 0.02, pz * 0.02, 3);
-      if (dCamp < 16 + density * 6 || dTrail < 3.2 || dCrash < CRASH_RADIUS * 1.8 || dRv < 9) continue;
+      if (dCamp < 18 + Math.max(0, density) * 5 || dTrail < 3.2 || dCrash < CRASH_RADIUS * 1.8 || dRv < 9) continue;
       if (density < -0.32 && rng() < 0.6) continue; // little meadows
       if (BURN_TARGETS.some((b) => Math.hypot(px - b.x, pz - b.y) < 4)) continue;
       const vi = pick();

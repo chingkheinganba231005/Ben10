@@ -48,7 +48,7 @@ export class Pod {
       this.group.add(pivot); this.petals.push(pivot);
     }
     // inner glow & cradle
-    this.core = new THREE.Mesh(new THREE.SphereGeometry(R * 0.55, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.4, 2.2, 0.4), transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.core = new THREE.Mesh(new THREE.SphereGeometry(R * 0.32, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 1.3, 0.3), transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending }));
     this.core.position.y = 0.05; this.group.add(this.core);
     const cradle = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.12, 24), new THREE.MeshStandardMaterial({ color: 0x1b1d20, metalness: 0.8, roughness: 0.3 }));
     cradle.position.y = -0.05; this.group.add(cradle);
@@ -61,8 +61,8 @@ export class Pod {
   update(dt, t, particles) {
     this.open += (this.openTarget - this.open) * Math.min(1, dt * 2.2);
     for (const p of this.petals) p.quaternion.setFromAxisAngle(p.userData.axis, -this.open * 2.0);
-    this.core.material.opacity = this.open * (0.35 + Math.sin(t * 6) * 0.1);
-    this.mat.emissiveIntensity = 1.6 + Math.sin(t * 2.5) * 0.8 + this.open * 2;
+    this.core.material.opacity = this.open * (0.2 + Math.sin(t * 6) * 0.06);
+    this.mat.emissiveIntensity = 1.3 + Math.sin(t * 2.5) * 0.5 + this.open * 0.7;
     this.hot = Math.max(0, this.hot - dt * 0.02);
     if (particles && this.group.visible && this.group.parent) {
       const wp = this.group.getWorldPosition(_v);

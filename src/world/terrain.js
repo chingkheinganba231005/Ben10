@@ -149,10 +149,11 @@ export class Terrain {
           col *= mix(vec3(0.82, 0.9, 0.78), vec3(1.08, 1.02, 0.94), macro);
           col = mix(col, col * vec3(0.75, 0.95, 0.6), gSplat.a * 0.35 * (1.0 - wD));
           // glowing embers in burned ground
-          float ember = pow(vnoise(vWPos.xz * 1.7 + uTime * 0.05), 6.0) * wB * uEmber;
+          float crack = 1.0 - abs(vnoise(vWPos.xz * 2.3) * 2.0 - 1.0); // ridged noise -> thin glowing cracks
+          float ember = pow(crack, 16.0) * (0.55 + 0.45 * vnoise(vWPos.xz * 0.6 + uTime * 0.35)) * wB * wB * uEmber;
           diffuseColor.rgb *= col * vec3(0.62, 0.64, 0.6);
           gRough = mix(0.92, 0.78, wL) ;
-          totalEmissiveRadiance += vec3(1.0, 0.35, 0.05) * ember * 6.0;
+          totalEmissiveRadiance += vec3(1.0, 0.32, 0.04) * ember * 2.6;
           vec3 N0 = normalize(vWNormal);
           vec3 T0 = normalize(vec3(1.0, 0.0, 0.0) - N0 * N0.x);
           vec3 B0 = cross(N0, T0);

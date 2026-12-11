@@ -26,7 +26,7 @@ function lavaMaterial(src) {
           return sqrt(d2) - sqrt(d1);
         }`)
       .replace('#include <map_fragment>', `
-        vec3 bp = vBind * 9.0;
+        vec3 bp = vBind * 6.5;
         float e = cells(bp + vec3(0.0, -uTime * 0.15, 0.0));
         float e2 = cells(bp * 2.3 + 11.0);
         float crack = 1.0 - smoothstep(0.03, 0.16, e);
@@ -38,10 +38,10 @@ function lavaMaterial(src) {
       `)
       .replace('#include <emissivemap_fragment>', `
         vec3 hot = mix(vec3(1.0, 0.18, 0.02), vec3(1.0, 0.75, 0.25), heat * heat);
-        totalEmissiveRadiance = hot * heat * 4.0;
+        totalEmissiveRadiance = hot * heat * 2.3;
         // molten rim glow
         float fres = pow(1.0 - abs(dot(normalize(vNormal), normalize(vViewPosition))), 3.0);
-        totalEmissiveRadiance += vec3(1.0, 0.35, 0.05) * fres * 1.4 * uHeat;
+        totalEmissiveRadiance += vec3(1.0, 0.35, 0.05) * fres * 0.55 * uHeat;
       `);
   };
   m.customProgramCacheKey = () => 'lava';
