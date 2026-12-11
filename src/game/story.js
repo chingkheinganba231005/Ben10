@@ -21,7 +21,7 @@ export class Story {
   placeNPCs() {
     const { max, gwen, world } = this.g; const H = this.H;
     // Grandpa Max at the fire, cooking
-    max.root.position.set(FIRE.x + 1.25, H(FIRE.x + 1.25, FIRE.z + 0.6), FIRE.z + 0.6);
+    max.root.position.set(FIRE.x + 1.75, H(FIRE.x + 1.75, FIRE.z - 1.1), FIRE.z - 1.1);
     max.root.rotation.y = Math.atan2(FIRE.x - max.root.position.x, FIRE.z - max.root.position.z);
     max.setPose('cook');
     // Gwen on the picnic table bench with her laptop
@@ -54,18 +54,18 @@ export class Story {
     d.begin();
     ben.setPose('bored');
     const HV = (x, y, z) => V(x, H(x, z) + y, z);
-    d.cut(HV(-46, 48, 66), HV(0, 2, 0), 50);
+    d.cut(HV(-5, 46, 9), HV(0.5, 0, 1.5), 50); // high above the clearing, looking down on camp
     ui.fade(0, 2500);
     audio.startMusic('calm');
     ui.caption('Summer Vacation', 'Night one · somewhere deep in the woods', 4200);
-    await d.move(HV(-7, 4.5, 11), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-26, 52, 36), HV(-9, 15, 10)] });
+    await d.move(HV(-6, 4.5, 9.5), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-5, 26, 8.5), HV(-5.5, 11, 9)] });
     // Grandpa at the fire
     const mp = max.root.position;
     const mf = V(Math.sin(max.root.rotation.y), 0, Math.cos(max.root.rotation.y)), ms = V(mf.z, 0, -mf.x);
-    d.cut(mp.clone().addScaledVector(mf, 2.1).addScaledVector(ms, 1.0).setY(mp.y + 1.55), V(mp.x, mp.y + 1.45, mp.z), 38);
+    d.cut(mp.clone().addScaledVector(mf, 2.0).addScaledVector(ms, 1.45).setY(mp.y + 1.55), V(mp.x, mp.y + 1.45, mp.z), 38);
     max.lookAt(null);
     max.setExpression('happy', 0.9);
-    const mv = d.move(mp.clone().addScaledVector(mf, 1.7).addScaledVector(ms, 0.6).setY(mp.y + 1.6), V(mp.x, mp.y + 1.5, mp.z), 6);
+    const mv = d.move(mp.clone().addScaledVector(mf, 1.7).addScaledVector(ms, 1.2).setY(mp.y + 1.6), V(mp.x, mp.y + 1.5, mp.z), 6);
     await d.say('Grandpa Max', "Ahh, nothing beats the great outdoors! Who's ready for my famous marshmallow-and-sardine kebabs?", max);
     await mv;
     // Gwen at the laptop
@@ -220,7 +220,7 @@ export class Story {
     player.yaw = Math.atan2(toC.x, toC.z); player._sync();
     const AT = (f, s, y) => V(bp.x + toC.x * f + side.x * s, bp.y + y, bp.z + toC.z * f + side.z * s);
     // over-the-shoulder, looking up at the sky above the crash
-    d.cut(AT(-1.9, 0.7, 1.0), AT(12, -1, 9.5), 50);
+    d.cut(AT(-1.7, 0.55, 1.1), AT(10, -0.8, 7.5), 52);
     ben.lookAt(AT(40, 0, 60));
     // orbital battle flashes
     const sky = world.sky.uniforms;

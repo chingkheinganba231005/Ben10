@@ -45,7 +45,7 @@ const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pi
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(pixelRatio);
 composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.65, 0.92);
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.65, 1.0);
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({

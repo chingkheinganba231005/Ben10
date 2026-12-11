@@ -190,8 +190,8 @@ export class Character {
     // returns partial map bone -> [x, y, z] euler additions (or absolute for arms)
     switch (name) {
       case 'crossArms': return {
-        leftUpperArm: [-0.75, -0.35, -1.05], leftLowerArm: [0, -2.1, 0], rightUpperArm: [-0.75, 0.35, 1.05], rightLowerArm: [0, 2.1, 0],
-        leftHand: [0, 0, 0.2], rightHand: [0, 0, -0.2], spine: [-0.05, 0, 0], head: [0.05, 0, 0.06] };
+        leftUpperArm: [-0.35, -0.78, -1.3], leftLowerArm: [0, -1.75, 0], rightUpperArm: [-0.22, 0.78, 1.3], rightLowerArm: [0, 1.75, 0],
+        leftHand: [0, 0, 0.1], rightHand: [0, 0, -0.1], spine: [-0.05, 0, 0], head: [0.05, 0, 0.06] };
       case 'handsHips': return {
         leftUpperArm: [0.1, 0.25, -1.0], leftLowerArm: [0, -1.6, 0], rightUpperArm: [0.1, -0.25, 1.0], rightLowerArm: [0, 1.6, 0],
         leftHand: [0, 0, -0.6], rightHand: [0, 0, 0.6] };

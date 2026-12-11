@@ -100,7 +100,8 @@ export class World {
     // picnic table + lantern + laptop
     this.table = place(table, TABLE.x, TABLE.z, TABLE.rot, 1.0);
     this.colliders.push({ x: TABLE.x, z: TABLE.z, r: 1.35 });
-    const lan = place(lantern, TABLE.x + 0.3, TABLE.z + 0.6, 0.2, 1.0, 0.76);
+    const lanL = new THREE.Vector3(-0.15, 0, -0.85).applyAxisAngle(new THREE.Vector3(0, 1, 0), TABLE.rot); // far end of the table, out of Gwen's close-up
+    const lan = place(lantern, TABLE.x + lanL.x, TABLE.z + lanL.z, 0.2, 1.0, 0.76);
     this.lanternLight = new THREE.PointLight(0xffb060, 3.5, 7, 1.8);
     this.lanternLight.position.set(lan.position.x, lan.position.y + 0.2, lan.position.z);
     scene.add(this.lanternLight);
@@ -202,7 +203,7 @@ export class World {
     this.moon.position.set(fx, focus.y, fz).addScaledVector(this.moonDir, 70);
     // campfire light flicker
     const fl = 0.82 + Math.sin(t * 13.1) * 0.06 + Math.sin(t * 7.3 + 1) * 0.07 + Math.sin(t * 23.7) * 0.04 + (Math.random() - 0.5) * 0.06;
-    this.fireLight.intensity = 28 * fl * (this.fires[0]?.intensity ?? 1);
+    this.fireLight.intensity = 21 * fl * (this.fires[0]?.intensity ?? 1);
     this.lanternLight.intensity = 3.2 + Math.sin(t * 9) * 0.25;
     // emit campfire particles
     if (particles) {
