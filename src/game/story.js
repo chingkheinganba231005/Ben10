@@ -307,7 +307,7 @@ export class Story {
     world.sky.uniforms.uFireGlow.value = 0.25;
     ben.setPose('shock'); ben.playAction('flinch', 0.6);
     await d.wait(1.0);
-    d.cut(AT(1.3, 1.9, 1.4), AT(0.15, 0, 1.22), 42); // three-quarter on Ben, the burning crash glow off to the side
+    d.cut(AT(1.4, 1.75, 0.95), AT(0.1, 0, 0.78), 44); // low three-quarter on Ben ducking, the burning crash glow off to the side
     ben.lookAt(rig.camera); ben.setExpression('surprised', 1);
     await d.say('Ben', "Whoa! That was close! …Something just crashed in the woods.", ben);
     ben.setExpression('happy', 0.8); ben.setPose(null);
