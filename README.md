@@ -3,6 +3,23 @@
 An unofficial, non-commercial open-world fan retelling of the original *Ben 10* story, built in the browser with three.js.
 Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textured forest at night, with a painterly colour grade. Characters move with motion-capture animation.
 
+**▶ Play it in your browser: https://chingkheinganba231005.github.io/Ben10/** (desktop, iPad / phone, or Xbox controller)
+
+![The campsite at night: the Rust Bucket, the campfire, Gwen at the picnic table and Grandpa Max roasting sausages](docs/media/camp.jpg)
+
+| | |
+|---|---|
+| ![Prologue: a courier ship over the night side of Earth](docs/media/space_courier.jpg) | ![Prologue: the warship's beam](docs/media/space_battle.jpg) |
+| ![The pod burning through the atmosphere](docs/media/space_reentry.jpg) | ![The Rust Bucket driving to camp with its headlights on](docs/media/drive.jpg) |
+| ![Grandpa Max roasting sausages by the fire](docs/media/max_fire.jpg) | ![The crash site in the woods](docs/media/crater.jpg) |
+| ![The Omnitrix on Ben's wrist](docs/media/omnitrix.jpg) | ![Heatblast](docs/media/heatblast.jpg) |
+
+| Walking around camp | The pod's fall | The night drive |
+|---|---|---|
+| ![Ben walking around the campsite](docs/media/camp_walk.webp) | ![The pod falling to Earth](docs/media/pod.webp) | ![The Rust Bucket on the forest road](docs/media/drive.webp) |
+
+*Captured in-game, no editing.*
+
 > This is the first **vertical slice**, meant to be reviewed before story and mechanics are built out one piece at a time.
 
 ## What's in scene 1
