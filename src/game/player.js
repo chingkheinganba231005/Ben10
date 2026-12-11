@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, dampAngle } from '../core/noise.js';
+
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 import { emitHeatblastFlames, lavaUniforms } from '../characters/heatblast.js';
 
 export class Player {
@@ -15,6 +17,7 @@ export class Player {
     this.onFireballHit = null;
     this.attackCooldown = 0;
     this.sprintToggle = false;
+    this.curSpeed = 0; this.yawRate = 0;
     const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.4, 0.9) });
     this._coreGeo = new THREE.SphereGeometry(0.16, 12, 8); this._coreMat = coreMat;
     for (const c of Object.values(forms)) c.onFootstep = (ch, sp) => {
@@ -26,7 +29,7 @@ export class Player {
 
   placeAt(x, z, yaw = 0) {
     this.pos.set(x, this.world.terrain.heightAt(x, z), z);
-    this.yaw = yaw; this.vy = 0; this.grounded = true;
+    this.yaw = yaw; this.vy = 0; this.grounded = true; this.curSpeed = 0; this.yawRate = 0; this.vel.set(0, 0, 0);
     this._sync();
   }
 
@@ -76,17 +79,26 @@ export class Player {
       if (mag < 0.1) this.sprintToggle = false;
       const sprint = input.held('sprint') || this.sprintToggle;
       const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 3.2);
-      speed = mag * maxSp;
+      let target = mag < 0.05 ? 0 : mag * maxSp;
+      // Turning has angular inertia: fast runners carve wide arcs, and a hard reversal brakes first.
       if (mag > 0.05) {
         const targetYaw = Math.atan2(mv.x, mv.z);
-        const prevYaw = this.yaw;
-        this.yaw = dampAngle(this.yaw, targetYaw, 12, dt);
-        c.turnRate = ((this.yaw - prevYaw + Math.PI * 3) % (Math.PI * 2) - Math.PI) / Math.max(dt, 1e-3);
-      } else c.turnRate = 0;
-      const accel = this.grounded ? 10 : 3;
-      const tv = _t.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(speed);
-      if (mag < 0.05) tv.set(0, 0, 0);
-      this.vel.x = damp(this.vel.x, tv.x, accel, dt); this.vel.z = damp(this.vel.z, tv.z, accel, dt);
+        const diff = wrapAngle(targetYaw - this.yaw);
+        const maxRate = (hb ? 13 : 11) - clamp((this.curSpeed - 1.5) / 4, 0, 1) * (hb ? 6 : 6.5);
+        this.yawRate = damp(this.yawRate, clamp(diff * 9, -maxRate, maxRate), 14, dt);
+        if (Math.abs(diff) > 2.0 && this.curSpeed > 2.2) target *= 0.25;      // plant and pivot
+        else target *= 1 - clamp((Math.abs(diff) - 0.6) / 2, 0, 0.45);       // ease off through sharp turns
+      } else this.yawRate = damp(this.yawRate, 0, 12, dt);
+      this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
+      c.turnRate = this.yawRate;
+      const prevSp = this.curSpeed;
+      const acc = !this.grounded ? 1.5 : target > this.curSpeed ? (hb ? 7 : 5.5) : 7.5;
+      this.curSpeed = damp(this.curSpeed, target, acc, dt);
+      c.accel = damp(c.accel || 0, (this.curSpeed - prevSp) / Math.max(dt, 1e-3), 6, dt);
+      speed = this.curSpeed;
+      const tv = _t.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(this.curSpeed);
+      const grip = this.grounded ? 14 : 2.5;
+      this.vel.x = damp(this.vel.x, tv.x, grip, dt); this.vel.z = damp(this.vel.z, tv.z, grip, dt);
       if (input.pressed('jump') && this.grounded) {
         this.vy = hb ? 8.2 : 6.2; this.grounded = false;
         if (hb) { this.particles.burst(this.pos, 30, [3, 1.3, 0.3], 4, 0.6, 0.08, 3); this.audio.play('fireball', { volume: 0.3, rate: 1.4 }); }
@@ -96,7 +108,9 @@ export class Player {
       if (hb && input.pressed('attack') && this.attackCooldown <= 0) this.fireball(rig);
     } else {
       this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
+      this.curSpeed = damp(this.curSpeed, 0, 10, dt); this.yawRate = 0; c.turnRate = 0; c.accel = 0;
     }
+    c.fidgetsOn = this.controls && !!input;
     // gravity & ground
     this.vy -= 20 * dt;
     if (hb && !this.grounded && input?.held('jump') && this.vy < 0) { // flame hover
@@ -150,9 +164,7 @@ export class Player {
       this.particles.fireball(p.pos, p.vel);
       let hit = p.life <= 0 || p.pos.y < T.heightAt(p.pos.x, p.pos.z) + 0.1;
       let target = null;
-      if (!hit) for (const c of this.world.colliders) {
-        if ((p.pos.x - c.x) ** 2 + (p.pos.z - c.z) ** 2 < c.r * c.r && p.pos.y < T.heightAt(c.x, c.z) + (c.rv ? 3.4 : 6)) { hit = true; break; }
-      }
+      if (!hit && this.world.collision.hit(p.pos, T.heightAt(p.pos.x, p.pos.z), 6)) hit = true;
       for (const b of this.world.burnTargets || []) if (b.pos.distanceTo(p.pos) < 2.4) { hit = true; target = b; }
       if (hit) {
         this.world.scene.remove(p.mesh);

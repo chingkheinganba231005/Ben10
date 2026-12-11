@@ -3,6 +3,7 @@ import { Terrain } from './terrain.js';
 import { Sky } from './sky.js';
 import { Forest, Grass, scatterInstanced, windUniforms } from './vegetation.js';
 import { buildRV } from './rv.js';
+import { CollisionWorld, objectColliders, footprint } from './collide.js';
 import { CAMP, FIRE, RV, TABLE, CRASH, CRASH_RADIUS, TRAIL, ROAD, FIREWOOD, BURN_TARGETS, distToPolyline } from './layout.js';
 import { mulberry32 } from '../core/noise.js';
 
@@ -10,6 +11,7 @@ export class World {
   constructor(scene, renderer, assets, quality) {
     this.scene = scene; this.assets = assets; this.quality = quality;
     this.colliders = [];
+    this.collision = new CollisionWorld(this.colliders);
     this.fires = []; // {pos, intensity, light?}
     this.interactables = [];
     this.t = 0;
@@ -96,10 +98,10 @@ export class World {
     // seating around the fire
     const seats = [[-2.4, 3.8, 1.2], [2.3, 4.6, -1.6], [0.6, 0.9, 3.0]];
     this.seats = seats.map(([x, z, r]) => { const o = place(stool, x, z, r, 1.0); this.colliders.push({ x, z, r: 0.35 }); return o; });
-    place(deadTrunk, -1.4, 6.2, 0.2, 0.75, 0.12); this.colliders.push({ x: -1.4, z: 6.2, r: 0.7 });
+    objectColliders(place(deadTrunk, -1.4, 6.2, 0.2, 0.75, 0.12), this.colliders, { shrink: 0.8, minH: 0.15 });
     // picnic table + lantern + laptop
     this.table = place(table, TABLE.x, TABLE.z, TABLE.rot, 1.0);
-    this.colliders.push({ x: TABLE.x, z: TABLE.z, r: 1.35 });
+    objectColliders(this.table, this.colliders, { shrink: 0.95, minH: 0.2 });
     const lanL = new THREE.Vector3(-0.15, 0, -0.85).applyAxisAngle(new THREE.Vector3(0, 1, 0), TABLE.rot); // far end of the table, out of Gwen's close-up
     const lan = place(lantern, TABLE.x + lanL.x, TABLE.z + lanL.z, 0.2, 1.0, 0.76);
     this.lanternLight = new THREE.PointLight(0xffb060, 3.5, 7, 1.8);
@@ -122,9 +124,9 @@ export class World {
       const p = this.rv.localToWorld(new THREE.Vector3(i * 0.98, 0, 0));
       this.colliders.push({ x: p.x, z: p.z, r: 1.35, rv: true });
     }
-    place(jerry, RV.x - 2.6, RV.z + 2.0, 0.6, 1.0);
+    objectColliders(place(jerry, RV.x - 2.6, RV.z + 2.0, 0.6, 1.0), this.colliders, { minH: 0.15, minR: 0.05 });
     // camp chairs by the RV door
-    place(stool, RV.x - 0.6, RV.z + 2.4, 0.9, 1.0);
+    place(stool, RV.x - 0.6, RV.z + 2.4, 0.9, 1.0); this.colliders.push({ x: RV.x - 0.6, z: RV.z + 2.4, r: 0.35 });
 
     // ---------- scatter: rocks, ferns, shrubs, branches ----------
     progress?.('Scattering ferns and stones…');
@@ -132,7 +134,7 @@ export class World {
     const nearTree = (x, z, r) => this.forest.colliders.some((c) => (c.x - x) ** 2 + (c.z - z) ** 2 < r * r);
     const fernN = Math.round(900 * this.quality);
     scatterInstanced(scene, this.terrain, fern, { count: fernN, seed: 5, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.9, maxScale: 2.0, avoid: (x, z) => avoidCamp(x, z, 8) || Math.hypot(x - CRASH.x, z - CRASH.y) < CRASH_RADIUS * 1.6 || Math.hypot(x, z + 40) > 145 });
-    scatterInstanced(scene, this.terrain, shrub, { count: Math.round(500 * this.quality), seed: 8, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 2.5, maxScale: 5, avoid: (x, z) => avoidCamp(x, z, 10) || Math.hypot(x, z + 40) > 145 });
+    scatterInstanced(scene, this.terrain, shrub, { count: Math.round(500 * this.quality), seed: 8, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 2.5, maxScale: 5, avoid: (x, z) => avoidCamp(x, z, 10) || Math.hypot(x, z + 40) > 145, colliders: this.colliders, colliderR: 1, colliderShrink: 0.38 });
     scatterInstanced(scene, this.terrain, branches, { count: Math.round(260 * this.quality), seed: 11, area: { x: -10, z: -40, w: 240, d: 240 }, minScale: 0.8, maxScale: 1.4, avoid: (x, z) => avoidCamp(x, z, 6), sink: 0.05 });
     for (const [src, seed, n] of [[rocks1, 21, 40], [rocks2, 22, 40]]) {
       scatterInstanced(scene, this.terrain, src, { count: n, seed, area: { x: -10, z: -40, w: 260, d: 260 }, minScale: 0.6, maxScale: 1.6, sink: 0.25, castShadow: true, avoid: (x, z) => avoidCamp(x, z, 11) || nearTree(x, z, 2.5), colliders: this.colliders, colliderR: 1.2, tilt: 0.3 });
@@ -144,7 +146,7 @@ export class World {
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       if (distToPolyline(x, z, TRAIL) < 3 || Math.hypot(x - RV.x, z - RV.z) < 6) continue;
       const o = place(i % 2 ? rocks1 : rocks2, x, z, rng() * 6, 0.5 + rng() * 0.4, -0.2);
-      this.colliders.push({ x, z, r: 1.1 });
+      objectColliders(o, this.colliders, { shrink: 0.85 });
     }
 
     // ---------- firewood pickups ----------
@@ -162,7 +164,7 @@ export class World {
       const o = deadTrunk.clone(); o.scale.setScalar(1.6);
       o.position.set(p.x, H(p.x, p.y) + 0.1, p.y); o.rotation.y = i * 1.3 + 0.4;
       scene.add(o);
-      this.colliders.push({ x: p.x, z: p.y, r: 1.2 });
+      objectColliders(o, this.colliders, { shrink: 0.8, minH: 0.15 });
       return { obj: o, pos: new THREE.Vector3(p.x, H(p.x, p.y) + 0.4, p.y), burning: false, burnT: 0 };
     });
 
@@ -228,14 +230,7 @@ export class World {
   }
 
   resolveCollision(pos, radius) {
-    for (const c of this.colliders) {
-      const dx = pos.x - c.x, dz = pos.z - c.z, rr = c.r + radius;
-      const d2 = dx * dx + dz * dz;
-      if (d2 < rr * rr && d2 > 1e-6) {
-        const d = Math.sqrt(d2), push = (rr - d) / d;
-        pos.x += dx * push; pos.z += dz * push;
-      }
-    }
+    this.collision.resolve(pos, radius);
     // keep inside the valley
     const r = Math.hypot(pos.x, pos.z + 40);
     if (r > 140) { pos.x *= 140 / r; pos.z = (pos.z + 40) * 140 / r - 40; }

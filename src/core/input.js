@@ -15,7 +15,7 @@ const PADMAP = { 0: 'jump', 1: 'back', 2: 'interact', 3: 'omni', 5: 'attack', 7:
 export const ACTION_GLYPHS = {
   kb: { interact: 'E', omni: 'F', attack: 'Click', jump: 'Space', advance: 'Enter', skip: 'Esc' },
   pad: { interact: 'X', omni: 'Y', attack: 'RT', jump: 'A', advance: 'A', skip: 'Start' },
-  touch: { interact: '✋', omni: '⌚', attack: '🔥', jump: '⤒', advance: 'Tap', skip: 'Hold' },
+  touch: { interact: 'Tap', omni: 'Dial', attack: 'Tap', jump: 'Swipe up', advance: 'Tap', skip: 'Hold' },
 };
 
 export class Input {
@@ -62,6 +62,9 @@ export class Input {
     document.body.classList.toggle('touch', d === 'touch');
     document.getElementById('touch').classList.toggle('hidden', d !== 'touch');
   }
+
+  /** Show/hide optional touch buttons as abilities unlock (e.g. the Omnitrix dial). */
+  setTouchButton(name, on) { document.getElementById({ omni: 'tOmni' }[name])?.classList.toggle('hidden', !on); }
 
   glyph(action) { return ACTION_GLYPHS[this.device]?.[action] ?? action; }
 
@@ -157,8 +160,11 @@ export class Input {
     const endLook = (e) => {
       for (const t of e.changedTouches) {
         const p = lookTouches.get(t.identifier);
-        if (p && performance.now() - p.t0 < 250 && Math.hypot(t.clientX - p.sx, t.clientY - p.sy) < 12) {
-          this._down.add('advance'); // a tap advances dialog
+        if (p) {
+          const dt = performance.now() - p.t0, dx = t.clientX - p.sx, dy = t.clientY - p.sy;
+          // tap: interact / attack / advance dialog.  quick upward flick: jump.
+          if (dt < 280 && Math.hypot(dx, dy) < 14) { this._down.add('advance'); this._down.add('interact'); this._down.add('attack'); this.lastTap = { x: t.clientX, y: t.clientY }; }
+          else if (dt < 350 && dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.5) { this._down.add('jump'); this._swipeJumpT = performance.now(); }
         }
         lookTouches.delete(t.identifier);
       }
@@ -176,7 +182,6 @@ export class Input {
       const up = (e) => { e.preventDefault(); if (!toggle) { this._touchHeld.delete(action); el.classList.remove('pressed'); } else el.classList.toggle('pressed', this._touchHeld.has(action)); };
       el.addEventListener('touchend', up); el.addEventListener('touchcancel', up);
     };
-    bindBtn('tJump', 'jump'); bindBtn('tAct', 'interact'); bindBtn('tAttack', 'attack');
     bindBtn('tOmni', 'omni'); bindBtn('tSprint', 'sprint', true);
 
     // tapping anywhere during cinematics advances dialog

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { footprint } from './collide.js';
 import { Tree } from '@dgreenheck/ez-tree';
 import { mulberry32, fbm } from '../core/noise.js';
 import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, RV, distToPolyline, BURN_TARGETS } from './layout.js';
@@ -260,7 +261,7 @@ export class Grass {
 }
 
 // ---------- scattered GLTF plants / rocks via instancing ----------
-export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area, minScale = 0.8, maxScale = 1.3, avoid, sink = 0, colliders, colliderR = 0, castShadow = false, tilt = 0.15 }) {
+export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area, minScale = 0.8, maxScale = 1.3, avoid, sink = 0, colliders, colliderR = 0, colliderShrink = 0.9, castShadow = false, tilt = 0.15 }) {
   const rng = mulberry32(seed);
   const meshes = [];
   sourceRoot.updateMatrixWorld(true);
@@ -276,22 +277,11 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
     xforms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s)));
   }
   if (colliders && colliderR) {
-    // one circle per sub-mesh (e.g. each rock of a rock set), sized from its footprint
-    const parts = meshes.map((m) => {
-      m.geometry.computeBoundingBox();
-      const bb = m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld);
-      const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
-      return { c, r: (sz.x + sz.z) * 0.25 * 0.9, h: sz.y };
-    }).filter((p) => p.h > 0.25);
-    const tmp = new THREE.Vector3();
-    for (const xf of xforms) {
-      const sc = xf.elements[0] ** 2 + xf.elements[1] ** 2 + xf.elements[2] ** 2;
-      for (const p of parts) {
-        const r = p.r * Math.sqrt(sc);
-        if (r < 0.2) continue; // pebbles: step over them
-        tmp.copy(p.c).applyMatrix4(xf);
-        colliders.push({ x: tmp.x, z: tmp.z, r });
-      }
+    // one footprint per sub-mesh (e.g. each rock of a rock set); pebbles are stepped over
+    const mw = new THREE.Matrix4();
+    for (const xf of xforms) for (const m of meshes) {
+      const c = footprint(m.geometry, mw.multiplyMatrices(xf, m.matrixWorld), { shrink: colliderShrink, minH: 0.25, minR: 0.2 });
+      if (c) colliders.push(c);
     }
   }
   const out = [];

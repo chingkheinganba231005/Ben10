@@ -9,7 +9,8 @@ import { Audio } from './core/audio.js';
 import { Assets } from './core/assets.js';
 import { World } from './world/world.js';
 import { Particles } from './fx/particles.js';
-import { Character } from './characters/character.js';
+import { Character, BEN_FIDGETS } from './characters/character.js';
+import { AnimLibrary } from './characters/anim.js';
 import { Omnitrix } from './characters/omnitrix.js';
 import { makeHeatblast, lavaUniforms } from './characters/heatblast.js';
 import { Pod } from './world/pod.js';
@@ -131,11 +132,12 @@ async function load() {
   const world = new World(scene, renderer, assets, quality);
   await world.build(setProgress);
   setProgress('Waking up Ben, Gwen and Grandpa Max…');
-  const [benV, gwenV, maxV, hbV] = await Promise.all([
-    assets.vrm('base_male.vrm'), assets.vrm('gwen_base.vrm'), assets.vrm('base_male.vrm'), assets.vrm('base_male.vrm'),
+  const [benV, gwenV, maxV, hbV, animLib] = await Promise.all([
+    assets.vrm('base_male.vrm'), assets.vrm('gwen_base.vrm'), assets.vrm('base_male.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
   ]);
+  Character.lib = animLib;
   const ben = new Character(benV, {
-    name: 'Ben', height: 1.36, headScale: 1.12,
+    name: 'Ben', height: 1.36, headScale: 1.12, anim: { fidgets: BEN_FIDGETS },
     look: [
       { match: 'Hair', color: 0x8a5530, opts: { lo: 0.35, hi: 1.1 } },
       { match: 'Tops', color: 0xf6f6f2, opts: { lo: 0.8, hi: 1.0 }, pattern: 'stripe', patternOpts: { width: 0.032, minY: 0.95 } },
@@ -145,7 +147,7 @@ async function load() {
     ],
   });
   const gwen = new Character(gwenV, {
-    name: 'Gwen', height: 1.36, headScale: 1.0,
+    name: 'Gwen', height: 1.36, headScale: 1.0, anim: { idle: 'Idle_Loop' },
     look: [
       { match: 'Hair', color: 0xd8592a, opts: { lo: 0.38, hi: 1.15 } },
       { match: 'Tops', color: 0x3d8ee0, opts: { lo: 0.5, hi: 1.05 } },
@@ -155,7 +157,7 @@ async function load() {
     ],
   });
   const max = new Character(maxV, {
-    name: 'Grandpa Max', height: 1.82, headScale: 1.02, bodyScale: [1.22, 1.0, 1.32],
+    name: 'Grandpa Max', height: 1.82, headScale: 1.02, bodyScale: [1.12, 1.0, 1.1], belly: 0.11,
     look: [
       { match: 'Hair', color: 0xe4e4e8, opts: { lo: 0.62, hi: 1.08 } },
       { match: 'Tops', color: 0xc63a2c, opts: { lo: 0.55, hi: 1.05 }, pattern: 'hawaiian' },

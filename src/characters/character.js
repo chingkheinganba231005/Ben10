@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp } from '../core/noise.js';
+import { AnimRig, Pose, blendPose, UPPER_BODY } from './anim.js';
 
 // ---------------------------------------------------------------------------------------------
 // Appearance helpers
@@ -131,6 +132,7 @@ export class Character {
       const sp = vrm.humanoid.getRawBoneNode('spine'); const [x, y, z] = cfg.bodyScale; sp.scale.set(x, y, z);
       for (const b of ['neck', 'leftShoulder', 'rightShoulder']) vrm.humanoid.getRawBoneNode(b)?.scale.set(1 / x, 1 / y, 1 / z);
     }
+    if (cfg.belly) this._addBelly(cfg.belly);
     this.hipsRestY = this.rest.hips.y;
     this.legLen = (this.rest.hips.y) * s;
     this._applyLook(cfg.look || []);
@@ -138,27 +140,37 @@ export class Character {
     vrm.springBoneManager?.setInitState?.();
 
     // ---- animation state ----
+    this.rig = new AnimRig(Character.lib, (b) => !!this.bones[b], this.isVRM0);
+    const nb = this.rig.nb;
+    this.P = { base: new Pose(nb), a: new Pose(nb), b: new Pose(nb), c: new Pose(nb) };
+    this.upperMask = Character.lib.bones.map(UPPER_BODY);
+    this.anim = Object.assign({ idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', talk: 'Idle_Talking_Loop', fidgets: [] }, cfg.anim || {});
     this.t = Math.random() * 10;
-    this.speed = 0; this.phase = 0; this.grounded = true; this.vy = 0;
-    this.walkW = 0; this.runW = 0; this.airW = 0; this.turnRate = 0; this.lean = 0;
-    this.pose = null; this.poseW = 0; this.prevPose = null; this.prevPoseW = 0;
+    this.speed = 0; this.animSpeed = 0; this.phase = Math.random(); this.grounded = true; this.vy = 0; this.accel = 0;
+    this.walkW = 0; this.runW = 0; this.airW = 0; this.turnRate = 0; this.lean = 0; this.pitchLean = 0; this.talkW = 0;
+    this.pose = null; this.poseW = 0; this.prevPose = null; this.prevPoseW = 0; this.poseT = 0; this.prevPoseT = 0;
+    this.poseVar = null; this.poseVarW = 0; this.poseVarNext = 6 + Math.random() * 6;
     this.action = null; this.actionT = 0;
+    this.fidgetsOn = false; this.fidget = null; this.fidgetW = 0; this.idleTime = 0; this.nextFidget = 6 + Math.random() * 5;
+    this.seatHeight = 0.45; // world metres above the ground for sitting poses
     this.expr = {}; this.exprTarget = {};
     this.blinkT = 2; this.talking = 0; this.talkPhase = 0;
     this.lookTarget = null; this.headYaw = 0; this.headPitch = 0;
-    this._e = new THREE.Euler(); this._q = new THREE.Quaternion();
+    this._e = new THREE.Euler(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion();
     this._lookObj = new THREE.Object3D();
     if (vrm.lookAt) { vrm.lookAt.target = this._lookObj; vrm.lookAt.autoUpdate = true; }
     this.onFootstep = null;
-    this._lastStep = 0;
   }
 
   _applyLook(rules) {
+    const done = new Set();
     this.vrm.scene.traverse((o) => {
       if (!o.isMesh) return;
       const mats = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of mats) {
         const name = m.name || '';
+        if (done.has(m)) { if (rules.some((r) => r.hide && name.includes(r.match))) o.visible = false; continue; }
+        done.add(m);
         for (const r of rules) {
           if (!name.includes(r.match)) continue;
           if (r.hide) { o.visible = false; continue; }
@@ -166,6 +178,45 @@ export class Character {
           if (r.pattern) addPattern(m, r.pattern, r.patternOpts);
           if (r.emissive) { m.emissive?.set?.(r.emissive); if (m.uniforms?.emissiveIntensity) m.uniforms.emissiveIntensity.value = r.emissiveIntensity ?? 1; }
         }
+      }
+    });
+  }
+
+  /** Pot belly + broad chest, displaced in bind space before skinning (works with any outfit mesh). */
+  _addBelly(amount) {
+    const vrm = this.vrm, sc = vrm.scene;
+    sc.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(sc.matrixWorld).invert();
+    const at = (b) => vrm.humanoid.getRawBoneNode(b).getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+    const hips = at('hips'), chest = at('upperChest') || at('chest'), neck = at('neck');
+    const front = this.isVRM0 ? -1 : 1; // VRM0 meshes face -Z in their own space
+    const uni = { uBellyY: { value: hips.y + (chest.y - hips.y) * 0.5 }, uBellySpan: { value: (neck.y - hips.y) * 0.56 },
+      uBellyAmt: { value: amount }, uBellyFront: { value: front }, uBellyC: { value: new THREE.Vector2(hips.x, hips.z) } };
+    sc.traverse((o) => {
+      if (!o.isMesh || /Hair|Face|Eye|Brow|Lash|Mouth|Tooth|Teeth/i.test(o.name + (o.material?.name || ''))) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m.userData.belly) continue; // materials are shared between meshes
+        m.userData.belly = true;
+        const prev = m.onBeforeCompile;
+        m.onBeforeCompile = (sh, r) => {
+          prev?.call(m, sh, r);
+          Object.assign(sh.uniforms, uni);
+          sh.vertexShader = sh.vertexShader.replace('void main() {', 'uniform float uBellyY, uBellySpan, uBellyAmt, uBellyFront; uniform vec2 uBellyC;\nvoid main() {')
+            .replace('#include <begin_vertex>', `#include <begin_vertex>
+            {
+              vec2 d = transformed.xz - uBellyC; float r = length(d);
+              float torso = 1.0 - smoothstep(0.17, 0.26, r);            // only the trunk, not arms held out in T-pose
+              float yb = (transformed.y - uBellyY) / uBellySpan;
+              float belly = exp(-yb * yb * 1.25) * torso;
+              float fz = d.y * uBellyFront / max(r, 1e-3);                  // 1 at the front, -1 at the back
+              float frontW = 0.35 + 0.65 * smoothstep(-0.2, 0.9, fz);
+              transformed.xz += (d / max(r, 1e-3)) * belly * uBellyAmt * frontW;
+              transformed.z += uBellyFront * belly * uBellyAmt * 0.65 * smoothstep(0.0, 0.9, fz);
+            }`);
+        };
+        const k = m.customProgramCacheKey?.bind(m);
+        m.customProgramCacheKey = () => (k ? k() : '') + 'belly';
+        m.needsUpdate = true;
       }
     });
   }
@@ -186,242 +237,202 @@ export class Character {
   say(on) { this.talking = on ? 1 : 0; }
   setPose(name) {
     if (name === this.pose) return;
-    this.prevPose = this.pose; this.prevPoseW = this.poseW;
-    this.pose = name; this.poseW = 0;
+    if (name && !POSES[name]) console.warn('unknown pose', name);
+    this.prevPose = this.pose; this.prevPoseW = this.poseW; this.prevPoseT = this.poseT;
+    this.pose = name; this.poseW = 0; this.poseT = 0;
+    this.poseVar = null; this.poseVarW = 0; this.poseVarNext = 6 + Math.random() * 6;
   }
   playAction(name, dur = 0.5) { this.action = name; this.actionT = 0; this.actionDur = dur; }
   lookAt(target) { this.lookTarget = target; } // Vector3 | Object3D | null
 
-  // ---------------- pose library ----------------
-  _poseValues(name, t) {
-    // returns partial map bone -> [x, y, z] euler additions (or absolute for arms)
-    switch (name) {
-      case 'crossArms': return {
-        leftUpperArm: [-0.35, -0.78, -1.3], leftLowerArm: [0, -1.75, 0], rightUpperArm: [-0.22, 0.78, 1.3], rightLowerArm: [0, 1.75, 0],
-        leftHand: [0, 0, 0.1], rightHand: [0, 0, -0.1], spine: [-0.05, 0, 0], head: [0.05, 0, 0.06] };
-      case 'handsHips': return {
-        leftUpperArm: [0.1, 0.25, -1.0], leftLowerArm: [0, -1.6, 0], rightUpperArm: [0.1, -0.25, 1.0], rightLowerArm: [0, 1.6, 0],
-        leftHand: [0, 0, -0.6], rightHand: [0, 0, 0.6] };
-      case 'watch': return { // looking at the left wrist
-        leftUpperArm: [-0.55, -0.45, -1.0], leftLowerArm: [0.6, -2.0, 0], leftHand: [0, 0, 0.3],
-        rightUpperArm: [-0.05, 0, 1.38], rightLowerArm: [0, 0.32, 0], head: [0.35, -0.15, 0], neck: [0.15, -0.1, 0], spine: [0.1, 0, 0] };
-      case 'pullWatch': return {
-        leftUpperArm: [-0.9, -0.2, -0.8], leftLowerArm: [0.3, -1.2, 0],
-        rightUpperArm: [-0.8, 0.55, 0.95], rightLowerArm: [0, 1.6, 0], spine: [0.25 + Math.sin(t * 14) * 0.05, Math.sin(t * 9) * 0.1, 0],
-        head: [0.3, 0, 0], hips: [0.1, 0, 0] };
-      case 'slam': return { // about to slam the dial
-        leftUpperArm: [-0.6, -0.5, -0.95], leftLowerArm: [0.6, -1.8, 0],
-        rightUpperArm: [-1.1, 0.1, 0.45], rightLowerArm: [0, 1.0, 0], spine: [0.15, 0, 0], head: [0.25, 0, 0] };
-      case 'shock': return {
-        leftUpperArm: [-0.7, -0.2, -1.05], leftLowerArm: [0, -2.0, 0], rightUpperArm: [-0.7, 0.2, 1.05], rightLowerArm: [0, 2.0, 0],
-        spine: [-0.15, 0, 0], head: [-0.12, 0, 0], leftHand: [0, 0, -0.4], rightHand: [0, 0, 0.4], _curl: 0.08 };
-      case 'point': return {
-        rightUpperArm: [-0.15, 1.35, 0.1], rightLowerArm: [0, 0.05, 0], rightHand: [0, 0, 0],
-        leftUpperArm: [-0.07, 0, -1.4], leftLowerArm: [0, -0.32, 0] };
-      case 'wave': return {
-        rightUpperArm: [0, 0.2, -0.35 + Math.sin(t * 9) * 0.25], rightLowerArm: [0, 0.4, 0], rightHand: [0, 0, 0],
-        leftUpperArm: [-0.07, 0, -1.4], leftLowerArm: [0, -0.32, 0], _curl: 0.05 };
-      case 'sit': return {
-        leftUpperLeg: [-1.45, 0.08, 0], rightUpperLeg: [-1.45, -0.08, 0], leftLowerLeg: [1.4, 0, 0], rightLowerLeg: [1.4, 0, 0],
-        leftFoot: [0.05, 0, 0], rightFoot: [0.05, 0, 0],
-        leftUpperArm: [-0.35, -0.2, -1.15], leftLowerArm: [0, -0.9, 0], rightUpperArm: [-0.35, 0.2, 1.15], rightLowerArm: [0, 0.9, 0], spine: [0.1, 0, 0], _hipsY: -0.21 };
-      case 'type': return {
-        leftUpperLeg: [-1.45, 0.08, 0], rightUpperLeg: [-1.45, -0.08, 0], leftLowerLeg: [1.4, 0, 0], rightLowerLeg: [1.4, 0, 0],
-        leftUpperArm: [-0.55, -0.3, -1.1], leftLowerArm: [0.2, -1.5, 0], rightUpperArm: [-0.55, 0.3, 1.1], rightLowerArm: [-0.2, 1.5, 0],
-        leftHand: [0, 0, Math.sin(t * 13) * 0.12], rightHand: [0, 0, Math.sin(t * 11 + 1) * 0.12], spine: [0.18, 0, 0], head: [0.28, 0, 0], _hipsY: -0.21 };
-      case 'cook': return {
-        rightUpperArm: [-0.75, 0.35, 0.9], rightLowerArm: [Math.sin(t * 2.2) * 0.3, 1.2 + Math.sin(t * 2.2) * 0.25, 0],
-        leftUpperArm: [-0.15, 0, -1.38], leftLowerArm: [0, -0.45, 0], spine: [0.12, 0, 0], head: [0.25, 0, 0] };
-      case 'hero': return { // Heatblast power stance
-        leftUpperArm: [-0.3, 0.2, -0.75], leftLowerArm: [0, -1.4, 0], rightUpperArm: [-0.3, -0.2, 0.75], rightLowerArm: [0, 1.4, 0],
-        leftUpperLeg: [-0.25, 0, -0.2], rightUpperLeg: [0.1, 0, 0.22], leftLowerLeg: [0.45, 0, 0], rightLowerLeg: [0.2, 0, 0], spine: [0.12, 0, 0], _hipsY: -0.08 };
-      case 'kneel': return {
-        leftUpperLeg: [-1.3, 0, 0], leftLowerLeg: [2.2, 0, 0], leftFoot: [-0.8, 0, 0], rightUpperLeg: [0.2, 0, 0], rightLowerLeg: [2.0, 0, 0], rightFoot: [0.5, 0, 0],
-        spine: [0.35, 0, 0], head: [0.3, 0, 0], rightUpperArm: [-0.6, 0.6, 1.0], rightLowerArm: [0, 0.6, 0], leftUpperArm: [-0.2, 0, -1.0], _hipsY: -0.5 };
-      case 'bored': return {
-        leftUpperArm: [0.1, 0, -1.42], rightUpperArm: [0.1, 0, 1.42], leftLowerArm: [0, -0.25, 0], rightLowerArm: [0, 0.25, 0], spine: [-0.05, 0, 0.04], head: [0.12, 0.25, 0.1], hips: [0, 0, 0.05] };
-      default: return null;
+  /** Sample a pose definition (clip + procedural overrides) into `out`. */
+  _samplePose(name, t, out) {
+    const def = POSES[name]; if (!def) return null;
+    this.rig.sample(def.clip || this.anim.idle, t * (def.rate || 1), out, def.loop !== false);
+    if (def.proc) this._applyProc(def.proc(t), out, 1);
+    return def;
+  }
+
+  /** Procedural bone rotations (Euler, VRM1 frame). Arms/legs/hands replace the sample, other bones add to it. */
+  _applyProc(pv, out, w) {
+    const m0 = this.isVRM0 ? -1 : 1, q = this._q, cur = this._q2;
+    for (const b in pv) {
+      const i = this.rig.index.get(b); if (i === undefined) continue;
+      const v = pv[b];
+      this._e.set(v[0] * m0, v[1], v[2] * m0, 'XYZ'); q.setFromEuler(this._e);
+      const j = i * 4; cur.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]);
+      if (/Arm|Leg|Hand/.test(b)) cur.slerp(q, w);
+      else { q.slerp(_qI, 1 - w); cur.premultiply(q); }
+      out.q[j] = cur.x; out.q[j + 1] = cur.y; out.q[j + 2] = cur.z; out.q[j + 3] = cur.w;
     }
   }
 
+  _rotBone(out, b, x, y, z, pre = true) {
+    const i = this.rig.index.get(b); if (i === undefined || (x === 0 && y === 0 && z === 0)) return;
+    const m0 = this.isVRM0 ? -1 : 1;
+    this._e.set(x * m0, y, z * m0, 'XYZ'); this._q.setFromEuler(this._e);
+    const j = i * 4; this._q2.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]);
+    if (pre) this._q2.premultiply(this._q); else this._q2.multiply(this._q);
+    out.q[j] = this._q2.x; out.q[j + 1] = this._q2.y; out.q[j + 2] = this._q2.z; out.q[j + 3] = this._q2.w;
+  }
+
   update(dt, camera) {
-    const B = this.bones; this.t += dt;
-    const t = this.t;
-    // ---------- locomotion weights ----------
-    const sp = this.speed;
-    this.walkW = damp(this.walkW, clamp(sp / 1.6, 0, 1), 10, dt);
-    this.runW = damp(this.runW, clamp((sp - 2.6) / 2.8, 0, 1), 8, dt);
-    this.airW = damp(this.airW, this.grounded ? 0 : 1, 12, dt);
-    const stride = (0.9 + this.runW * 0.6) * this.cfg.height / 1.35;
+    const B = this.bones, R = this.rig, P = this.P, A = this.anim; this.t += dt;
+    const t = this.t, k = this.cfg.height / 1.36; // speed thresholds scale with body size
+    this.poseT += dt; this.prevPoseT += dt;
+
+    // ---------- locomotion ----------
+    // turning on the spot still shuffles the feet a little
+    const want = Math.max(this.speed, Math.min(0.9 * k, Math.abs(this.turnRate) * 0.12 * k));
+    this.animSpeed = damp(this.animSpeed, want, 9, dt);
+    const sp = this.animSpeed;
+    const ss = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+    const wMove = ss(0.06 * k, 0.6 * k, sp), wJog = ss(1.7 * k, 2.7 * k, sp), wSprint = ss(4.3 * k, 5.4 * k, sp);
+    this.airW = damp(this.airW, this.grounded ? 0 : 1, this.grounded ? 14 : 7, dt);
+    const air = this.airW;
+    const W = wMove * (1 - air);
+    this.walkW = W; this.runW = wJog * W;
+    const moving = [[A.walk, wMove * (1 - wJog), 1.35], [A.jog, wMove * wJog * (1 - wSprint), 1.0], [A.sprint, wMove * wJog * wSprint, 1.0]];
+    // shared phase so the feet stay in step while blending between gaits
+    let cps = 0, wsum = 0;
+    for (const [name, w, mult] of moving) {
+      if (w <= 0) continue; const c = R.clip(name);
+      cps += w * sp / Math.max(0.1, c.speed * this.legLen * c.dur * mult); wsum += w;
+    }
     const prevPhase = this.phase;
-    this.phase += (sp * dt / stride) * Math.PI;
-    // footstep events at phase crossings
-    if (this.grounded && sp > 0.4 && Math.floor(this.phase / Math.PI) !== Math.floor(prevPhase / Math.PI)) this.onFootstep?.(this, sp);
-    this.poseW = damp(this.poseW, this.pose ? 1 : 0, 6, dt);
-    this.prevPoseW = damp(this.prevPoseW, 0, 6, dt);
-    if (this.action) { this.actionT += dt; if (this.actionT > this.actionDur) this.action = null; }
-
-    const ph = this.phase, sn = Math.sin(ph), cs = Math.cos(ph);
-    const W = this.walkW * (1 - this.airW), R = this.runW * (1 - this.airW), A = this.airW;
-    const breathe = Math.sin(t * 1.7);
-
-    const pose = {};
-    const set = (b, x, y, z) => { pose[b] = [x, y, z]; };
-    const add = (b, x, y, z) => { const p = pose[b] || (pose[b] = [0, 0, 0]); p[0] += x; p[1] += y; p[2] += z; };
-
-    // ---- base idle ----
-    // Arms hang close to the body (≈10° off vertical) with a relaxed elbow; running pulls them in with ~90° elbows.
-    const armDown = lerp(1.4, 1.3, R);
-    const armIn = 0.32 * R;                 // forearms angle toward the body's centre line when running
-    set('leftUpperArm', -0.07 + breathe * 0.01, -armIn, -armDown + breathe * 0.008);
-    set('rightUpperArm', -0.07 + breathe * 0.01, armIn, armDown - breathe * 0.008);
-    set('leftLowerArm', 0, -0.32, 0); set('rightLowerArm', 0, 0.32, 0);
-    set('leftHand', 0, 0, 0.1); set('rightHand', 0, 0, -0.1);
-    set('spine', 0.02 + breathe * 0.012, 0, 0); set('chest', breathe * 0.015, 0, 0);
-    set('neck', 0, 0, 0); set('head', Math.sin(t * 0.7) * 0.02, Math.sin(t * 0.43) * 0.04, Math.sin(t * 0.37) * 0.015);
-    set('hips', 0, 0, 0);
-    for (const b of ['leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg', 'leftFoot', 'rightFoot']) set(b, 0, 0, 0);
-    // natural stance: feet about hip-width apart, toes turned slightly out, feet flat
-    const stance = 0.075 * (1 - W * 0.8), toeOut = 0.09 * (1 - W * 0.7);
-    add('leftUpperLeg', 0, toeOut, stance); add('rightUpperLeg', 0, -toeOut, -stance);
-    add('leftFoot', 0, 0, -stance); add('rightFoot', 0, 0, stance);
-    // slow weight shift (contrapposto): one leg relaxes, hips tilt, shoulders counter
-    const idleW = 1 - W, shift = Math.sin(t * 0.21 + this.cfg.height * 7) * idleW;
-    add('hips', 0, shift * 0.05, -shift * 0.035);
-    add('spine', 0, -shift * 0.03, shift * 0.03);
-    const relaxL = Math.max(0, shift), relaxR = Math.max(0, -shift);
-    add('leftUpperLeg', -0.05 * relaxL, 0, 0.02 * relaxL); add('leftLowerLeg', 0.13 * relaxL, 0, 0); add('leftFoot', -0.07 * relaxL, 0, 0);
-    add('rightUpperLeg', -0.05 * relaxR, 0, -0.02 * relaxR); add('rightLowerLeg', 0.13 * relaxR, 0, 0); add('rightFoot', -0.07 * relaxR, 0, 0);
-    let hipsY = -0.006 * Math.abs(shift);
-    let curl = lerp(0.32, 1.0, R); // finger curl: relaxed at rest, loose fists when running
-
-    // ---- walk / run cycle ----
-    if (W > 0.001) {
-      const legA = lerp(0.42, 0.8, R), kneeA = lerp(0.65, 1.45, R);
-      add('leftUpperLeg', -sn * legA * W, 0, 0); add('rightUpperLeg', sn * legA * W, 0, 0);
-      add('leftLowerLeg', (Math.max(0, cs) * kneeA + 0.08) * W, 0, 0);
-      add('rightLowerLeg', (Math.max(0, -cs) * kneeA + 0.08) * W, 0, 0);
-      add('leftFoot', (sn * 0.25 - Math.max(0, cs) * 0.3) * W, 0, 0);
-      add('rightFoot', (-sn * 0.25 - Math.max(0, -cs) * 0.3) * W, 0, 0);
-      // arms swing opposite the legs, mostly from the shoulder; the forearm bends more on the forward swing
-      const armA = lerp(0.36, 0.85, R);
-      add('leftUpperArm', sn * armA * W, 0, 0); add('rightUpperArm', -sn * armA * W, 0, 0);
-      add('leftLowerArm', 0, -(0.12 + R * 1.15 + Math.max(0, -sn) * lerp(0.35, 0.3, R)) * W, 0);
-      add('rightLowerArm', 0, (0.12 + R * 1.15 + Math.max(0, sn) * lerp(0.35, 0.3, R)) * W, 0);
-      add('leftHand', 0, 0, -sn * 0.08 * W); add('rightHand', 0, 0, -sn * 0.08 * W);
-      add('hips', 0, sn * 0.12 * W, cs * 0.04 * W);
-      add('spine', (0.05 + R * 0.22) * W, -sn * 0.16 * W, 0);
-      add('chest', 0, -sn * 0.08 * W, 0);
-      add('head', -(0.04 + R * 0.12) * W, sn * 0.06 * W, 0);
-      hipsY += (-Math.abs(cs) * 0.045 - R * 0.04) * W + Math.abs(sn) * 0.015 * W;
-    }
-    // turn lean
-    this.lean = damp(this.lean, clamp(this.turnRate * sp * 0.05, -0.25, 0.25), 6, dt);
-    add('hips', 0, 0, -this.lean); add('spine', 0, 0, this.lean * 0.5);
-
-    // ---- airborne ----
-    if (A > 0.001) {
-      const up = this.vy > 0 ? 1 : 0.6;
-      add('leftUpperLeg', -0.75 * A * up, 0, 0); add('leftLowerLeg', 1.1 * A * up, 0, 0);
-      add('rightUpperLeg', -0.25 * A, 0, 0); add('rightLowerLeg', 0.6 * A, 0, 0);
-      add('leftUpperArm', -0.3 * A, 0, 0.55 * A); add('rightUpperArm', -0.3 * A, 0, -0.55 * A);
-      add('leftLowerArm', 0, -0.5 * A, 0); add('rightLowerArm', 0, 0.5 * A, 0);
-      add('spine', 0.12 * A, 0, 0);
+    if (wsum > 0) this.phase = (this.phase + (cps / wsum) * dt) % 1;
+    if (this.grounded && this.speed > 0.4 && wsum > 0) {
+      const a0 = prevPhase, a1 = this.phase;
+      const crossed = (x) => (a1 >= a0 ? a0 < x && a1 >= x : a0 < x || a1 >= x);
+      if (crossed(0.02) || crossed(0.52)) this.onFootstep?.(this, this.speed);
     }
 
-    // ---- pose overlay ----
-    const applyPose = (name, w) => {
+    // idle (+ talking / fidgets)
+    const base = P.base;
+    R.sample(A.idle, t, base);
+    const canFidget = this.fidgetsOn && !this.pose && this.speed < 0.05 && this.grounded && !this.talking && A.fidgets.length;
+    this.idleTime = canFidget ? this.idleTime + dt : 0;
+    if (this.fidget) {
+      this.fidget.t += dt;
+      if (!canFidget || this.fidget.t > this.fidget.dur) { this.fidget.out = true; }
+      this.fidgetW = damp(this.fidgetW, this.fidget.out ? 0 : 1, this.fidget.out ? 5 : 4, dt);
+      if (this.fidget.out && this.fidgetW < 0.02) { this.fidget = null; this.fidgetW = 0; this.idleTime = 0; this.nextFidget = 7 + Math.random() * 8; }
+    } else if (canFidget && this.idleTime > this.nextFidget) {
+      const list = A.fidgets.filter((f) => !f.when || f.when(this));
+      const f = list[Math.floor(Math.random() * list.length)];
+      if (f) this.fidget = { ...f, t: 0, out: false, dur: f.dur || R.clip(f.clip).dur };
+      else this.idleTime = 0;
+    }
+    if (this.fidget && this.fidgetW > 0.001) {
+      const f = this.fidget;
+      R.sample(f.clip, f.t * (f.rate || 1) + (f.start || 0), P.a, f.loop !== false);
+      if (f.proc) this._applyProc(f.proc(f.t), P.a, 1);
+      blendPose(base, P.a, this.fidgetW);
+    }
+    this.talkW = damp(this.talkW, this.talking && !this.pose && A.talk ? 0.85 : 0, 3, dt);
+    if (this.talkW > 0.01) blendPose(base, R.sample(A.talk, t, P.a), this.talkW);
+
+    // pose layers (cutscene stances, sitting, cooking …)
+    this.poseW = damp(this.poseW, this.pose ? 1 : 0, 5, dt);
+    this.prevPoseW = damp(this.prevPoseW, 0, 5, dt);
+    let sitW = 0;
+    const layerPose = (name, pt, w) => {
       if (!name || w < 0.001) return;
-      const pv = this._poseValues(name, t); if (!pv) return;
-      for (const [b, v] of Object.entries(pv)) {
-        if (b === '_hipsY') { hipsY += v * w * (this.cfg.height / 1.35); continue; }
-        if (b === '_curl') { curl = lerp(curl, v, w); continue; }
-        const cur = pose[b] || [0, 0, 0];
-        const absolute = b.includes('Arm') || b.includes('Leg');
-        pose[b] = absolute ? [lerp(cur[0], v[0], w), lerp(cur[1], v[1], w), lerp(cur[2], v[2], w)] : [cur[0] + v[0] * w, cur[1] + v[1] * w, cur[2] + v[2] * w];
+      const def = this._samplePose(name, pt, P.a); if (!def) return;
+      if (name === this.pose && def.vary) { // occasional variations so long holds don't loop visibly
+        this.poseVarNext -= dt;
+        if (!this.poseVar && this.poseVarNext < 0) { const v = def.vary[Math.floor(Math.random() * def.vary.length)]; this.poseVar = { ...v, t: 0, dur: v.dur || R.clip(v.clip).dur }; }
+        if (this.poseVar) {
+          const v = this.poseVar; v.t += dt;
+          const out = v.t > v.dur; this.poseVarW = damp(this.poseVarW, out ? 0 : 1, 4, dt);
+          R.sample(v.clip, v.t * (v.rate || 1), P.b, v.loop !== false);
+          if (v.proc) this._applyProc(v.proc(v.t), P.b, 1);
+          blendPose(P.a, P.b, this.poseVarW);
+          if (out && this.poseVarW < 0.02) { this.poseVar = null; this.poseVarW = 0; this.poseVarNext = 7 + Math.random() * 9; }
+        }
       }
+      if (def.sit) sitW += w;
+      blendPose(base, P.a, w);
     };
-    applyPose(this.prevPose, this.prevPoseW * (1 - W));
-    applyPose(this.pose, this.poseW * (1 - W * 0.85));
+    layerPose(this.prevPose, this.prevPoseT, this.prevPoseW * (1 - W));
+    layerPose(this.pose, this.poseT, this.poseW * (1 - W * 0.9));
 
-    // ---- one-shot actions ----
-    if (this.action === 'throw') {
-      const k = this.actionT / this.actionDur;
-      const wind = k < 0.35 ? k / 0.35 : 1 - (k - 0.35) / 0.65;
-      const fwd = k < 0.35 ? 0 : Math.sin(Math.min(1, (k - 0.35) / 0.3) * Math.PI / 2);
-      pose.rightUpperArm = [lerp(-1.2, -1.5, fwd) * (wind + fwd * 0.6), lerp(-0.6, 1.4, fwd), lerp(0.4, 0.1, fwd)];
-      pose.rightLowerArm = [0, lerp(1.6, 0.1, fwd), 0];
-      add('spine', 0.1, lerp(-0.4, 0.35, fwd) * wind, 0);
-    } else if (this.action === 'flinch') {
-      const k = Math.sin((this.actionT / this.actionDur) * Math.PI);
-      add('spine', -0.25 * k, 0, 0); add('head', -0.3 * k, 0, 0);
-      pose.leftUpperArm = [-0.9 * k, -0.4 * k, -1.2 + 0.6 * k]; pose.rightUpperArm = [-0.9 * k, 0.4 * k, 1.2 - 0.6 * k];
-    } else if (this.action === 'land') {
-      const k = Math.sin((this.actionT / this.actionDur) * Math.PI);
-      hipsY -= 0.08 * k; add('leftUpperLeg', -0.3 * k, 0, 0); add('rightUpperLeg', -0.3 * k, 0, 0);
-      add('leftLowerLeg', 0.6 * k, 0, 0); add('rightLowerLeg', 0.6 * k, 0, 0); add('spine', 0.2 * k, 0, 0);
-    } else if (this.action === 'nod') {
-      add('head', Math.sin((this.actionT / this.actionDur) * Math.PI * 2) * 0.18, 0, 0);
-    }
-
-    // ---- talking gestures ----
-    if (this.talking) {
-      this.talkPhase += dt;
-      add('head', Math.sin(this.talkPhase * 5.3) * 0.035, Math.sin(this.talkPhase * 2.1) * 0.05, 0);
-    }
-
-    // ---- fingers ----
-    // VRM1 frame: fingers run along ±X with the palm facing -Y in T-pose, so curling is a Z rotation.
-    for (const side of ['left', 'right']) {
-      const sg = side === 'left' ? -1 : 1;
-      for (let i = 0; i < FINGERS.length; i++) {
-        const c = curl * (1 + i * 0.08); // outer fingers curl a little more
-        set(side + FINGERS[i] + 'Proximal', 0, 0, sg * c * 0.9);
-        set(side + FINGERS[i] + 'Intermediate', 0, 0, sg * c * 1.1);
-        set(side + FINGERS[i] + 'Distal', 0, 0, sg * c * 0.7);
+    // walk / jog / sprint
+    if (W > 0.001) {
+      const mv = P.b; let first = true, acc = 0;
+      for (const [name, w] of moving) {
+        if (w <= 0.001) continue; const c = R.clip(name);
+        R.sample(name, ((this.phase + c.lfoot) % 1) * c.dur, P.c);
+        acc += w;
+        if (first) { mv.copy(P.c); first = false; } else blendPose(mv, P.c, w / acc);
       }
-      set(side + 'ThumbProximal', 0, -sg * curl * 0.25, sg * curl * 0.25);
-      set(side + 'ThumbDistal', 0, 0, sg * curl * 0.35);
+      blendPose(base, mv, W);
+    }
+    // airborne
+    if (air > 0.01) blendPose(base, R.sample('Jump_Loop', t, P.a), air);
+
+    // one-shot actions
+    if (this.action) {
+      this.actionT += dt;
+      const def = ACTIONS[this.action], d = this.actionDur;
+      if (!def || this.actionT > d) this.action = null;
+      else {
+        const env = Math.min(1, this.actionT / (def.fadeIn ?? 0.08)) * Math.min(1, (d - this.actionT) / (def.fadeOut ?? 0.18));
+        const ct = (def.start || 0) + this.actionT * (def.rate || (R.clip(def.clip).dur - (def.start || 0)) / d);
+        R.sample(def.clip, ct, P.a, false);
+        const upper = def.upper || W > 0.3;
+        blendPose(base, P.a, env * (def.weight ?? 1) * (def.legs === false && W > 0.3 ? 0 : 1), upper ? this.upperMask : null, !upper);
+      }
     }
 
-    // ---- head look-at ----
+    // ---------- additive procedural layer ----------
+    // lean into turns and accelerate/brake with the upper body
+    this.lean = damp(this.lean, clamp(this.turnRate * this.speed * 0.045, -0.32, 0.32) * (1 - air), 5, dt);
+    this.pitchLean = damp(this.pitchLean, clamp(this.accel * 0.025, -0.15, 0.18) * W, 4, dt);
+    this._rotBone(base, 'hips', this.pitchLean * 0.5, 0, -this.lean);
+    this._rotBone(base, 'spine', this.pitchLean * 0.5, 0, this.lean * 0.35);
+    // talking head bob
+    if (this.talking) { this.talkPhase += dt; this._rotBone(base, 'head', Math.sin(this.talkPhase * 5.3) * 0.03, Math.sin(this.talkPhase * 2.1) * 0.04, 0, false); }
+    // head look-at
     let yaw = 0, pitch = 0;
     if (this.lookTarget) {
       const tp = this.lookTarget.isObject3D ? this.lookTarget.getWorldPosition(_v1) : _v1.copy(this.lookTarget);
       this._lookObj.position.copy(tp);
       const hp = B.head.getWorldPosition(_v2);
-      _v3.subVectors(tp, hp);
-      const inv = _q1.copy(this.root.quaternion).invert();
-      _v3.applyQuaternion(inv);
+      _v3.subVectors(tp, hp).applyQuaternion(_q1.copy(this.root.quaternion).invert());
       yaw = clamp(Math.atan2(_v3.x, _v3.z), -1.1, 1.1);
       pitch = clamp(-Math.atan2(_v3.y, Math.hypot(_v3.x, _v3.z)), -0.5, 0.6);
       if (Math.abs(Math.atan2(_v3.x, _v3.z)) > 2.2) { yaw = 0; pitch = 0; }
-    } else if (camera) {
-      camera.getWorldPosition(_v1); this._lookObj.position.copy(_v1);
-    }
+    } else if (camera) { camera.getWorldPosition(_v1); this._lookObj.position.copy(_v1); }
     this.headYaw = damp(this.headYaw, yaw, 5, dt); this.headPitch = damp(this.headPitch, pitch, 5, dt);
-    add('neck', this.headPitch * 0.4, this.headYaw * 0.4, 0); add('head', this.headPitch * 0.6, this.headYaw * 0.6, 0);
+    this._rotBone(base, 'neck', this.headPitch * 0.4, this.headYaw * 0.4, 0);
+    this._rotBone(base, 'head', this.headPitch * 0.6, this.headYaw * 0.6, 0);
 
-    // ---- write bones ----
-    const m0 = this.isVRM0 ? -1 : 1; // VRM0 rigs are rotated 180° about Y: flip X/Z rotations
-    for (const [b, v] of Object.entries(pose)) {
-      const n = B[b]; if (!n) continue;
-      this._e.set(v[0] * m0, v[1], v[2] * m0, 'XYZ');
-      n.quaternion.setFromEuler(this._e);
+    // ---------- write bones ----------
+    const q = base.q, names = Character.lib.bones;
+    for (let i = 0; i < names.length; i++) {
+      const n = B[names[i]]; if (!n) continue;
+      n.quaternion.set(q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3]);
     }
-    B.hips.position.y = this.hipsRestY + hipsY / this.scale;
+    const hr = this.rest.hips, H = this.hipsRestY;
+    let hy = base.h[1];
+    if (sitW > 0.001) { // seat the pelvis on the bench / log
+      const target = (this.seatHeight + 0.075 * this.cfg.height) / this.legLen - 1;
+      hy = lerp(hy, target, Math.min(1, sitW));
+    }
+    B.hips.position.set(hr.x + base.h[0] * H, hr.y + hy * H, hr.z + base.h[2] * H);
 
-    // ---- face ----
+    // ---------- face ----------
     const em = this.vrm.expressionManager;
     if (em) {
       this.blinkT -= dt;
       let blink = 0;
       if (this.blinkT < 0.12) blink = Math.sin(clamp(this.blinkT / 0.12, 0, 1) * Math.PI);
       if (this.blinkT < 0) this.blinkT = 1.8 + Math.random() * 3.5;
-      for (const k of ['happy', 'angry', 'sad', 'relaxed', 'surprised']) {
-        const cur = this.expr[k] || 0, tgt = this.exprTarget[k] || 0;
-        this.expr[k] = damp(cur, tgt, 6, dt);
-        if (em.getExpression(k)) em.setValue(k, this.expr[k]);
+      for (const kx of ['happy', 'angry', 'sad', 'relaxed', 'surprised']) {
+        const cur = this.expr[kx] || 0, tgt = this.exprTarget[kx] || 0;
+        this.expr[kx] = damp(cur, tgt, 6, dt);
+        if (em.getExpression(kx)) em.setValue(kx, this.expr[kx]);
       }
       const eyesBusy = (this.expr.happy || 0) > 0.5;
       em.setValue('blink', eyesBusy ? 0 : blink);
@@ -438,4 +449,57 @@ export class Character {
   boneWorld(name, out = new THREE.Vector3()) { return this.bones[name].getWorldPosition(out); }
 }
 
-const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q1 = new THREE.Quaternion();
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _qI = new THREE.Quaternion();
+
+// ---------------------------------------------------------------------------------------------
+// Pose library. `clip` is the motion-capture base (legs, weight shifts, breathing); `proc` overrides a few bones with
+// hand-authored rotations (VRM1 frame, Euler XYZ) for story-specific gestures. Arms/legs/hands in `proc` replace the
+// clip's rotation; spine/neck/head values are added on top of it. `vary` lists occasional variations during long holds.
+// ---------------------------------------------------------------------------------------------
+const POSES = {
+  crossArms: { clip: 'Idle_FoldArms_Loop' },
+  bored: { clip: 'Idle_FoldArms_Loop', proc: () => ({ head: [0.1, 0.2, 0.08] }) },
+  handsHips: { clip: 'Idle_Loop', proc: () => ({
+    leftUpperArm: [0.1, 0.25, -1.0], leftLowerArm: [0, -1.6, 0], rightUpperArm: [0.1, -0.25, 1.0], rightLowerArm: [0, 1.6, 0], leftHand: [0, 0, -0.6], rightHand: [0, 0, 0.6] }) },
+  watch: { clip: 'Idle_Loop', proc: () => ({ // looking at the left wrist
+    leftUpperArm: [-0.55, -0.45, -1.0], leftLowerArm: [0.6, -2.0, 0], leftHand: [0, 0, 0.3], head: [0.35, -0.15, 0], neck: [0.15, -0.1, 0], spine: [0.08, 0, 0] }) },
+  pullWatch: { clip: 'Push_Loop', rate: 1.6, proc: (t) => ({
+    leftUpperArm: [-0.9, -0.2, -0.8], leftLowerArm: [0.3, -1.2, 0], rightUpperArm: [-0.8, 0.55, 0.95], rightLowerArm: [0, 1.6, 0],
+    spine: [0.1 + Math.sin(t * 14) * 0.05, Math.sin(t * 9) * 0.1, 0], head: [0.25, 0, 0] }) },
+  slam: { clip: 'Idle_Loop', proc: () => ({
+    leftUpperArm: [-0.6, -0.5, -0.95], leftLowerArm: [0.6, -1.8, 0], rightUpperArm: [-1.1, 0.1, 0.45], rightLowerArm: [0, 1.0, 0], spine: [0.12, 0, 0], head: [0.22, 0, 0] }) },
+  shock: { clip: 'Idle_Loop', proc: () => ({
+    leftUpperArm: [-0.7, -0.2, -1.05], leftLowerArm: [0, -2.0, 0], rightUpperArm: [-0.7, 0.2, 1.05], rightLowerArm: [0, 2.0, 0],
+    spine: [-0.12, 0, 0], head: [-0.1, 0, 0], leftHand: [0, 0, -0.4], rightHand: [0, 0, 0.4] }) },
+  point: { clip: 'Idle_Loop', proc: () => ({ rightUpperArm: [-0.15, 1.35, 0.1], rightLowerArm: [0, 0.05, 0], rightHand: [0, 0, 0] }) },
+  wave: { clip: 'Idle_Loop', proc: (t) => ({ rightUpperArm: [0, 0.2, -0.35 + Math.sin(t * 9) * 0.25], rightLowerArm: [0, 0.4, 0], rightHand: [0, 0, 0] }) },
+  sit: { clip: 'Sitting_Idle_Loop', sit: true, vary: [{ clip: 'Sitting_Talking_Loop', dur: 5 }] },
+  type: { clip: 'Sitting_Idle_Loop', sit: true, proc: (t) => ({
+    leftUpperArm: [-0.62, -0.32, -1.05], leftLowerArm: [0.2, -1.55, 0], rightUpperArm: [-0.62, 0.32, 1.05], rightLowerArm: [-0.2, 1.55, 0],
+    leftHand: [0, 0, Math.max(0, Math.sin(t * 13)) * 0.14], rightHand: [0, 0, -Math.max(0, Math.sin(t * 11 + 1)) * 0.14], spine: [0.12, 0, 0], head: [0.22, Math.sin(t * 0.6) * 0.08, 0] }),
+    vary: [{ clip: 'Sitting_Idle_Loop', dur: 4 }, { clip: 'Sitting_Talking_Loop', dur: 4.5 }] },
+  cook: { clip: 'Idle_Loop', proc: (t) => ({ // turning skewers over the fire
+    rightUpperArm: [-0.75, 0.35, 0.9], rightLowerArm: [Math.sin(t * 2.2) * 0.3, 1.2 + Math.sin(t * 2.2) * 0.25, 0], head: [0.2, 0, 0] }),
+    vary: [{ clip: 'Consume', dur: 2.6 }, { clip: 'Yes', dur: 2.5 }, { clip: 'Idle_Talking_Loop', dur: 4 }, { clip: 'Idle_FoldArms_Loop', dur: 4.5 }] },
+  hero: { clip: 'Spell_Simple_Idle_Loop' },
+  kneel: { clip: 'Fixing_Kneeling', rate: 0.6 },
+};
+
+// One-shot actions (duration is given by playAction).
+const ACTIONS = {
+  throw: { clip: 'Spell_Simple_Shoot', upper: true, fadeIn: 0.05, fadeOut: 0.15 },
+  flinch: { clip: 'Hit_Chest', fadeIn: 0.04 },
+  land: { clip: 'Jump_Land', start: 0.15, legs: false, weight: 0.85 },
+  nod: { clip: 'Yes', start: 0.4, upper: true },
+};
+
+// GTA-style idle fidgets for Ben when the player leaves him standing still.
+export const BEN_FIDGETS = [
+  { clip: 'Idle_FoldArms_Loop', dur: 5 },
+  { clip: 'Dance_Loop', dur: 3 },
+  { clip: 'Idle_No_Loop' },
+  { clip: 'Yes' },
+  { clip: 'Fixing_Kneeling', dur: 4.2, rate: 0.8 }, // crouches to poke at something on the ground
+  { clip: 'Idle_Loop', dur: 3.4, proc: (t) => ({ neck: [0, Math.sin(t * 1.4) * 0.35, 0], head: [-0.05, Math.sin(t * 1.4) * 0.5, 0] }) }, // look around
+  { clip: 'Idle_Loop', dur: 2.8, when: (c) => c.hasWatch, proc: POSES.watch.proc }, // check the Omnitrix
+];

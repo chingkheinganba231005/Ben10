@@ -358,6 +358,7 @@ export class Story {
     d.end();
     L.intensity = 6;
     this.state = 'transform';
+    g.input.setTouchButton('omni', true); ben.hasWatch = true;
     ui.objective('Find out what the watch does');
     g.audio.setMusicMood('calm');
   }
