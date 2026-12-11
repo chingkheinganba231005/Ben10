@@ -236,8 +236,8 @@ export class Story {
     const start = V(CRASH.x + toC.x * 210 - side.x * 70, 150, CRASH.y + toC.z * 210 - side.z * 70);
     const end = V(CRASH.x, H(CRASH.x, CRASH.y) + 0.4, CRASH.y);
     const meteor = new THREE.Group();
-    meteor.add(new THREE.Mesh(new THREE.SphereGeometry(1.6, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 6, 3.5) })));
-    const halo = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.6, 0.35), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+    meteor.add(new THREE.Mesh(new THREE.SphereGeometry(1.6, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 6, 1.2), fog: false })));
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(4.2, 20, 14), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 1.6, 0.35), transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     meteor.add(halo);
     world.scene.add(meteor);
     audio.whoosh(3.0, 0.6);

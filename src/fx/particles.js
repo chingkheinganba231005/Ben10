@@ -30,7 +30,14 @@ const FS = {
       float a = smoothstep(0.5, 0.05, d + nn * 0.28);
       if (a <= 0.001) discard;
       gl_FragColor = vec4(vColor.rgb * a * vColor.a, 1.0);
-      #include <fog_fragment>
+      #ifdef USE_FOG
+        #ifdef FOG_EXP2
+          float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+        #else
+          float fogF = smoothstep(fogNear, fogFar, vFogDepth);
+        #endif
+        gl_FragColor.rgb *= 1.0 - fogF * 0.75; // light sources dim in fog but never turn into fog-coloured haze
+      #endif
     }`,
   smoke: /* glsl */`
     varying vec4 vColor; varying float vRot; varying float vSeed; uniform float uTime;
@@ -54,7 +61,14 @@ const FS = {
       float d = length(gl_PointCoord - 0.5);
       float a = smoothstep(0.5, 0.0, d); a *= a;
       gl_FragColor = vec4(vColor.rgb * a * vColor.a, 1.0);
-      #include <fog_fragment>
+      #ifdef USE_FOG
+        #ifdef FOG_EXP2
+          float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+        #else
+          float fogF = smoothstep(fogNear, fogFar, vFogDepth);
+        #endif
+        gl_FragColor.rgb *= 1.0 - fogF * 0.75; // light sources dim in fog but never turn into fog-coloured haze
+      #endif
     }`,
 };
 
