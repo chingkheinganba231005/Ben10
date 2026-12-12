@@ -146,10 +146,10 @@ async function load() {
     assets.vrm('ben_tennyson.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('grandpa_max.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
   ]);
   Character.lib = animLib;
-  const ben = new Character(benV, { name: 'Ben', height: 1.36, fullHeight: true, seatOff: 0.06, headLevel: {}, anim: { fidgets: BEN_FIDGETS } });
+  const ben = new Character(benV, { name: 'Ben', height: 1.36, fullHeight: true, armIK: true, seatOff: 0.06, headLevel: {}, anim: { fidgets: BEN_FIDGETS } });
   ben.vrm.scene.traverse((o) => { if (o.isMesh && o.name.startsWith('Omnitrix')) { ben.builtinWatch = o; o.visible = false; } });
-  const gwen = new Character(gwenV, { name: 'Gwen', height: 1.38, fullHeight: true, seatOff: 0.06, headLevel: {}, anim: { idle: 'Idle_Loop' } });
-  const max = new Character(maxV, { name: 'Grandpa Max', height: 1.8, fullHeight: true, seatOff: 0.05, stoolBack: 0.14, headLevel: {}, armOut: 0.12 });
+  const gwen = new Character(gwenV, { name: 'Gwen', height: 1.38, fullHeight: true, armIK: true, chestDepth: 0.085, seatOff: 0.06, headLevel: {}, anim: { idle: 'Idle_Loop' } });
+  const max = new Character(maxV, { name: 'Grandpa Max', height: 1.8, fullHeight: true, armIK: true, chestDepth: 0.2, seatOff: 0.05, stoolBack: 0.14, headLevel: {}, armOut: 0.12 });
   const heatblast = makeHeatblast(hbV);
   for (const c of [ben, gwen, max, heatblast]) scene.add(c.root);
   heatblast.root.visible = false;

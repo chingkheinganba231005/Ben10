@@ -251,6 +251,9 @@ export class Character {
     const def = POSES[name]; if (!def) return null;
     this.rig.sample(def.clip || this.anim.idle, t * (def.rate || 1), out, def.loop !== false);
     if (def.proc) this._applyProc(def.proc(t), out, 1);
+    const fix = this.cfg.poseFix?.[name]; // per-body corrections (e.g. thick cartoon arms need the folded arms pulled onto the chest)
+    if (fix) for (const b in fix) { const v = fix[b]; this._rotBone(out, b, v[0], v[1], v[2], v[3] !== 0); }
+    if (def.ik && this.cfg.armIK && !this.isVRM0) for (const side of ['left', 'right']) if (def.ik[side]) this._armIK(out, side, def.ik[side], typeof def.ik.w === 'function' ? def.ik.w(t) : 1);
     return def;
   }
 
@@ -297,6 +300,63 @@ export class Character {
     this._rotBone(out, 'spine', dc * 0.4, 0, 0); this._rotBone(out, 'chest', dc * 0.35, 0, 0); this._rotBone(out, 'upperChest', dc * 0.25, 0, 0);
     this._rotBone(out, 'neck', dn, 0, 0);
     this._rotBone(out, 'head', dh, 0, 0);
+  }
+
+  /**
+   * Two-bone arm IK in the character's root frame (normalized VRM1 rig: arms rest along ±X, forearms flex toward +Z).
+   * spec.at = hand target in body units relative to the upper chest: [x * half shoulder width, y * torso length, z * chest depth]
+   * spec.pole = elbow hint direction in the chest frame. Lets folded arms / hands-on-hips fit any body shape.
+   */
+  _armIK(out, side, spec, w) {
+    const R = this.rig, rest = this.rest, sg = side === 'left' ? 1 : -1;
+    const q = (b) => { const i = R.index.get(b), j = i * 4; return _ik.q.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]); };
+    const Q = _ik.Q.identity(), P = _ik.P.copy(rest.hips);
+    Q.multiply(q('hips'));
+    let chestQ = null; const chestP = _ik.C;
+    for (const b of ['spine', 'chest', 'upperChest']) {
+      if (!this.bones[b]) continue;
+      P.add(_ik.t.copy(rest[b]).applyQuaternion(Q)); Q.multiply(q(b));
+    }
+    chestP.copy(P); chestQ = _ik.CQ.copy(Q);
+    const sh = side + 'Shoulder', ua = side + 'UpperArm', la = side + 'LowerArm', hd = side + 'Hand';
+    if (this.bones[sh]) { P.add(_ik.t.copy(rest[sh]).applyQuaternion(Q)); Q.multiply(q(sh)); }
+    P.add(_ik.t.copy(rest[ua]).applyQuaternion(Q));
+    const parentQ = _ik.PQ.copy(Q), S = _ik.S.copy(P);
+    const L1 = rest[la].length(), L2 = rest[hd].length();
+    // body measures
+    const halfW = Math.abs(rest[ua].x + (rest[sh]?.x || 0)) || 0.15;
+    const torso = chestP.y - rest.hips.y;
+    const depth = (this.cfg.chestDepth ?? 0.11 * this.cfg.height / 1.36) / this.scale;
+    const a = spec.at, T = _ik.T.set(a[0] * halfW, a[1] * torso, a[2] * depth).applyQuaternion(chestQ).add(chestP);
+    const pole = _ik.pole;
+    if (spec.elbow) { const e = spec.elbow; pole.set(e[0] * halfW, e[1] * torso, e[2] * depth).applyQuaternion(chestQ).add(chestP).sub(S).normalize(); }
+    else pole.set(spec.pole[0], spec.pole[1], spec.pole[2]).applyQuaternion(chestQ).normalize();
+    // solve the triangle
+    const d = _ik.d.subVectors(T, S); let D = d.length();
+    D = Math.min(D, (L1 + L2) * 0.999); d.normalize();
+    const along = (L1 * L1 - L2 * L2 + D * D) / (2 * D), hgt = Math.sqrt(Math.max(0, L1 * L1 - along * along));
+    const pp = _ik.pp.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+    const E = _ik.E.copy(S).addScaledVector(d, along).addScaledVector(pp, hgt);
+    const u = _ik.u.subVectors(E, S).normalize();
+    const Hd = _ik.Hd.copy(S).addScaledVector(d, D);
+    const f = _ik.f.subVectors(Hd, E).normalize();
+    // upper arm frame: X -> ±u, Z -> towards the forearm side
+    const z = _ik.z.copy(f).addScaledVector(u, -f.dot(u)); if (z.lengthSq() < 1e-6) z.copy(pp); z.normalize();
+    const x = _ik.x.copy(u).multiplyScalar(sg), y = _ik.y.crossVectors(z, x);
+    _ik.m.makeBasis(x, y, z);
+    const Rua = _ik.Rua.setFromRotationMatrix(_ik.m);
+    const Rla = _ik.Rla.setFromUnitVectors(u, f).multiply(Rua);
+    const qua = _ik.a.copy(parentQ).invert().multiply(Rua);
+    const qla = _ik.b.copy(Rua).invert().multiply(Rla);
+    const put = (b, qq) => { const i = R.index.get(b), j = i * 4; _ik.c.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]).slerp(qq, w); out.q[j] = _ik.c.x; out.q[j + 1] = _ik.c.y; out.q[j + 2] = _ik.c.z; out.q[j + 3] = _ik.c.w; };
+    put(ua, qua); put(la, qla);
+    if (spec.curl) { // bend the hand from the forearm line towards a body direction (e.g. wrapped round the opposite arm)
+      const to = _ik.x.set(spec.curl[0] * sg, spec.curl[1], spec.curl[2]).applyQuaternion(chestQ).normalize();
+      const ax = _ik.y.crossVectors(f, to); if (ax.lengthSq() > 1e-6) {
+        ax.normalize(); const Hw = _ik.h.setFromAxisAngle(ax, spec.curl[3]).multiply(Rla);
+        put(hd, _ik.a.copy(Rla).invert().multiply(Hw));
+      }
+    } else if (spec.hand) { this._e.set(spec.hand[0], spec.hand[1] * sg, spec.hand[2] * sg, 'XYZ'); put(hd, _ik.h.setFromEuler(this._e)); }
   }
 
   update(dt, camera) {
@@ -500,6 +560,8 @@ export class Character {
   boneWorld(name, out = new THREE.Vector3()) { return this.bones[name].getWorldPosition(out); }
 }
 
+const _ik = { q: new THREE.Quaternion(), Q: new THREE.Quaternion(), CQ: new THREE.Quaternion(), PQ: new THREE.Quaternion(), Rua: new THREE.Quaternion(), Rla: new THREE.Quaternion(), a: new THREE.Quaternion(), b: new THREE.Quaternion(), c: new THREE.Quaternion(), h: new THREE.Quaternion(), m: new THREE.Matrix4() };
+for (const k of ['P', 'C', 't', 'S', 'T', 'pole', 'd', 'pp', 'E', 'u', 'Hd', 'f', 'x', 'y', 'z']) _ik[k] = new THREE.Vector3();
 const _qL1 = new THREE.Quaternion(), _qL2 = new THREE.Quaternion(), _vL = new THREE.Vector3();
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _qI = new THREE.Quaternion();
 
@@ -508,10 +570,12 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vect
 // hand-authored rotations (VRM1 frame, Euler XYZ) for story-specific gestures. Arms/legs/hands in `proc` replace the
 // clip's rotation; spine/neck/head values are added on top of it. `vary` lists occasional variations during long holds.
 // ---------------------------------------------------------------------------------------------
+// folded arms: forearms stacked across the chest, hands wrapped round the opposite upper arms
+const CROSS_IK = { left: { at: [-0.3, -0.25, 1.15], elbow: [1.1, -0.45, 0.9], curl: [0, 0, -1, 0.7] }, right: { at: [0.35, -0.33, 1.45], elbow: [-1.1, -0.5, 1.0], curl: [0, 0, -1, 0.7] } };
 const POSES = {
-  crossArms: { clip: 'Idle_FoldArms_Loop' },
-  bored: { clip: 'Idle_FoldArms_Loop', proc: () => ({ head: [0.1, 0.2, 0.08] }) },
-  handsHips: { clip: 'Idle_Loop', proc: () => ({
+  crossArms: { clip: 'Idle_FoldArms_Loop', ik: CROSS_IK },
+  bored: { clip: 'Idle_FoldArms_Loop', ik: CROSS_IK, proc: () => ({ head: [0.1, 0.2, 0.08] }) },
+  handsHips: { clip: 'Idle_Loop', ik: { left: { at: [1.2, -0.6, 0.15], pole: [1, 0.1, -1], hand: [0, 0, -0.5] }, right: { at: [-1.2, -0.6, 0.15], pole: [-1, 0.1, -1], hand: [0, 0, -0.5] } }, proc: () => ({
     leftUpperArm: [0.1, 0.25, -1.0], leftLowerArm: [0, -1.6, 0], rightUpperArm: [0.1, -0.25, 1.0], rightLowerArm: [0, 1.6, 0], leftHand: [0, 0, -0.6], rightHand: [0, 0, 0.6] }) },
   watch: { clip: 'Idle_Loop', proc: () => ({ // looking at the left wrist
     leftUpperArm: [-0.55, -0.45, -1.0], leftLowerArm: [0.6, -2.0, 0], leftHand: [0, 0, 0.3], head: [0.35, -0.15, 0], neck: [0.15, -0.1, 0], spine: [0.08, 0, 0] }) },

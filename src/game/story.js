@@ -303,6 +303,8 @@ export class Story {
     g.pod.group.position.copy(end).setY(H(CRASH.x, CRASH.y) + 0.15);
     g.pod.group.rotation.set(0.25, 0.6, -0.15);
     world.scene.add(g.pod.group);
+    if (!this.podCol) { this.podCol = { x: 0, z: 0, r: 0.85, top: 0 }; world.collision.list.push(this.podCol); }
+    Object.assign(this.podCol, { x: g.pod.group.position.x, z: g.pod.group.position.z, r: 0.85, top: g.pod.group.position.y + 0.8 });
     this.crashFires = [];
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2 + 0.4, r = CRASH_RADIUS * (1.0 + Math.random() * 0.5);
@@ -334,6 +336,14 @@ export class Story {
     const pp = pod.group.position.clone();
     // reveal shot of the crater
     const dirIn = V(player.pos.x - pp.x, 0, player.pos.z - pp.z).normalize();
+    { // approach along a seam between two petals, so the opening flaps never sweep through Ben
+      let best = null, bd = -2;
+      for (const a of [V(1, 0, 0), V(-1, 0, 0), V(0, 0, 1), V(0, 0, -1)]) {
+        a.applyQuaternion(pod.group.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize();
+        const dd = a.dot(dirIn); if (dd > bd) { bd = dd; best = a; }
+      }
+      dirIn.copy(best);
+    }
     const rim = pp.clone().addScaledVector(dirIn, CRASH_RADIUS * 0.75); rim.y = H(rim.x, rim.z);
     player.placeAt(rim.x, rim.z, Math.atan2(-dirIn.x, -dirIn.z));
     d.cut(V(pp.x + dirIn.x * 14 + 4, pp.y + 6, pp.z + dirIn.z * 14 + 4), pp.clone().setY(pp.y + 0.5), 45);
@@ -341,12 +351,13 @@ export class Story {
     ben.setExpression('surprised', 0.7); ben.lookAt(pod.group);
     await d.say('Ben', "No way… that's no meteor. It's some kind of… pod?", ben);
     // walk closer
-    const near = pp.clone().addScaledVector(dirIn, 1.6); near.y = H(near.x, near.z);
+    const near = pp.clone().addScaledVector(dirIn, 2.0); // outside the reach of the open petals (~1.4 m) near.y = H(near.x, near.z);
     const from = player.pos.clone();
     await player.walkTo(d, near, 1.5);
     // pod opens
     audio.hiss(2.5, 0.3);
     pod.setOpen(1);
+    if (this.podCol) { this.podCol.r = 1.25; world.collision.n = -1; } // the open petals
     const L = world.fxLight2; L.color.setHex(0x8dff6a); L.position.copy(pp).setY(pp.y + 0.9); L.intensity = 3.5; L.distance = 8;
     const side = V(-dirIn.z, 0, dirIn.x);
     d.cut(pp.clone().addScaledVector(side, 2.2).addScaledVector(dirIn, 1.0).setY(pp.y + 1.2), pp.clone().addScaledVector(dirIn, 0.6).setY(pp.y + 0.6), 42);
@@ -382,7 +393,7 @@ export class Story {
     ben.setPose('watch'); ben.setExpression('relaxed', 0.4);
     d.cut(V(bp.x + Math.sin(player.yaw + 0.6) * 1.0, bp.y + 1.3, bp.z + Math.cos(player.yaw + 0.6) * 1.0), ben.boneWorld('leftHand', new THREE.Vector3()), 35);
     await d.say('Ben', "Well… it IS kinda cool-looking. I wonder what this button does…", ben);
-    pod.setOpen(0.35);
+    pod.setOpen(0.35); if (this.podCol) this.podCol.r = 1.0;
     ben.setPose(null); ben.clearExpression();
     d.end();
     L.intensity = 6;
