@@ -416,7 +416,8 @@ export class Character {
 
     // heavier builds: keep the arms clear of the belly
     if (this.cfg.upright && sitW < 0.99) { // big-headed cartoon bodies: stand a little taller so the head mass sits over the hips
-      const u = this.cfg.upright * (1 - 0.4 * Math.min(1, sp / 4)) * (1 - Math.min(1, sitW));
+      const [ui, um] = Array.isArray(this.cfg.upright) ? this.cfg.upright : [this.cfg.upright, this.cfg.upright];
+      const u = (ui + (um - ui) * Math.min(1, sp / 1.2)) * (1 - 0.4 * Math.min(1, Math.max(0, sp - 1.2) / 3)) * (1 - Math.min(1, sitW));
       this._rotBone(base, 'spine', -u * 0.45, 0, 0); this._rotBone(base, 'chest', -u * 0.35, 0, 0); this._rotBone(base, 'neck', -u * 0.4, 0, 0);
     }
     if (this.cfg.armOut) { this._rotBone(base, 'leftUpperArm', 0, 0, this.cfg.armOut); this._rotBone(base, 'rightUpperArm', 0, 0, -this.cfg.armOut); }
