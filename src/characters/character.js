@@ -430,7 +430,7 @@ export class Character {
     const hr = this.rest.hips, H = this.hipsRestY;
     let hy = base.h[1];
     if (sitW > 0.001) { // seat the pelvis on the bench / log
-      const target = (this.seatHeight + 0.075 * this.cfg.height) / this.legLen - 1;
+      const target = (this.seatHeight + (this.cfg.seatOff ?? 0.075) * this.cfg.height) / this.legLen - 1;
       hy = lerp(hy, target, Math.min(1, sitW));
     }
     B.hips.position.set(hr.x + base.h[0] * H, hr.y + hy * H, hr.z + base.h[2] * H);

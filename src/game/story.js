@@ -26,7 +26,8 @@ export class Story {
     max.root.rotation.y = Math.atan2(FIRE.x - mx, FIRE.z - mz);
     if (!this.maxStool) {
       const st = world.models.stool.clone();
-      st.position.set(mx, H(mx, mz), mz); st.rotation.y = max.root.rotation.y + Math.PI / 2;
+      const fx = Math.sin(max.root.rotation.y), fz = Math.cos(max.root.rotation.y), back = max.cfg.stoolBack ?? 0; // under his seat, not his knees
+      st.position.set(mx - fx * back, H(mx, mz), mz - fz * back); st.rotation.y = max.root.rotation.y + Math.PI / 2;
       world.scene.add(st); st.updateMatrixWorld(true);
       max.seatHeight = new THREE.Box3().setFromObject(st).max.y - H(mx, mz);
       this.maxStool = st;

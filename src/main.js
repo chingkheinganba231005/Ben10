@@ -143,7 +143,7 @@ async function load() {
   await world.build(setProgress);
   setProgress('Waking up Ben, Gwen and Grandpa Max…');
   const [benV, gwenV, maxV, hbV, animLib] = await Promise.all([
-    assets.vrm('base_male.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('base_male.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
+    assets.vrm('base_male.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('grandpa_max.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
   ]);
   Character.lib = animLib;
   const ben = new Character(benV, {
@@ -156,18 +156,8 @@ async function load() {
       { match: 'Shoes', color: 0x2a2a2a, opts: { lo: 0.35, hi: 1.25 } },
     ],
   });
-  const gwen = new Character(gwenV, { name: 'Gwen', height: 1.38, fullHeight: true, upright: 0.22, anim: { idle: 'Idle_Loop' } });
-  const max = new Character(maxV, {
-    name: 'Grandpa Max', height: 1.82, headScale: 1.02, bodyScale: [1.12, 1.0, 1.1], belly: 0.11, armOut: 0.16,
-    look: [
-      { match: 'Hair', color: 0xe4e4e8, opts: { lo: 0.62, hi: 1.08 } },
-      { match: 'Tops', color: 0xc63a2c, opts: { lo: 0.55, hi: 1.05 }, pattern: 'hawaiian' },
-      { match: 'Tie', hide: true },
-      { match: 'Bottoms', color: 0x7a6a4c, opts: { lo: 0.45, hi: 1.0 } },
-      { match: 'Shoes', color: 0x5a3a22, opts: { lo: 0.35, hi: 1.1 } },
-      { match: 'Body', color: 0xf0c9a8, opts: { lo: 0.75, hi: 1.0, keepSat: 0.5 } },
-    ],
-  });
+  const gwen = new Character(gwenV, { name: 'Gwen', height: 1.38, fullHeight: true, seatOff: 0.06, upright: 0.22, anim: { idle: 'Idle_Loop' } });
+  const max = new Character(maxV, { name: 'Grandpa Max', height: 1.8, fullHeight: true, seatOff: 0.05, stoolBack: 0.14, upright: 0.12, armOut: 0.12 });
   const heatblast = makeHeatblast(hbV);
   for (const c of [ben, gwen, max, heatblast]) scene.add(c.root);
   heatblast.root.visible = false;
