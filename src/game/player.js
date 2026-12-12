@@ -86,6 +86,7 @@ export class Player {
   }
 
   update(dt, input, rig, t) {
+    this.rig = rig;
     const c = this.char, hb = this.isHeatblast;
     let speed = 0;
     if (this.controls && input) {
@@ -250,13 +251,20 @@ export class Player {
         this.explode(p.pos, target);
       }
     }
-    if (this.projectiles.length) {
-      const L = this.world.fxLight2; L.color.setHex(0xff7a2a); L.position.copy(this.projectiles[this.projectiles.length - 1].pos); L.intensity = 10;
-    } else if (this.world.fxLight2.color.getHex() === 0xff7a2a) this.world.fxLight2.intensity = 0;
+    const L = this.world.fxLight2;
+    if (this._flash > 0) { // impact flash: a bright orange pop that fades over a quarter second
+      this._flash = Math.max(0, this._flash - dt);
+      L.color.setHex(0xff7a2a); L.position.copy(this._flashPos); L.distance = 22; L.intensity = 45 * (this._flash / 0.25) ** 1.5;
+    } else if (this.projectiles.length) {
+      L.color.setHex(0xff7a2a); L.position.copy(this.projectiles[this.projectiles.length - 1].pos); L.intensity = 10;
+    } else if (L.color.getHex() === 0xff7a2a) L.intensity = 0;
   }
 
   explode(pos, target) {
     this.particles.burst(pos, 50, [3, 1.4, 0.35], 7, 0.9, 0.1, 6);
+    this.particles.burst(pos, 24, [3, 2.6, 1.5], 12, 0.45, 0.045, 10); // white-hot sparks
+    this._flash = 0.25; (this._flashPos ||= new THREE.Vector3()).copy(pos).setY(pos.y + 0.8);
+    const cam = this.rig?.camera; if (cam) { const dd = cam.position.distanceTo(pos); this.rig.shake?.(Math.min(0.35, 2.5 / Math.max(5, dd))); }
     for (let k = 0; k < 14; k++) this.particles.flame(pos, 1.6, 0.6);
     for (let k = 0; k < 4; k++) this.particles.smokePuff(pos, 1.3, 0.1);
     this.audio.play('flameBurst', { volume: 0.55, rate: 1.1 + Math.random() * 0.2 });
