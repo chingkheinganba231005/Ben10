@@ -194,6 +194,8 @@ async function load() {
   applyPreset(presetName);
   game.story = new Story(game);
   // test hook: play the Vilgax ship cutscene on its own
+  game.extra = []; // characters spawned by tests / one-off scenes, updated every frame
+  game.spawnAlien = async (name) => { const m = await import('./characters/aliens.js'); const c = await m.loadAlien(assets, name); scene.add(c.root); game.extra.push(c); return c; };
   game.debugVilgax = async () => { const m = await import('./game/vilgaxship.js'); await m.vilgaxCutscene(game.story, new m.VilgaxShip(game).build()); };
   if (!params.has('noprologue')) {
     setProgress('Charting a course through orbit…');
@@ -272,6 +274,7 @@ function frame(ts = 0) {
   player.update(dt, director.active ? null : input, rig, t);
 
   for (const c of [gwen, max]) c.update(dt, camera);
+  if (game.extra) for (const c of game.extra) c.update(dt, camera);
   player.char.update(dt, camera);
   omnitrix.update(dt, camera);
   pod.update(dt, t, particles);
