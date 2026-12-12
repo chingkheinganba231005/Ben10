@@ -217,7 +217,7 @@ async function campTalk(story) {
   ben.setPose('handsHips');
   await d.say('Ben', "Okay, okay. I promise, Grandpa.", ben);
   // …fingers crossed behind his back
-  d.cut(B.clone().addScaledVector(away, 1.5).add(V(away.z * 0.3, 0.95, -away.x * 0.3)), B.clone().setY(B.y + 0.75), 36);
+  d.cut(B.clone().addScaledVector(away, 1.4).add(V(away.z * 0.3, 0.8, -away.x * 0.3)), B.clone().setY(B.y + 0.6), 36); // framed on the hand at his lower back
   ben.setPose('crossFingers');
   await d.wait(1.6);
   const gp = gwen.root.position;
