@@ -276,6 +276,19 @@ export class Character {
     return c[k] || (c[k] = { ...spec, ...tw, ...(tw.onArm ? { onArm: { ...spec.onArm, ...tw.onArm } } : {}) });
   }
 
+  /** Damp the torso's twist (yaw) and side-roll in a gait sample: an athletic sprint swings the shoulders round hard,
+   *  which on a heavy older body reads as lurching. `k` is how much of the twist is kept. */
+  _calmTorso(out, k) {
+    const R = this.rig;
+    for (const b of ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head']) {
+      const i = R.index.get(b); if (i === undefined || !R.present[i]) continue; const j = i * 4;
+      this._q2.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]);
+      this._e.setFromQuaternion(this._q2, 'XYZ');
+      this._e.set(this._e.x, this._e.y * k, this._e.z * k, 'XYZ'); this._q2.setFromEuler(this._e);
+      out.q[j] = this._q2.x; out.q[j + 1] = this._q2.y; out.q[j + 2] = this._q2.z; out.q[j + 3] = this._q2.w;
+    }
+  }
+
   /** Set the finger bones to a hand shape (left-hand Euler XYZ per bone; mirrored for the right). */
   _handShape(out, side, shape) {
     if (!shape) return; const sg = side === 'left' ? 1 : -1;
@@ -818,6 +831,7 @@ export class Character {
         if (w <= 0.001) continue; const c = R.clip(name);
         R.sample(name, ((this.phase + c.lfoot) % 1) * c.dur, P.c);
         this._armHang(P.c, this.cfg.armHang, true); this._kneeEase(P.c, this.cfg.kneeEase?.[1]);
+        if (this.cfg.runTwist !== undefined && name !== A.walk) this._calmTorso(P.c, this.cfg.runTwist);
         acc += w;
         if (first) { mv.copy(P.c); first = false; } else blendPose(mv, P.c, w / acc);
       }
