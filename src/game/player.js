@@ -186,8 +186,8 @@ export class Player {
     const o = _ray.origin, d = _ray.direction, T = this.world.terrain;
     this.aimTarget = null;
     // aim assist: snap onto a burn target close to the line of sight
-    let best = 0.12;
     const targets = this.aimTargets || this.world.burnTargets || [];
+    let best = this.aimTargets ? 0.4 : 0.12; // moving targets (drones) get a wider lock-on cone
     for (const b of targets) {
       if (b.burning || b.alive === false) continue;
       _t.copy(b.pos).setY(b.pos.y + (b.aimH || 0)).sub(o); const along = _t.dot(d); if (along < 2 || along > 60) continue;
