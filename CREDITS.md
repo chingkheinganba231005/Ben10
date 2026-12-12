@@ -6,9 +6,10 @@ This is an **unofficial, non-commercial fan project**. *Ben 10*, its characters 
 | Asset | Used for | Author | License |
 |---|---|---|---|
 | `ben_tennyson.vrm`, `gwen_tennyson.vrm`, `grandpa_max.vrm` | Ben, Gwen, Grandpa Max | Models from the fan-shared "Ben 10 Hero Time 3D model pack" (DeviantArt, cameroncarson) supplied by the project owner — original archive kept in `public/assets/characters/` | Not open licensed; Ben 10 characters © Cartoon Network. Auto-rigged and converted to VRM for this project by `tools/rig/` |
-| `Base_Male.vrm` (VRoid sample) | Heatblast base body (re-shaded at runtime) | VRoid Project (pixiv) | CC0 — via [OpenGameArt "VRoid Studio CC0 models"](https://opengameart.org/content/vroid-studio-cc0-models) |
+| `heatblast.vrm` (from `heatblast.glb`) | Heatblast | ["Heatblast" by zakariya6878](https://sketchfab.com/3d-models/heatblast-820a15e5fdfc4b62a64208d2338af33c) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network. Re-oriented, T-posed and converted to VRM by `tools/rig/remap.py` + `tovrm.py` |
+| `ben_10_heatblast.glb` (not used in game) | — | ["Ben 10 Heatblast" by alnmathew](https://sketchfab.com/3d-models/ben-10-heatblast-5c58d812347a4ee09f9ee2b8bc42518b) on Sketchfab | CC-BY-4.0 |
 
-Textures inside the VRM files were downscaled to 1024 px for mobile. The previously used VRoid sample `AvatarSample_D.vrm` is no longer loaded.
+Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid samples used earlier (`AvatarSample_D.vrm`, `Base_Male.vrm`) are no longer part of the game.
 
 ## Environment (3D models, textures, HDRI) — all CC0 from [Poly Haven](https://polyhaven.com)
 - Models: `stone_fire_pit`, `wooden_picnic_table`, `folding_wooden_stool`, `wooden_lantern_01`, `metal_jerrycan`, `tree_stump_01`, `rock_moss_set_01`, `rock_moss_set_02`, `fern_02`, `shrub_03`, `dry_branches_medium_01`, `dead_tree_trunk`

@@ -438,7 +438,7 @@ export class Story {
     player.setForm('heatblast');
     const hb = player.char;
     hb.setPose('hero');
-    world.fxLight.intensity = 6;
+    world.fxLight.intensity = 3;
     audio.play('flameRoar', { volume: 0.9, rate: 1.0 });
     particles.burst(V(bp.x, bp.y + 1, bp.z), 160, [3, 1.4, 0.4], 9, 1.4, 0.12, 3);
     for (let i = 0; i < 40; i++) particles.flame(V(bp.x, bp.y + Math.random() * 1.8, bp.z), 1.8, 0.6);

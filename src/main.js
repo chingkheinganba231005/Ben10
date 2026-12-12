@@ -143,7 +143,7 @@ async function load() {
   await world.build(setProgress);
   setProgress('Waking up Ben, Gwen and Grandpa Max…');
   const [benV, gwenV, maxV, hbV, animLib] = await Promise.all([
-    assets.vrm('ben_tennyson.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('grandpa_max.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
+    assets.vrm('ben_tennyson.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('grandpa_max.vrm'), assets.vrm('heatblast.vrm'), AnimLibrary.load(),
   ]);
   Character.lib = animLib;
   const ben = new Character(benV, { name: 'Ben', height: 1.36, fullHeight: true, armIK: true, seatOff: 0.06, headLevel: {}, anim: { fidgets: BEN_FIDGETS } });
