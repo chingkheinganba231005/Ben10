@@ -229,12 +229,16 @@ export class Player {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt; p.vel.y -= 4 * dt;
-      p.pos.addScaledVector(p.vel, dt);
+      _pp.copy(p.pos); p.pos.addScaledVector(p.vel, dt);
       this.particles.fireball(p.pos, p.vel);
       let hit = p.life <= 0 || p.pos.y < T.heightAt(p.pos.x, p.pos.z) + 0.1;
       let target = null;
       if (!hit && this.world.collision.hit(p.pos, T.heightAt(p.pos.x, p.pos.z), 6)) hit = true;
-      for (const b of this.world.burnTargets || []) if (b.pos.distanceTo(p.pos) < 2.4) { hit = true; target = b; }
+      for (const b of this.world.burnTargets || []) { // swept: a fast fireball can't skip past a target between frames
+        if (b.alive === false) continue;
+        _seg.set(_pp, p.pos); _seg.closestPointToPoint(b.pos, true, _cp);
+        if (b.pos.distanceTo(_cp) < (b.r ? b.r + 0.6 : 2.4)) { hit = true; target = b; p.pos.copy(_cp); }
+      }
       if (hit) {
         this.world.scene.remove(p.mesh);
         this.projectiles.splice(i, 1);
@@ -256,4 +260,5 @@ export class Player {
   }
 }
 const _f = new THREE.Vector3(), _r = new THREE.Vector3(), _m = new THREE.Vector3(), _t = new THREE.Vector3(), _d = new THREE.Vector3();
+const _pp = new THREE.Vector3(), _cp = new THREE.Vector3(), _seg = new THREE.Line3();
 const _rc = new THREE.Raycaster(), _ray = _rc.ray, _ndc = new THREE.Vector2();
