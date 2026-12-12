@@ -693,6 +693,7 @@ export class Character {
     const qua = _ik.a.copy(parentQ).invert().multiply(Rua);
     const qla = _ik.b.copy(Rua).invert().multiply(Rla);
     const put = (b, qq) => { const i = R.index.get(b), j = i * 4; _ik.c.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]).slerp(qq, w); out.q[j] = _ik.c.x; out.q[j + 1] = _ik.c.y; out.q[j + 2] = _ik.c.z; out.q[j + 3] = _ik.c.w; };
+    if (spec.twist) { this._e.set(spec.twist * sg, 0, 0, 'XYZ'); qla.multiply(_ik.h.setFromEuler(this._e)); } // turn the forearm about its own axis (e.g. watch face up)
     put(ua, qua); put(la, qla);
     const sol = (this._armSol ||= { left: { S: new THREE.Vector3(), E: new THREE.Vector3(), W: new THREE.Vector3() }, right: { S: new THREE.Vector3(), E: new THREE.Vector3(), W: new THREE.Vector3() } })[side];
     sol.S.copy(S); sol.E.copy(E); sol.W.copy(Hd);
@@ -1056,8 +1057,8 @@ const POSES = {
   // the movie move: left arm out with the watch face up, right hand wound up high, then slapped down onto the dial
   // (lands at t ≈ 0.42 s and stays pressed)
   slapWatch: { clip: 'Idle_Loop', hands: { right: 'flat' },
-    ik: { left: { at: [0.2, -0.32, 2.3], elbow: [1.4, -0.9, 0.4], hand: [0, 0, 0] },
-      right: { onArm: { side: 'left', seg: 'lower', t: 0.95, n: [0, 1, 0.15], wrap: -0.2, reach: 0.25,
+    ik: { left: { at: [0.2, -0.32, 2.3], elbow: [1.4, -0.9, 0.4], hand: [0, 0, 0], twist: 1.5 },
+      right: { onArm: { side: 'left', seg: 'lower', t: 0.8, r: 2.0, n: [0, 1, 0.15], wrap: -0.2, reach: 0.3,
         lift: (t) => (t < 0.3 ? 0.21 * Math.min(1, t / 0.22) : 0.21 * Math.max(0, 1 - (t - 0.3) / 0.12) ** 2) },
         elbow: [-1.5, -0.4, 0.4], w: (t) => Math.min(1, t / 0.15) } },
     proc: (t) => ({ spine: [0.1 + (t > 0.42 ? 0.06 : 0), 0, 0], head: [0.3, -0.1, 0] }) },
