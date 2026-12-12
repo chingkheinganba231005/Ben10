@@ -6,11 +6,11 @@ import { emitHeatblastFlames, lavaUniforms } from '../characters/heatblast.js';
 
 // Per-form movement: walk/sprint speed (m/s), jump speed, acceleration, body radius, camera target height
 export const FORMS = {
-  ben: { walk: 1.9, sprint: 5.6, jump: 6.2, acc: 5.5, r: 0.32, cam: 1.36, turn: 11 },
-  heatblast: { walk: 5.0, sprint: 8.0, jump: 8.2, acc: 7, r: 0.32, cam: 1.75, turn: 13, aims: true },
-  wildmutt: { walk: 4.2, sprint: 9.5, jump: 9.0, acc: 8, r: 0.55, cam: 1.3, turn: 12, lunge: 7 },
-  diamondhead: { walk: 2.6, sprint: 5.2, jump: 5.6, acc: 4.5, r: 0.48, cam: 2.2, turn: 9, aims: true, heavy: true },
-  xlr8: { walk: 6.0, sprint: 30.0, jump: 7.0, acc: 9, r: 0.34, cam: 1.75, turn: 14, fast: true },
+  ben: { walk: 2.35, sprint: 5.6, jump: 6.2, acc: 5.5, r: 0.32, cam: 1.36, turn: 11 },
+  heatblast: { walk: 5.6, sprint: 8.0, jump: 8.2, acc: 7, r: 0.32, cam: 1.75, turn: 13, aims: true },
+  wildmutt: { walk: 5.6, sprint: 9.5, jump: 9.0, acc: 8, r: 0.55, cam: 1.3, turn: 12, lunge: 7 },
+  diamondhead: { walk: 3.4, sprint: 6.4, jump: 5.6, acc: 4.5, r: 0.48, cam: 2.2, turn: 9, aims: true, heavy: true },
+  xlr8: { walk: 8.0, sprint: 30.0, jump: 7.0, acc: 9, r: 0.34, cam: 1.75, turn: 14, fast: true },
 };
 
 export class Player {

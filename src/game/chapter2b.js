@@ -115,6 +115,7 @@ export async function chapter2b(story, from = null) {
   if (!ok) return;
   const fx = { debris: new Debris(g.world.scene, g.world.terrain) };
   story._fx = fx;
+  g.updaters.add((dt) => fx.debris.update(dt)); // keeps falling after a test is over
   for (const n of order.slice(from ? order.indexOf(from) : 0)) await trial(story, n, fx);
 }
 
@@ -293,7 +294,6 @@ async function timeoutBack(story, name) {
 function tick(story, fx, dt) {
   story.omniTime = Math.max(20, story.omniTime - dt); // never times out mid-test
   story.g.ui.omni(true, story.omniTime / 120, story.omniLabel);
-  fx.debris.update(dt);
 }
 
 async function wildmuttTest(story, fx) {
@@ -314,17 +314,26 @@ async function wildmuttTest(story, fx) {
   const next = () => { const t = stumps.find((s) => s.alive); ui.setMarker(t ? t.pos.clone().setY(t.top + 0.6) : null); };
   ui.objective('Wildmutt: smash the old stumps (0/3)'); next();
   setTimeout(() => ui.toast('Wildmutt is blind — but he can smell everything'), 300);
+  let pound = -1; // time until the front paws hit the ground
   player.onAttack = (form) => {
     if (form !== 'wildmutt') return;
-    player.attackCooldown = 1.1;
-    player.char.playAction('roar', 1.1);
-    audio.play('roar', { volume: 0.8, rate: 0.95 + Math.random() * 0.1 }); rig.shake(0.4); g.input.rumble(0.6, 500);
+    player.attackCooldown = 1.0;
+    player.char.playAction('smash', 0.9); // rears up, then slams both front paws down
+    audio.play('roar', { volume: 0.75, rate: 0.95 + Math.random() * 0.1 });
+    pound = 0.45;
+  };
+  const impact = () => {
     const p = player.pos, fw = V(Math.sin(player.yaw), 0, Math.cos(player.yaw));
-    for (let i = 0; i < 14; i++) particles.smokePuff(p.clone().addScaledVector(fw, 1 + i * 0.45).setY(p.y + 0.4), 0.8, 0.5, 0.25);
+    const hit = p.clone().addScaledVector(fw, 1.3);
+    rig.shake(0.55); g.input.rumble(0.8, 350);
+    audio.play('woodBreak', { volume: 0.35, rate: 0.6 });
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; particles.smokePuff(hit.clone().add(V(Math.cos(a) * 1.2, 0.15, Math.sin(a) * 1.2)), 1.0, 0.45, 0.3); }
+    particles.burst(hit.clone().setY(hit.y + 0.1), 30, [0.5, 0.42, 0.3], 5, 0.7, 0.07, 12);
+    world.terrain.scorch?.(hit.x, hit.z, 1.6, 0.25);
     for (const t of stumps) {
       if (!t.alive) continue;
-      const dv = V(t.pos.x - p.x, 0, t.pos.z - p.z), dist = dv.length();
-      if (dist < 7.5 && dv.normalize().dot(fw) > 0.45) smash(t);
+      const dv = V(t.pos.x - hit.x, 0, t.pos.z - hit.z), dist = dv.length();
+      if (dist < t.r + 3.2) smash(t);
     }
   };
   player.onLand = (form, vy) => {
@@ -334,8 +343,9 @@ async function wildmuttTest(story, fx) {
   };
   await every(story, (dt) => {
     tick(story, fx, dt);
-    if (smashed >= 3) return { done: true };
-    return { prompt: smashed === 0 ? ['attack', 'Roar   ·   jump to pounce'] : null };
+    if (pound > 0) { pound -= dt; if (pound <= 0) impact(); }
+    if (smashed >= 3 && pound <= 0) return { done: true };
+    return { prompt: smashed === 0 ? ['attack', 'Smash   ·   jump to pounce'] : null };
   });
   player.onAttack = null; player.onLand = null; ui.setMarker(null);
   ui.objective(null);
