@@ -4,7 +4,7 @@ import { simplify } from './lod.js';
 import { seeBlocks, seeCopy } from './seethrough.js';
 import { Tree } from '@dgreenheck/ez-tree';
 import { mulberry32, fbm } from '../core/noise.js';
-import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, ROAD_EXT, RV, distToPolyline, BURN_TARGETS } from './layout.js';
+import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, ROAD_EXT, DRIVE, RV, distToPolyline, BURN_TARGETS } from './layout.js';
 
 // ---------- shared wind injection that works with InstancedMesh ----------
 export const windUniforms = { uTime: { value: 0 }, uWind: { value: 1 } };
@@ -133,7 +133,7 @@ export class Forest {
       this.colliders.push({ x: px, z: pz, r: this.variants[vi].high.trunkR * sc + 0.08 });
     }
     // clear the outer road (filtered afterwards so the rest of the forest keeps its layout)
-    const keep = this.trees.map((t) => distToPolyline(t.x, t.z, ROAD_EXT) >= 3.6);
+    const keep = this.trees.map((t) => distToPolyline(t.x, t.z, DRIVE) >= 3.6); // the whole route the Rust Bucket drives
     this.trees = this.trees.filter((_, i) => keep[i]); this.colliders = this.colliders.filter((_, i) => keep[i]);
 
     // --- instanced meshes (near = high detail, far = low) ---
@@ -329,12 +329,14 @@ export class Grass {
  * of the viewer are drawn; those within `near` use the full mesh (and cast shadows), the rest a simplified one.
  * Call update(viewPos) every frame (it only re-buckets after the viewer moves a few metres).
  */
+const _sc = new THREE.Vector3();
 export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area, minScale = 0.8, maxScale = 1.3, avoid, sink = 0, colliders, colliderR = 0, colliderShrink = 0.9, castShadow = false, tilt = 0.15, near = 22, far = 80, hiRatio = 1, loRatio = 0.15, clear }) {
   const rng = mulberry32(seed);
   const meshes = [];
   sourceRoot.updateMatrixWorld(true);
   sourceRoot.traverse((o) => { if (o.isMesh) meshes.push(o); });
   const xforms = [];
+  const subCentres = [new THREE.Vector3()].concat(meshes.map((m) => { m.geometry.computeBoundingBox(); return m.geometry.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(m.matrixWorld); }));
   let tries = 0;
   while (xforms.length < count && tries++ < count * 20) {
     const x = area.x + (rng() - 0.5) * area.w, z = area.z + (rng() - 0.5) * area.d;
@@ -342,8 +344,10 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
     const s = minScale + rng() * (maxScale - minScale);
     const y = terrain.heightAt(x, z) - sink * s;
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((rng() - 0.5) * tilt, rng() * Math.PI * 2, (rng() - 0.5) * tilt));
-    if (clear && clear(x, z)) continue; // checked after the random draws so other instances keep their places
-    xforms.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s)));
+    const xf = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s, s));
+    // checked after the random draws so other instances keep their places; every piece of a set (e.g. each rock) is tested
+    if (clear && subCentres.some((c) => { _sc.copy(c).applyMatrix4(xf); return clear(_sc.x, _sc.z); })) continue;
+    xforms.push(xf);
   }
   if (colliders && colliderR) {
     // one footprint per sub-mesh (e.g. each rock of a rock set); pebbles are stepped over
