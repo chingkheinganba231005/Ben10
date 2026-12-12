@@ -187,7 +187,7 @@ export class Player {
     this.aimTarget = null;
     // aim assist: snap onto a burn target close to the line of sight
     const targets = this.aimTargets || this.world.burnTargets || [];
-    let best = this.aimTargets ? 0.4 : 0.12; // moving targets (drones) get a wider lock-on cone
+    let best = this.aimTargets ? 0.55 : 0.12; // moving targets (drones) get a wider lock-on cone
     for (const b of targets) {
       if (b.burning || b.alive === false) continue;
       _t.copy(b.pos).setY(b.pos.y + (b.aimH || 0)).sub(o); const along = _t.dot(d); if (along < 2 || along > 60) continue;
@@ -211,6 +211,7 @@ export class Player {
     // turn to face the target, then throw
     this.yaw = Math.atan2(aim.x - this.pos.x, aim.z - this.pos.z); this._sync();
     c.playAction('throw', 0.42);
+    const lock = this.aimTarget && this.aimTarget.alive !== undefined ? this.aimTarget : null; // a locked-on moving target (a drone)
     setTimeout(() => {
       const hand = c.boneWorld('rightHand', new THREE.Vector3());
       const mesh = new THREE.Mesh(this._coreGeo, this._coreMat);
@@ -219,7 +220,7 @@ export class Player {
       // straight at the aim point, lifted a touch to make up for the fireball's slight drop
       const speed = 26, dist = hand.distanceTo(aim), tf = dist / speed;
       const dir = _d.copy(aim).sub(hand); dir.y += 0.5 * 4 * tf * tf; dir.normalize();
-      this.projectiles.push({ mesh, pos: mesh.position, vel: dir.clone().multiplyScalar(speed), life: 2.6 });
+      this.projectiles.push({ mesh, pos: mesh.position, vel: dir.clone().multiplyScalar(speed), life: 2.6, lock: lock && lock.alive !== false ? lock : null });
       this.audio.play('fireball', { volume: 0.7, rate: 0.9 + Math.random() * 0.2 });
     }, 140);
   }
@@ -229,6 +230,10 @@ export class Player {
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.life -= dt; p.vel.y -= 4 * dt;
+      if (p.lock && p.lock.alive !== false) { // home in on the locked target (turns, keeps its speed)
+        const sp = p.vel.length(); _t.copy(p.lock.pos).setY(p.lock.pos.y + (p.lock.aimH || 0)).sub(p.pos).normalize();
+        p.vel.normalize().lerp(_t, Math.min(1, dt * 6)).normalize().multiplyScalar(sp);
+      }
       _pp.copy(p.pos); p.pos.addScaledVector(p.vel, dt);
       this.particles.fireball(p.pos, p.vel);
       let hit = p.life <= 0 || p.pos.y < T.heightAt(p.pos.x, p.pos.z) + 0.1;
