@@ -156,6 +156,7 @@ async function load() {
   const gwen = new Character(gwenV, { name: 'Gwen', height: 1.38, fullHeight: true, armIK: true, chestDepth: 0.085, seatOff: 0.06, seatBack: -0.05, headLevel: {}, armHang: 0.06, groundSnap: true, kneeEase: [0.35, 0.2], anim: { idle: 'Idle_Loop' } });
   const max = new Character(maxV, { name: 'Grandpa Max', height: 1.8, fullHeight: true, armIK: true, chestDepth: 0.2, seatOff: 0.07, stoolBack: 0.14, headLevel: {}, groundSnap: true, kneeEase: [0.35, 0.15] });
   const heatblast = makeHeatblast(hbV);
+  fixFaces(gwen, max);
   for (const c of [ben, gwen, max, heatblast]) scene.add(c.root);
   heatblast.root.visible = false;
 
@@ -364,3 +365,28 @@ load().then(() => applySize()).catch((e) => { console.error(e); loadText.textCon
 frame();
 window.__game = () => game;
 window.__THREE = THREE; // for automated scene checks
+
+/** Small fixes to the source models' faces: Gwen's brows lost their (black) texture; Max's face only had a mouth line. */
+function fixFaces(gwen, max) {
+  gwen.vrm.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) if (m.name?.startsWith('black') && !m.map) {
+      m.color?.setRGB(0.055, 0.04, 0.035); m.shadeColorFactor?.setRGB(0.03, 0.02, 0.02); m.needsUpdate = true;
+    }
+  });
+  max.vrm.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (m.name !== 'max.png' || !m.map?.image || m.userData.lips) continue;
+      // The lower face is UV-mapped onto a tiny mirrored patch of the texture, so the lips were baked once by
+      // ray-casting a front view of his face (2048² space, overlay placed at 1353,1060). Upscaled 2× so they stay crisp.
+      const img = m.map.image, cv = document.createElement('canvas'); cv.width = cv.height = 1024;
+      const c = cv.getContext('2d'); c.imageSmoothingQuality = 'high'; c.drawImage(img, 0, 0, 1024, 1024);
+      const lips = new Image(); lips.src = 'assets/characters/max_lips.png';
+      lips.onload = () => { c.drawImage(lips, 1353 / 2, 1060 / 2, lips.width / 2, lips.height / 2); tex.needsUpdate = true; };
+      const tex = new THREE.CanvasTexture(cv);
+      tex.flipY = m.map.flipY; tex.colorSpace = m.map.colorSpace; tex.wrapS = m.map.wrapS; tex.wrapT = m.map.wrapT; tex.anisotropy = m.map.anisotropy;
+      m.map = tex; if (m.uniforms?.map) m.uniforms.map.value = tex; m.userData.lips = true; m.needsUpdate = true;
+    }
+  });
+}
