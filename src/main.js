@@ -42,6 +42,8 @@ if (!PRESETS[presetName]) presetName = 'balanced';
 let preset = PRESETS[presetName];
 const basePR = () => Math.min(devicePixelRatio || 1, preset.pr);
 let pixelRatio = basePR();
+// Retina screens already supersample at 2x, so heavy MSAA on top is wasted work: drop to 2 samples there
+const msaaFor = () => (basePR() >= 1.75 ? Math.min(2, preset.msaa) : preset.msaa);
 const showFps = params.has('fps') || store.get('ben10.fps') === '1';
 
 // ------------------------------------------------------------------ renderer
@@ -63,7 +65,7 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 1
 scene.add(camera);
 
 // ------------------------------------------------------------------ post
-const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: preset.msaa });
+const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: msaaFor() });
 const composer = new EffectComposer(renderer, rt);
 composer.setPixelRatio(pixelRatio);
 const renderPass = new RenderPass(scene, camera);
@@ -71,7 +73,9 @@ composer.addPass(renderPass);
 const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.65, 1.0);
 // bloom is a soft glow: on mobile presets it runs at half resolution (a quarter of the pixels)
 const bloomSetSize = bloom.setSize.bind(bloom);
-bloom.setSize = (w, h) => bloomSetSize(Math.max(1, Math.round(w * (preset.bloom ?? 1))), Math.max(1, Math.round(h * (preset.bloom ?? 1))));
+// the glow is a blur, so it never needs more than screen (CSS-pixel) resolution, even on a 2x Retina display
+const bloomK = () => (preset.bloom ?? 1) / Math.max(1, pixelRatio);
+bloom.setSize = (w, h) => bloomSetSize(Math.max(1, Math.round(w * bloomK())), Math.max(1, Math.round(h * bloomK())));
 // a single NaN/Inf pixel (half-float overflow on mobile GPUs) would smear through the bloom mips and blank the screen
 bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace(
   'vec4 texel = texture2D( tDiffuse, vUv );',
@@ -250,6 +254,7 @@ const focus = new THREE.Vector3();
 let lock30 = false, lockT = 0, lastFrameTs = 0;
 function frame(ts = 0) {
   requestAnimationFrame(frame);
+  const cpu0 = performance.now();
   if (lock30 && ts - lastFrameTs < 30) return;
   lastFrameTs = ts;
   renderer.info.reset();
@@ -325,6 +330,7 @@ function frame(ts = 0) {
   grade.uniforms.uWarm.value = world.sky.uniforms.uFireGlow.value * 0.25;
 
   composer.render(dt);
+  cpuAvg = cpuAvg * 0.95 + (performance.now() - cpu0) * 0.05;
 
   // adaptive resolution, bounded by the preset so it can't fall to a blurry mess
   const rawDt = Math.max(clock.elapsedTime - lastT, 1e-3); lastT = clock.elapsedTime;
@@ -333,23 +339,23 @@ function frame(ts = 0) {
   // only the internal buffers change size (the canvas never resizes, so no blank frames); steps are rare and
   // going back up needs a long stretch of headroom so it can't bounce between two sizes
   if (!lock30 && isMobile && fpsAvg < 52 && fpsAvg > 20 && !game?.titleCam) { lockT += rawDt; if (lockT > 3) { lock30 = true; lowTime = 0; } } else lockT = 0;
-  if (fpsAvg < (lock30 ? 27 : 40) && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 4) { pixelRatio = Math.max(floor, pixelRatio - 0.15); scaleDirty = true; lowTime = 0; downs++; } }
+  if (fpsAvg < (lock30 ? 27 : isMobile ? 40 : 50) && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 4) { pixelRatio = Math.max(floor, pixelRatio - 0.15); scaleDirty = true; lowTime = 0; downs++; } }
   else if (!lock30 && fpsAvg > 57 && pixelRatio < basePR() - 0.01 && downs < 3) { highTime += rawDt; if (highTime > 12) { pixelRatio = Math.min(basePR(), pixelRatio + 0.15); scaleDirty = true; highTime = 0; } }
   else { lowTime = 0; highTime = 0; }
   if (fpsEl && (fpsTick += rawDt) > 0.5) {
     fpsTick = 0;
     const info = renderer.info.render;
-    fpsEl.textContent = `${fpsAvg.toFixed(0)} fps${lock30 ? ' (locked 30)' : ''} · ${preset.label} · ${(pixelRatio).toFixed(2)}x · ${info.calls} draws`;
+    fpsEl.textContent = `${fpsAvg.toFixed(0)} fps${lock30 ? ' (locked 30)' : ''} · ${preset.label} · ${(pixelRatio).toFixed(2)}x · ${info.calls} draws · ${(info.triangles / 1e6).toFixed(1)}M tris · cpu ${cpuAvg.toFixed(1)} ms`;
   }
 }
 
 // ------------------------------------------------------------------ graphics presets
-let lastT = 0, highTime = 0, fpsTick = 0, sizeDirty = false, scaleDirty = false, downs = 0;
+let cpuAvg = 0, lastT = 0, highTime = 0, fpsTick = 0, sizeDirty = false, scaleDirty = false, downs = 0;
 const fpsEl = showFps ? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'fpsMeter' }) : null;
 function applyPreset(name) {
   presetName = name; preset = PRESETS[name]; store.set('ben10.gfx', name);
   pixelRatio = basePR();
-  for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = preset.msaa; t.dispose(); }
+  for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = msaaFor(); t.dispose(); }
   applySize();
   gfxBtn.textContent = `Graphics: ${preset.label}`;
   if (!game) return;
