@@ -655,6 +655,7 @@ export class Character {
     } else {
       const a = spec.at; T = _ik.T.set(a[0] * halfW, a[1] * torso, a[2] * depth).applyQuaternion(chestQ).add(chestP);
       if (spec.F) { _ik.F.set(spec.F[0] * sg, spec.F[1], spec.F[2]).applyQuaternion(chestQ).normalize(); _ik.N.set(spec.N[0] * sg, spec.N[1], spec.N[2]).applyQuaternion(chestQ).normalize(); }
+      if (spec.F && spec.Fmix) _ik.Fm = spec.Fmix; else _ik.Fm = 0;
     }
     const pole = _ik.pole;
     if (spec.elbow) { const e = spec.elbow; pole.set(e[0] * halfW, e[1] * torso, e[2] * depth).applyQuaternion(chestQ).add(chestP).sub(S).normalize(); }
@@ -681,6 +682,7 @@ export class Character {
     const sol = (this._armSol ||= { left: { S: new THREE.Vector3(), E: new THREE.Vector3() }, right: { S: new THREE.Vector3(), E: new THREE.Vector3() } })[side];
     sol.S.copy(S); sol.E.copy(E);
     if (spec.F || spec.onArm) { // hand orientation from a finger direction and a palm normal (T-pose: fingers ±X, palm -Y)
+      if (_ik.Fm && !spec.waist && !spec.onArm) _ik.F.lerp(f, _ik.Fm).normalize(); // keep the wrist from kinking: fingers partly follow the forearm
       const X = _ik.x.copy(_ik.F).multiplyScalar(sg), Y = _ik.y.copy(_ik.N).negate(); Y.addScaledVector(_ik.F, -Y.dot(_ik.F)).normalize();
       const Z = _ik.z.crossVectors(X, Y); _ik.m.makeBasis(X, Y, Z);
       put(hd, _ik.a.copy(Rla).invert().multiply(_ik.h.setFromRotationMatrix(_ik.m)));
@@ -966,8 +968,8 @@ const HAND_SHAPES = {
   wrap: { ...fingers(0.55, 0.7, 0.45, [0.02, 0, -0.03, -0.06], [0, 0.04, 0.08, 0.12]), ThumbMetacarpal: [0.35, 0.1, -0.15], ThumbProximal: [0, 0, -0.3], ThumbDistal: [0, 0, -0.3] },
   // flat-ish, tucked against the ribs under the other arm
   tuck: { ...fingers(0.3, 0.35, 0.2), ThumbMetacarpal: [0.25, -0.2, 0], ThumbProximal: [0, 0, -0.15], ThumbDistal: [0, 0, -0.15] },
-  // fingers crossed behind the back: middle over index, the rest curled
-  crossed: { ...fingers(1.2, 1.3, 0.8), IndexProximal: [0, 0.12, -0.1], IndexIntermediate: [0, 0, -0.1], IndexDistal: [0, 0, -0.05], MiddleProximal: [0.25, 0.3, -0.25], MiddleIntermediate: [0, 0, -0.1], MiddleDistal: [0, 0, -0.05], ThumbMetacarpal: [0.5, 0.35, -0.2], ThumbProximal: [0, 0, -0.5], ThumbDistal: [0, 0, -0.4] },
+  // fingers crossed behind the back: middle finger over the back of the index, ring and little curled, thumb on them
+  crossed: { ...fingers(1.25, 1.35, 0.8, [0, 0, 0.05, 0.1], [0, 0, 0, 0]), IndexProximal: [0, 0.26, -0.25], IndexIntermediate: [0, 0, -0.1], IndexDistal: [0, 0, -0.05], MiddleProximal: [-0.4, -0.6, 0.14], MiddleIntermediate: [0, 0, -0.1], MiddleDistal: [0, 0, -0.06], ThumbMetacarpal: [0.55, 0.45, -0.2], ThumbProximal: [0, 0, -0.45], ThumbDistal: [0, 0, -0.35] },
 };
 
 // folded arms: forearms stacked across the chest, hands wrapped round the opposite upper arms
@@ -985,6 +987,8 @@ const POSES = {
   handsHips: { clip: 'Idle_Loop', hands: { left: 'hip', right: 'hip' }, ik: {
     left: { waist: [0.3, 0.03], F: [-0.15, -0.68, -0.62], reach: 0.45, pole: [1, -0.1, -0.35], shoulder: 0.08 },
     right: { waist: [0.3, 0.03], F: [-0.15, -0.68, -0.62], reach: 0.45, pole: [-1, -0.1, -0.35], shoulder: 0.08 } } },
+  // one hand hidden behind the back (lower back, palm against it, fingers down) with its fingers crossed
+  crossFingers: { clip: 'Idle_Loop', hands: { right: 'crossed' }, ik: { right: { at: [-0.25, -0.82, -1.6], elbow: [-1.35, -0.45, -0.9], F: [-0.1, -1, -0.15], N: [0, 0, 1], Fmix: 0.5, shoulder: 0.05 } }, proc: () => ({ head: [-0.05, 0.12, 0.05] }) },
   watch: { clip: 'Idle_Loop', proc: () => ({ // looking at the left wrist
     leftUpperArm: [-0.55, -0.45, -1.0], leftLowerArm: [0.6, -2.0, 0], leftHand: [0, 0, 0.3], head: [0.35, -0.15, 0], neck: [0.15, -0.1, 0], spine: [0.08, 0, 0] }) },
   pullWatch: { clip: 'Push_Loop', rate: 1.6, proc: (t) => ({

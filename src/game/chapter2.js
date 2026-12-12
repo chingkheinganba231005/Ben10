@@ -35,7 +35,6 @@ export async function chapter2(story) {
   const g = story.g, Character = g.ben.constructor;
   if (!Character.POSES.spray) Character.POSES.spray = SPRAY_POSE;
   // promising Grandpa… with his fingers crossed behind his back
-  if (!Character.POSES.crossFingers) Character.POSES.crossFingers = { clip: 'Idle_Loop', ik: { right: { at: [-0.5, -0.75, -2.6], pole: [-1, -0.2, 0.6], hand: [0, 0.4, 0.3] } }, proc: () => ({ head: [-0.05, 0.12, 0.05] }) };
   await rescue(story);
   await campTalk(story);
 }
