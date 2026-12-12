@@ -598,7 +598,7 @@ export class Character {
     this.animSpeed = damp(this.animSpeed, want, 9, dt);
     const sp = this.animSpeed;
     const ss = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-    const wMove = ss(0.06 * k, 0.6 * k, sp), wJog = ss(1.7 * k, 2.7 * k, sp), wSprint = ss(4.3 * k, 5.4 * k, sp);
+    const wMove = ss(0.06 * k, 0.6 * k, sp), wJog = ss(2.2 * k, 3.0 * k, sp), wSprint = ss(4.3 * k, 5.4 * k, sp);
     this.airW = damp(this.airW, this.grounded ? 0 : 1, this.grounded ? 14 : 7, dt);
     const air = this.airW;
     const W = wMove * (1 - air);
