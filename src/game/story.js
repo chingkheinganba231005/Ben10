@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { chapter2 } from './chapter2.js';
 import { FIRE, RV, TABLE, CRASH, METEOR_TRIGGER, CRASH_RADIUS } from '../world/layout.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -543,6 +544,7 @@ export class Story {
     };
     for (const b of world.burnTargets) spawnRing(b.pos, 3, 2, 6);
     world.sky.uniforms.uFireGlow.value = 0.8;
+    this._fogColor = world.fog.color.clone();
     world.fog.color.setHex(0x2a1e22);
     await this.bark('Heatblast', "Uh-oh. Maybe that was a little TOO hot…", player.char);
     setTimeout(() => { for (const b of world.burnTargets) spawnRing(b.pos, 3, 5, 11); }, 4000);
@@ -582,22 +584,20 @@ export class Story {
     // wide shot of the burning forest
     d.move(V(bp.x + 18, bp.y + 12, bp.z + 22), V(bp.x, bp.y + 2, bp.z), 6, { fov: 50 });
     await d.wait(2.2);
-    await ui.fade(1, 1800);
-    ui.caption('TO BE CONTINUED…', 'Next: Gwen & Grandpa Max to the rescue — and the first alien rampage', 0);
-    await new Promise((r) => setTimeout(r, 5200));
-    ui.caption('Thanks for playing scene one!', 'Explore freely — the forest fire will burn itself out.', 0);
-    await new Promise((r) => setTimeout(r, 3800));
-    ui.hideCaption();
-    // let the fires calm down so the player can roam
-    for (const f of world.fires) if (f.kind === 'wild') f.intensity *= 0.45;
     ben.setPose(null); ben.clearExpression(); ben.lookAt(null);
-    this.state = 'free'; // before d.end(), so the 'fire' state can't re-show the Omnitrix HUD
+    this.state = 'chapter2'; // before d.end(), so the 'fire' state can't re-show the Omnitrix HUD
     ui.omni(false);
     d.end();
+    // ---- Chapter 2 ----
+    await chapter2(this);
+    // (to be continued: Vilgax's ship, the next morning, new aliens)
+    ui.caption('TO BE CONTINUED…', 'Next: far above the Earth, someone wants the Omnitrix back', 0);
+    await new Promise((r) => setTimeout(r, 4500));
+    ui.hideCaption();
+    this.state = 'free';
     rig.snapBehind(player.yaw);
     await ui.fade(0, 1500);
-    ui.objective('Free roam — head back to camp (Chapter 2 coming soon)');
-    ui.setMarker(V(FIRE.x, this.H(FIRE.x, FIRE.z) + 1.6, FIRE.z));
+    ui.objective('Free roam — Chapter 2 continues soon');
   }
 }
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();
