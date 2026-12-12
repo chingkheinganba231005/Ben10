@@ -438,7 +438,7 @@ export async function heroChoice(story, wrecks) {
     await npcWalk(story, max, kp, 1.6);
     face(max, wreck); max.lookAt(wreck); max.setPose('kneel');
     const mid = kp.clone().lerp(wreck, 0.5), perp = V(-toW.z, 0, toW.x);
-    d.cut(mid.clone().addScaledVector(perp, 2.6).addScaledVector(toW, -0.6).setY(mid.y + 1.3), mid.clone().setY(mid.y + 0.45), 40);
+    d.cut(mid.clone().addScaledVector(perp, 3.4).addScaledVector(toW, -0.9).setY(mid.y + 1.5), mid.clone().addScaledVector(toW, -0.3).setY(mid.y + 0.75), 42);
   } else ots(max, ben, 1);
   max.setExpression('angry', 0.3);
   await d.say('Grandpa Max', "Someone who knows exactly what that watch is. These things aren't from around here… and whoever built them won't stop at three.", max);
