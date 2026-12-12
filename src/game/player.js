@@ -4,6 +4,15 @@ import { clamp, damp, dampAngle } from '../core/noise.js';
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 import { emitHeatblastFlames, lavaUniforms } from '../characters/heatblast.js';
 
+// Per-form movement: walk/sprint speed (m/s), jump speed, acceleration, body radius, camera target height
+export const FORMS = {
+  ben: { walk: 1.9, sprint: 5.6, jump: 6.2, acc: 5.5, r: 0.32, cam: 1.36, turn: 11 },
+  heatblast: { walk: 5.0, sprint: 8.0, jump: 8.2, acc: 7, r: 0.32, cam: 1.75, turn: 13, aims: true },
+  wildmutt: { walk: 4.2, sprint: 9.5, jump: 9.0, acc: 8, r: 0.55, cam: 1.3, turn: 12, lunge: 7 },
+  diamondhead: { walk: 2.6, sprint: 5.2, jump: 5.6, acc: 4.5, r: 0.48, cam: 2.2, turn: 9, aims: true, heavy: true },
+  xlr8: { walk: 6.0, sprint: 30.0, jump: 7.0, acc: 9, r: 0.34, cam: 1.75, turn: 14, fast: true },
+};
+
 export class Player {
   constructor(forms, world, particles, audio) {
     this.forms = forms; // { ben: Character, heatblast: Character }
@@ -67,6 +76,14 @@ export class Player {
   }
 
   get isHeatblast() { return this.formName === 'heatblast'; }
+  get spec() { return FORMS[this.formName] || FORMS.ben; }
+  get isAlien() { return this.formName !== 'ben'; }
+
+  /** Register another Omnitrix form (loaded on demand). */
+  addForm(name, ch) {
+    this.forms[name] = ch; ch.root.visible = this.formName === name;
+    ch.onFootstep = this.forms.ben.onFootstep;
+  }
 
   update(dt, input, rig, t) {
     const c = this.char, hb = this.isHeatblast;
@@ -78,21 +95,22 @@ export class Player {
       if (input.pressed('sprint') && input.device === 'pad') this.sprintToggle = !this.sprintToggle;
       if (mag < 0.1) this.sprintToggle = false;
       const sprint = input.held('sprint') || this.sprintToggle;
-      const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 1.9); // GTA-style: a natural walk by default, hold sprint to run
+      const S = this.spec;
+      const maxSp = sprint ? S.sprint : S.walk; // GTA-style: a natural walk by default, hold sprint to run
       let target = mag < 0.05 ? 0 : mag * maxSp;
       // Turning has angular inertia: fast runners carve wide arcs, and a hard reversal brakes first.
       if (mag > 0.05) {
         const targetYaw = Math.atan2(mv.x, mv.z);
         const diff = wrapAngle(targetYaw - this.yaw);
-        const maxRate = (hb ? 13 : 11) - clamp((this.curSpeed - 1.5) / 4, 0, 1) * (hb ? 6 : 6.5);
+        const maxRate = S.turn - clamp((this.curSpeed - 1.5) / 4, 0, 1) * 6.5 * (S.fast ? 0.6 : 1);
         this.yawRate = damp(this.yawRate, clamp(diff * 9, -maxRate, maxRate), 14, dt);
-        if (Math.abs(diff) > 2.0 && this.curSpeed > 2.2) target *= 0.25;      // plant and pivot
+        if (Math.abs(diff) > 2.0 && this.curSpeed > 2.2 && !S.fast) target *= 0.25;      // plant and pivot
         else target *= 1 - clamp((Math.abs(diff) - 0.6) / 2, 0, 0.45);       // ease off through sharp turns
       } else this.yawRate = damp(this.yawRate, 0, 12, dt);
       this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
       c.turnRate = this.yawRate;
       const prevSp = this.curSpeed;
-      const acc = !this.grounded ? 1.5 : target > this.curSpeed ? (hb ? 7 : 5.5) : 7.5;
+      const acc = !this.grounded ? 1.5 : target > this.curSpeed ? S.acc : 7.5;
       this.curSpeed = damp(this.curSpeed, target, acc, dt);
       c.accel = damp(c.accel || 0, (this.curSpeed - prevSp) / Math.max(dt, 1e-3), 6, dt);
       speed = this.curSpeed;
@@ -100,12 +118,20 @@ export class Player {
       const grip = this.grounded ? 14 : 2.5;
       this.vel.x = damp(this.vel.x, tv.x, grip, dt); this.vel.z = damp(this.vel.z, tv.z, grip, dt);
       if (input.pressed('jump') && this.grounded) {
-        this.vy = hb ? 8.2 : 6.2; this.grounded = false;
+        this.vy = S.jump; this.grounded = false;
+        if (S.lunge) { // Wildmutt pounces forward
+          this.vel.x += Math.sin(this.yaw) * S.lunge; this.vel.z += Math.cos(this.yaw) * S.lunge;
+          c.playAction('pounce', 0.5); this.audio.play('whoosh', { volume: 0.4, rate: 0.8 });
+        }
         if (hb) { this.particles.burst(this.pos, 30, [3, 1.3, 0.3], 4, 0.6, 0.08, 3); this.audio.play('fireball', { volume: 0.3, rate: 1.4 }); }
       }
       // attack (Heatblast fireball)
       this.attackCooldown -= dt;
-      if (hb && input.pressed('attack') && this.attackCooldown <= 0) this.fireball(rig, input.device === 'touch' ? input.lastTap : null);
+      if (input.pressed('attack') && this.attackCooldown <= 0) {
+        const tap = input.device === 'touch' ? input.lastTap : null;
+        if (hb) this.fireball(rig, tap);
+        else if (this.isAlien) this.onAttack?.(this.formName, rig, tap);
+      }
     } else {
       this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
       this.curSpeed = damp(this.curSpeed, 0, 10, dt); this.yawRate = 0; c.turnRate = 0; c.accel = 0;
@@ -117,11 +143,22 @@ export class Player {
       this.vy = Math.max(this.vy, -2.2);
       this.particles.flame(_t.copy(this.pos).setY(this.pos.y - 0.1), 0.8, 0.2);
     }
-    this.pos.x += this.vel.x * dt; this.pos.z += this.vel.z * dt; this.pos.y += this.vy * dt;
-    this.world.resolveCollision(this.pos, 0.32);
+    const R = this.spec.r, steps = Math.max(1, Math.ceil(Math.hypot(this.vel.x, this.vel.z) * dt / 0.25));
+    for (let i = 0; i < steps; i++) {
+      this.pos.x += this.vel.x * dt / steps; this.pos.z += this.vel.z * dt / steps;
+      const bx = this.pos.x, bz = this.pos.z;
+      this.world.resolveCollision(this.pos, R);
+      if (this.spec.fast && (Math.abs(bx - this.pos.x) + Math.abs(bz - this.pos.z)) > 0.02 && this.curSpeed > 10) { // glance off at speed
+        this.curSpeed *= 0.6; this.onBump?.();
+      }
+    }
+    this.pos.y += this.vy * dt;
     const gh = Math.max(this.world.terrain.heightAt(this.pos.x, this.pos.z), this.world.collision.groundAt(this.pos.x, this.pos.z));
     if (this.pos.y <= gh) {
-      if (!this.grounded && this.vy < -6) { c.playAction('land', 0.35); if (hb) this.particles.burst(this.pos, 20, [3, 1.2, 0.3], 3, 0.5, 0.07, 5); }
+      if (!this.grounded && this.vy < -6) {
+        c.playAction('land', 0.35); if (hb) this.particles.burst(this.pos, 20, [3, 1.2, 0.3], 3, 0.5, 0.07, 5);
+        this.onLand?.(this.formName, -this.vy);
+      }
       this.pos.y = gh; this.vy = 0; this.grounded = true;
     } else if (this.pos.y > gh + 0.25) this.grounded = false;
     if (this.grounded && this.pos.y > gh) this.pos.y = gh; // snap down slopes
@@ -150,13 +187,14 @@ export class Player {
     this.aimTarget = null;
     // aim assist: snap onto a burn target close to the line of sight
     let best = 0.12;
-    for (const b of this.world.burnTargets || []) {
-      if (b.burning) continue;
-      _t.subVectors(b.pos, o); const along = _t.dot(d); if (along < 2 || along > 60) continue;
+    const targets = this.aimTargets || this.world.burnTargets || [];
+    for (const b of targets) {
+      if (b.burning || b.alive === false) continue;
+      _t.copy(b.pos).setY(b.pos.y + (b.aimH || 0)).sub(o); const along = _t.dot(d); if (along < 2 || along > 60) continue;
       const off = Math.sqrt(Math.max(0, _t.lengthSq() - along * along)) / along;
       if (off < best) { best = off; this.aimTarget = b; }
     }
-    if (this.aimTarget) return out.copy(this.aimTarget.pos);
+    if (this.aimTarget) return out.copy(this.aimTarget.pos).setY(this.aimTarget.pos.y + (this.aimTarget.aimH || 0));
     const start = Math.max(1, o.distanceTo(this.pos) * 0.9); // skip the stretch between the camera and Heatblast
     for (let s = start; s < 70; s += 0.5) {
       out.copy(o).addScaledVector(d, s);

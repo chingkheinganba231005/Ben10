@@ -12,6 +12,10 @@ const PROFILES = {
   Vilgax: { want: 'm', pick: 1, pitch: 0.05, rate: 0.78 },
   Pilot: { want: 'm', pick: 2, pitch: 1.05, rate: 1.12 },
   Drone: { want: 'm', pick: 2, pitch: 1.75, rate: 1.18 },  // flat, high, quick: a machine
+  Heatblast: { want: 'm', pick: 1, pitch: 0.8, rate: 1.05 },
+  Diamondhead: { want: 'm', pick: 0, pitch: 0.55, rate: 0.92 }, // deep and resonant
+  XLR8: { want: 'm', pick: 2, pitch: 1.3, rate: 1.4 },          // talks as fast as he runs
+  // (Wildmutt can't talk: he gets the roar sound instead)
 };
 
 export class Voice {
@@ -51,7 +55,7 @@ export class Voice {
     if (!this.enabled) return;
     const p = PROFILES[name]; if (!p) return;
     this.stop();
-    const clean = text.replace(/<[^>]+>/g, '').replace(/…/g, '... ').replace(/—/g, ', ').replace(/\b([A-Z]{2,})\b/g, (w) => w.charAt(0) + w.slice(1).toLowerCase());
+    const clean = text.replace(/<[^>]+>/g, '').replace(/\*[^*]*\*/g, ' ').replace(/\([^)]*\)/g, ' ').replace(/…/g, '... ').replace(/—/g, ', ').replace(/\b([A-Z]{2,})\b/g, (w) => w.charAt(0) + w.slice(1).toLowerCase());
     const u = new SpeechSynthesisUtterance(clean);
     const v = this._voiceFor(p); if (v) { u.voice = v; u.lang = v.lang; }
     u.pitch = p.pitch; u.rate = p.rate; u.volume = 0.95;

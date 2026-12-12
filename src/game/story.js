@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { chapter2 } from './chapter2.js';
+import { chapter2b } from './chapter2b.js';
 import { FIRE, RV, TABLE, CRASH, METEOR_TRIGGER, CRASH_RADIUS } from '../world/layout.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -207,6 +208,8 @@ export class Story {
       ui.omni(true, Math.max(0, this.omniTime / 150));
       if (this.state === 'powers' && this.omniTime < 30) this.omniTime = 30; // keep playing until the logs are lit
       if (this.state === 'powers' && this.burned === 0) prompt = ['attack', 'Throw a fireball   ·   hold jump to hover'];
+    } else if (this.ext) { // a chapter's own per-frame logic (see chapter2b.js)
+      const r = this.ext(dt); if (r) prompt = r;
     } else if (this.state === 'free') {
       if (input.pressed('omni')) { g.audio.beep(220, 0.25, 0.1, 'square'); this.bark('Ben', "Come on, come on… it's still recharging. Stupid watch!", player.char); }
     }
@@ -590,8 +593,8 @@ export class Story {
     d.end();
     // ---- Chapter 2 ----
     await chapter2(this);
-    // (to be continued: Vilgax's ship, the next morning, new aliens)
-    ui.caption('TO BE CONTINUED…', 'Next: far above the Earth, someone wants the Omnitrix back', 0);
+    await chapter2b(this);
+    ui.caption('TO BE CONTINUED…', 'Next: XLR8 meets two bullies — and Vilgax\'s drones arrive', 0);
     await new Promise((r) => setTimeout(r, 4500));
     ui.hideCaption();
     this.state = 'free';

@@ -196,6 +196,7 @@ async function load() {
   // test hook: play the Vilgax ship cutscene on its own
   game.extra = []; // characters spawned by tests / one-off scenes, updated every frame
   game.spawnAlien = async (name) => { const m = await import('./characters/aliens.js'); const c = await m.loadAlien(assets, name); scene.add(c.root); game.extra.push(c); return c; };
+  game.debugCh2b = async (from) => { const m = await import('./game/chapter2b.js'); game.story.state = 'chapter2'; await m.chapter2b(game.story, from); };
   game.debugVilgax = async () => { const m = await import('./game/vilgaxship.js'); await m.vilgaxCutscene(game.story, new m.VilgaxShip(game).build()); };
   if (!params.has('noprologue')) {
     setProgress('Charting a course through orbit…');
@@ -304,15 +305,15 @@ function frame(ts = 0) {
     rig.cine.look.set(px + dx * 20, th + 6.0, pz + dz * 20); rig.cine.fov = 55;
     rig.update(dt, null, player.pos);
   } else {
-    rig.update(dt, director.active ? null : input, player.pos, player.isHeatblast ? 1.75 : 1.36, player.char.speed > 0.5, player.yaw);
+    rig.update(dt, director.active ? null : input, player.pos, player.spec.cam, player.char.speed > 0.5, player.yaw);
   }
   if (!seeOn) setSeeThrough(false);
   else if (rig.mode === 'cinematic') setSeeThrough(true, camera.position, rig.cine.look);
-  else setSeeThrough(true, camera.position, _clearLook.copy(player.pos).setY(player.pos.y + (player.isHeatblast ? 1.2 : 1.0)));
+  else setSeeThrough(true, camera.position, _clearLook.copy(player.pos).setY(player.pos.y + player.spec.cam * 0.72));
   if (!inSpace) world.updateSee();
   ui.update(camera, player.pos);
   // Heatblast's aiming reticle (keyboard/pad: screen centre; on touch screens the tap itself aims)
-  const aiming = player.isHeatblast && player.controls && !director.active;
+  const aiming = !!player.spec.aims && player.controls && !director.active;
   const showRet = aiming && input.device !== 'touch';
   if (showRet !== game.reticleOn) { game.reticleOn = showRet; reticle.classList.toggle('hidden', !showRet); }
   if (aiming && (frameNo & 3) === 0) { player.aimPoint(rig, null, _aimP); reticle.classList.toggle('lock', !!player.aimTarget); }

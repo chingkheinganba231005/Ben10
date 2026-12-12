@@ -6,6 +6,7 @@ const FILES = {
   stepLeaves1: 'step_leaves1.mp3', stepLeaves2: 'step_leaves2.mp3', stepDirt1: 'step_dirt1.mp3', stepDirt2: 'step_dirt2.mp3',
   omniTransform: 'omni_transform.mp3', omniBeep1: 'omni_beep1.mp3', omniBeep2: 'omni_beep2.mp3', omniBeep3: 'omni_beep3.mp3',
   rumble: 'meteor_rumble.mp3', whoosh: 'whoosh.mp3',
+  roar: 'roar.mp3', woodBreak: 'wood_break.mp3', rockBreak: 'rock_break.mp3', crystalBreak: 'crystal_break.mp3', crystalShot: 'crystal_shot.mp3',
   plasma1: 'plasma_shot1.mp3', plasma2: 'plasma_shot2.mp3', plasma3: 'plasma_shot3.mp3', plasmaHeavy: 'plasma_heavy.mp3',
   rvEngine: 'rv_engine.wav', rvOff: 'rv_engine_off.mp3', rvBrake: 'rv_brake.mp3', rvDoor: 'rv_door.mp3', shipEngine: 'ship_engine.wav',
 };

@@ -41,6 +41,8 @@ Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid s
 | `omni_transform.mp3`, `omni_beep1-3.mp3` | "50 CC0 Sci-Fi SFX" by rubberduck — OpenGameArt | CC0 |
 | `plasma_shot1-3.mp3`, `plasma_heavy.mp3` | "Sci-Fi Pack Vol 1" by **JC Sounds** (https://opengameart.org/content/jc-sounds-sci-fi-pack-vol-1), trimmed and faded | CC-BY 4.0 — credit: JC Sounds |
 | `meteor_rumble.mp3` | "rumble fx" by cinameng — OpenGameArt | CC0 |
+| `roar.mp3` | "CC0 Deep Monster Roar" — OpenGameArt (trimmed) | CC0 |
+| `wood_break.mp3`, `rock_break.mp3`, `crystal_break.mp3`, `crystal_shot.mp3` | "75 CC0 breaking / falling / hit sfx" — OpenGameArt | CC0 |
 | `whoosh.mp3` | "Air whoosh" by pyranostudios — OpenGameArt | CC0 |
 | `rv_engine.wav`, `rv_engine_off.mp3`, `rv_brake.mp3`, `rv_door.mp3` | "Car Sound Effects Pack" by GGBotNet — OpenGameArt (engine loop trimmed into a seamless loop) | CC0 |
 | `ship_engine.wav` | "Rocket Engine" by theMinesAreShakin — OpenGameArt (made loopable) | CC0 |
