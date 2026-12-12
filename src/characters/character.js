@@ -116,7 +116,8 @@ export class Character {
     // measure and scale to target height
     vrm.scene.updateMatrixWorld(true);
     const headY = new THREE.Vector3(); this.bones.head.getWorldPosition(headY);
-    const natural = headY.y + 0.12; // approx top of head
+    // cartoon models with big heads/hair: measure the real top of the model instead of guessing from the head bone
+    const natural = cfg.fullHeight ? new THREE.Box3().setFromObject(vrm.scene).max.y : headY.y + 0.12;
     const s = cfg.height / natural;
     this.scale = s;
     vrm.scene.scale.setScalar(s);
@@ -414,6 +415,10 @@ export class Character {
     this._rotBone(base, 'head', this.headPitch * 0.6, this.headYaw * 0.6, 0);
 
     // heavier builds: keep the arms clear of the belly
+    if (this.cfg.upright && sitW < 0.99) { // big-headed cartoon bodies: stand a little taller so the head mass sits over the hips
+      const u = this.cfg.upright * (1 - 0.4 * Math.min(1, sp / 4)) * (1 - Math.min(1, sitW));
+      this._rotBone(base, 'spine', -u * 0.45, 0, 0); this._rotBone(base, 'chest', -u * 0.35, 0, 0); this._rotBone(base, 'neck', -u * 0.4, 0, 0);
+    }
     if (this.cfg.armOut) { this._rotBone(base, 'leftUpperArm', 0, 0, this.cfg.armOut); this._rotBone(base, 'rightUpperArm', 0, 0, -this.cfg.armOut); }
 
     // ---------- write bones ----------

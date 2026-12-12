@@ -143,7 +143,7 @@ async function load() {
   await world.build(setProgress);
   setProgress('Waking up Ben, Gwen and Grandpa Max…');
   const [benV, gwenV, maxV, hbV, animLib] = await Promise.all([
-    assets.vrm('base_male.vrm'), assets.vrm('gwen_base.vrm'), assets.vrm('base_male.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
+    assets.vrm('base_male.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('base_male.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
   ]);
   Character.lib = animLib;
   const ben = new Character(benV, {
@@ -156,16 +156,7 @@ async function load() {
       { match: 'Shoes', color: 0x2a2a2a, opts: { lo: 0.35, hi: 1.25 } },
     ],
   });
-  const gwen = new Character(gwenV, {
-    name: 'Gwen', height: 1.36, headScale: 1.0, anim: { idle: 'Idle_Loop' },
-    look: [
-      { match: 'Hair', color: 0xd8592a, opts: { lo: 0.38, hi: 1.15 } },
-      { match: 'Tops', color: 0x3d8ee0, opts: { lo: 0.5, hi: 1.05 } },
-      { match: 'Accessory', hide: true },
-      { match: 'Bottoms', color: 0xece6da, opts: { lo: 0.6, hi: 1.0 } },
-      { match: 'Shoes', color: 0x3a6fb0, opts: { lo: 0.45, hi: 1.1 } },
-    ],
-  });
+  const gwen = new Character(gwenV, { name: 'Gwen', height: 1.38, fullHeight: true, upright: 0.22, anim: { idle: 'Idle_Loop' } });
   const max = new Character(maxV, {
     name: 'Grandpa Max', height: 1.82, headScale: 1.02, bodyScale: [1.12, 1.0, 1.1], belly: 0.11, armOut: 0.16,
     look: [
