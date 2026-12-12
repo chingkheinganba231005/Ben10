@@ -508,8 +508,15 @@ export class Story {
     const { world, ui } = this.g;
     if (target && !target.burning && this.state === 'powers') {
       target.burning = true;
-      target.fire = world.addFire(target.pos.clone(), 1.0, 1.2);
-      target.obj.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.25); o.material.emissive?.setHex(0x601000); } });
+      // flames along the whole trunk, not one bonfire in the middle
+      const o = target.obj, ry = o.rotation.y; o.rotation.y = 0; o.updateMatrixWorld(true);
+      const bb = new THREE.Box3().setFromObject(o); o.rotation.y = ry; o.updateMatrixWorld(true);
+      const lx = bb.max.x - bb.min.x, lz = bb.max.z - bb.min.z, len = Math.max(lx, lz);
+      const ax = lx > lz ? new THREE.Vector3(Math.cos(ry), 0, -Math.sin(ry)) : new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
+      const c = bb.getCenter(new THREE.Vector3()).sub(o.position).applyAxisAngle(new THREE.Vector3(0, 1, 0), ry).add(o.position);
+      target.fires = [-0.32, 0, 0.32].map((u, i) => { const f = world.addFire(c.clone().addScaledVector(ax, u * len).setY(target.pos.y), i === 1 ? 0.9 : 0.6, 0.7); f.smoky = true; return f; });
+      target.fire = target.fires[1];
+      target.obj.traverse((o) => { if (o.isMesh) o.material = world.charMaterial(o.material); }); // blackened wood with glowing ember cracks
       world.terrain.scorch(target.pos.x, target.pos.z, 3.5, 1);
       this.burned++;
       ui.objective(`Test your powers: torch the fallen logs (${this.burned}/${world.burnTargets.length})`);

@@ -176,13 +176,13 @@ export class Particles {
       color: [2.6, 1.5, 0.55], color2: [1.4, 0.22, 0.03], alpha: [0.9, 0.0], drag: 1.2, buoyancy: 1.6, spin: 2, turb: 1.4,
     });
   }
-  smokePuff(pos, intensity = 1, dark = 0.12) {
+  smokePuff(pos, intensity = 1, dark = 0.12, alpha = 0.35) {
     const r = () => (Math.random() - 0.5) * 2;
     this.smoke.spawn({
       pos: { x: pos.x + r() * 0.2, y: pos.y, z: pos.z + r() * 0.2 },
       vel: { x: r() * 0.2, y: 0.6 + Math.random() * 0.5, z: r() * 0.2 },
       life: 3.5 + Math.random() * 2.5, size: [0.6 * intensity, 3.2 * intensity],
-      color: [dark, dark, dark * 1.05], color2: [dark * 1.6, dark * 1.6, dark * 1.8], alpha: [0.35, 0.0], drag: 0.4, buoyancy: 0.25, spin: 0.6, turb: 0.4,
+      color: [dark, dark, dark * 1.05], color2: [dark * 1.6, dark * 1.6, dark * 1.8], alpha: [alpha, 0.0], drag: 0.4, buoyancy: 0.25, spin: 0.6, turb: 0.4,
     });
   }
   ember(pos, speed = 1) {

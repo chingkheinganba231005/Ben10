@@ -10,6 +10,7 @@ import { mulberry32 } from '../core/noise.js';
 
 export class World {
   constructor(scene, renderer, assets, quality) {
+    this.charTime = { value: 0 };
     this.scene = scene; this.assets = assets; this.quality = quality;
     this.colliders = [];
     this.collision = new CollisionWorld(this.colliders);
@@ -204,6 +205,7 @@ export class World {
   }
 
   update(dt, t, viewPos, focus, particles) {
+    this.charTime.value = t;
     this.t = t;
     windUniforms.uTime.value = t;
     this.terrain.uniforms.uTime.value = t;
@@ -228,7 +230,7 @@ export class World {
         while (f.acc > 1) {
           f.acc -= 1;
           particles.flame(f.pos, f.kind === 'camp' ? 0.85 : 1.4 * f.intensity, f.kind === 'camp' ? 0.25 : 0.9 * f.scale);
-          if (Math.random() < 0.12) particles.smokePuff(_v.copy(f.pos).setY(f.pos.y + (f.kind === 'camp' ? 1.0 : 2.0)), f.kind === 'camp' ? 0.8 : 1.6);
+          if (Math.random() < (f.smoky ? 0.4 : 0.12)) particles.smokePuff(_v.copy(f.pos).setY(f.pos.y + (f.kind === 'camp' ? 1.0 : f.smoky ? 0.9 + Math.random() * 1.2 : 2.0)).add(f.smoky ? _v2.set((Math.random() - 0.5) * 1.6, 0, (Math.random() - 0.5) * 1.6) : _v2.set(0, 0, 0)), f.kind === 'camp' ? 0.8 : 1.6, f.smoky ? 0.3 : 0.12, f.smoky ? 0.55 : 0.35);
           if (Math.random() < 0.08) particles.ember(f.pos, f.kind === 'camp' ? 1 : 1.6);
         }
       }
@@ -239,6 +241,33 @@ export class World {
 
   /** After the camera has moved: swap trees/rocks that block the view to their dissolving variants. */
   updateSee() { this.forest.updateSee(); for (const s of this.scatters) s.updateSee(); }
+
+  /** A charred, still-smouldering version of a material: blackened wood with glowing ember cracks that breathe. */
+  charMaterial(src) {
+    const m = src.clone();
+    m.color = new THREE.Color(0x2a221c); m.roughness = 1; m.metalness = 0;
+    if (m.emissive) m.emissive.setHex(0x000000);
+    const T = this.charTime;
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uCharT = T;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCharP;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCharP = position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vCharP; uniform float uCharT;
+        float chH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+        float chN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(chH(i), chH(i + vec3(1,0,0)), f.x), mix(chH(i + vec3(0,1,0)), chH(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(chH(i + vec3(0,0,1)), chH(i + vec3(1,0,1)), f.x), mix(chH(i + vec3(0,1,1)), chH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { vec3 q = vCharP * 14.0; float n = chN(q) * 0.6 + chN(q * 2.3) * 0.4;
+          float crack = smoothstep(0.022, 0.0, abs(n - 0.5)) * smoothstep(0.45, 0.65, chN(vCharP * 2.0 + 7.0)); // thin glowing veins, in patches
+          float breathe = 0.55 + 0.45 * sin(uCharT * 2.3 + chN(q * 0.5) * 12.0);
+          diffuseColor.rgb *= mix(0.45, 1.1, chN(q * 3.1)) * (1.0 - 0.7 * crack); // scaly char: darker and lighter flakes
+          totalEmissiveRadiance += vec3(1.0, 0.3, 0.04) * crack * breathe * 1.6; }`);
+    };
+    m.customProgramCacheKey = () => 'char';
+    return m;
+  }
 
   addFire(pos, intensity = 1, scale = 1) {
     const f = { pos: pos.clone(), intensity, scale, kind: 'wild' };
@@ -252,4 +281,4 @@ export class World {
     if (r > 140) { pos.x *= 140 / r; pos.z = (pos.z + 40) * 140 / r - 40; }
   }
 }
-const _v = new THREE.Vector3();
+const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
