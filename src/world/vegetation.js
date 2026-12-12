@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { footprint } from './collide.js';
 import { simplify } from './lod.js';
+import { addSeeThrough } from './seethrough.js';
 import { Tree } from '@dgreenheck/ez-tree';
 import { mulberry32, fbm } from '../core/noise.js';
 import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, ROAD_EXT, RV, distToPolyline, BURN_TARGETS } from './layout.js';
@@ -64,6 +65,7 @@ function makeTreeVariant(v, lod) {
   // fake subsurface: brighten back-lit leaves a touch
   addWind(bark, { strength: 0.4 });
   addWind(leaves, { leaves: true, strength: 0.9 });
+  addSeeThrough(bark); addSeeThrough(leaves);
   const s = v.scale;
   const bg = t.branchesMesh.geometry.clone(); bg.scale(s, s, s);
   const lg = t.leavesMesh.geometry.clone(); lg.scale(s, s, s);
@@ -154,55 +156,37 @@ export class Forest {
 
   /** Re-bucket trees into the near/far LOD sets when the viewer moved enough. */
   update(viewPos, force = false) {
-    if (!force && viewPos.distanceToSquared(this._last) < 16 && this._clearVer === viewClear.ver) return;
-    this._last.copy(viewPos); this._clearVer = viewClear.ver;
+    if (!force && viewPos.distanceToSquared(this._last) < 36) return;
+    this._last.copy(viewPos);
     const counts = this.meshes.map(() => ({ hi: 0, lo: 0, fa: 0 }));
     const nd2 = this.nearDist * this.nearDist, md2 = this.midDist ** 2, fd2 = this.farDist ** 2;
     for (const t of this.trees) {
       if (t.hidden) continue;
       const d2 = (t.x - viewPos.x) ** 2 + (t.z - viewPos.z) ** 2;
       if (d2 > fd2) continue; // lost in the night fog anyway
-      if (viewClear.on && d2 < 900) { const v = this.variants[t.v].high; if (blocksView(t.x, t.z, v.crownR * t.s, t.y, t.y + v.crownY1 * t.s)) continue; }
       const m = this.meshes[t.v], c = counts[t.v];
-      this._q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, t.rot);
-      this._s.setScalar(t.s); this._p.set(t.x, t.y, t.z);
-      this._m.compose(this._p, this._q, this._s);
-      if (d2 < nd2) { m.hiB.setMatrixAt(c.hi, this._m); m.hiL.setMatrixAt(c.hi, this._m); c.hi++; }
-      else if (d2 < md2) { m.loB.setMatrixAt(c.lo, this._m); m.loL.setMatrixAt(c.lo, this._m); c.lo++; }
-      else { m.faB.setMatrixAt(c.fa, this._m); m.faL.setMatrixAt(c.fa, this._m); c.fa++; }
+      if (!t.mat) { // matrices are static: compose once
+        this._q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, t.rot);
+        this._s.setScalar(t.s); this._p.set(t.x, t.y, t.z);
+        t.mat = new Float32Array(this._m.compose(this._p, this._q, this._s).elements);
+      }
+      if (d2 < nd2) { m.hiB.instanceMatrix.array.set(t.mat, c.hi * 16); m.hiL.instanceMatrix.array.set(t.mat, c.hi * 16); c.hi++; }
+      else if (d2 < md2) { m.loB.instanceMatrix.array.set(t.mat, c.lo * 16); m.loL.instanceMatrix.array.set(t.mat, c.lo * 16); c.lo++; }
+      else { m.faB.instanceMatrix.array.set(t.mat, c.fa * 16); m.faL.instanceMatrix.array.set(t.mat, c.fa * 16); c.fa++; }
     }
     this.meshes.forEach((m, i) => {
-      m.hiB.count = m.hiL.count = counts[i].hi; m.loB.count = m.loL.count = counts[i].lo; m.faB.count = m.faL.count = counts[i].fa;
-      for (const k of ['hiB', 'hiL', 'loB', 'loL', 'faB', 'faL']) m[k].instanceMatrix.needsUpdate = true;
+      const n = { hiB: counts[i].hi, hiL: counts[i].hi, loB: counts[i].lo, loL: counts[i].lo, faB: counts[i].fa, faL: counts[i].fa };
+      for (const k in n) uploadCount(m[k], n[k]);
     });
   }
 
   setTint(burnColor) { for (const v of this.variants) { v.high.leaves.color.lerp(burnColor, 0.0); } }
 }
 
-// ---------- camera clearance: during cutscenes, foliage between the camera and its subject is hidden ----------
-export const viewClear = { on: false, cam: new THREE.Vector3(), look: new THREE.Vector3(), ver: 0 };
-const _lastClear = { cam: new THREE.Vector3(1e9, 0, 0), look: new THREE.Vector3() };
-/** Call each frame: on=true in cinematic mode. Bumps `ver` when the shot changed enough to re-bucket. */
-export function setViewClear(on, cam, look) {
-  if (!on) { if (viewClear.on) { viewClear.on = false; viewClear.ver++; } return; }
-  viewClear.cam.copy(cam); viewClear.look.copy(look);
-  if (!viewClear.on || cam.distanceToSquared(_lastClear.cam) > 0.36 || look.distanceToSquared(_lastClear.look) > 1) {
-    viewClear.on = true; viewClear.ver++; _lastClear.cam.copy(cam); _lastClear.look.copy(look);
-  }
-}
-/** Does a vertical cylinder (x, z, radius r, y0..y1) block the view from the camera to its subject? */
-export function blocksView(x, z, r, y0, y1) {
-  if (!viewClear.on) return false;
-  const a = viewClear.cam, b = viewClear.look;
-  const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1e-6;
-  let k = ((x - a.x) * dx + (z - a.z) * dz) / L2;
-  if (k < -0.08 || k > 0.92) return Math.hypot(x - a.x, z - a.z) < r + 0.4; // behind the camera / past the subject
-  k = Math.max(0, k);
-  const px = a.x + dx * k, pz = a.z + dz * k;
-  if (Math.hypot(x - px, z - pz) > r + 0.3) return false;
-  const y = a.y + (b.y - a.y) * k; // height of the line of sight there
-  return y > y0 - 0.3 && y < y1 + 0.3;
+// upload only the used part of an instance buffer
+function uploadCount(im, n) {
+  im.count = n; const a = im.instanceMatrix;
+  a.clearUpdateRanges(); if (n > 0) { a.addUpdateRange(0, n * 16); a.needsUpdate = true; }
 }
 
 // ---------- grass: GPU-placed blades that wrap around the viewer ----------
@@ -349,6 +333,7 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
       colliders.push(c);
     }
   }
+  for (const m of meshes) for (const mat of [].concat(m.material)) addSeeThrough(mat);
   const parts = meshes.map((m) => {
     const mk = (geo, cast) => {
       const im = new THREE.InstancedMesh(geo, m.material, Math.max(1, xforms.length));
@@ -361,27 +346,20 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
   const world = xforms.map((x) => parts.map((p) => x.clone().multiply(p.local)));
   const last = new THREE.Vector3(1e9, 0, 0);
   const n2 = near * near, f2 = far * far;
-  // rough footprint radius / height of each instance, for cutscene camera clearance
-  const box = new THREE.Box3();
-  for (const m of meshes) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld)); }
-  const ext = box.getSize(new THREE.Vector3());
-  const sc = xforms.map((x) => new THREE.Vector3().setFromMatrixScale(x).x);
-  let ver = -1;
   return {
     parts, xforms,
     update(view, force = false) {
-      if (!force && view.distanceToSquared(last) < 9 && ver === viewClear.ver) return;
-      last.copy(view); ver = viewClear.ver;
+      if (!force && view.distanceToSquared(last) < 16) return;
+      last.copy(view);
       let hi = 0, lo = 0;
       for (let i = 0; i < pos.length; i++) {
         const d2 = (pos[i].x - view.x) ** 2 + (pos[i].z - view.z) ** 2;
         if (d2 > f2) continue;
-        if (viewClear.on && d2 < 400 && ext.y * sc[i] > 0.7 && blocksView(pos[i].x, pos[i].z, Math.max(ext.x, ext.z) * 0.45 * sc[i], pos[i].y, pos[i].y + ext.y * sc[i])) continue;
         const useHi = d2 < n2;
-        for (let k = 0; k < parts.length; k++) (useHi ? parts[k].hi : parts[k].lo).setMatrixAt(useHi ? hi : lo, world[i][k]);
+        for (let k = 0; k < parts.length; k++) (useHi ? parts[k].hi : parts[k].lo).instanceMatrix.array.set(world[i][k].elements, (useHi ? hi : lo) * 16);
         if (useHi) hi++; else lo++;
       }
-      for (const p of parts) { p.hi.count = hi; p.lo.count = lo; p.hi.instanceMatrix.needsUpdate = true; p.lo.instanceMatrix.needsUpdate = true; }
+      for (const p of parts) { uploadCount(p.hi, hi); uploadCount(p.lo, lo); }
     },
   };
 }

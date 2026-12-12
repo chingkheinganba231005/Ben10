@@ -21,7 +21,7 @@ import { UI } from './game/ui.js';
 import { Director } from './game/director.js';
 import { Story } from './game/story.js';
 import { Prologue } from './game/prologue.js';
-import { setViewClear } from './world/vegetation.js';
+import { setSeeThrough } from './world/seethrough.js';
 
 // ------------------------------------------------------------------ quality
 const params = new URLSearchParams(location.search);
@@ -72,6 +72,11 @@ const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.
 // bloom is a soft glow: on mobile presets it runs at half resolution (a quarter of the pixels)
 const bloomSetSize = bloom.setSize.bind(bloom);
 bloom.setSize = (w, h) => bloomSetSize(Math.max(1, Math.round(w * (preset.bloom ?? 1))), Math.max(1, Math.round(h * (preset.bloom ?? 1))));
+// a single NaN/Inf pixel (half-float overflow on mobile GPUs) would smear through the bloom mips and blank the screen
+bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace(
+  'vec4 texel = texture2D( tDiffuse, vUv );',
+  'vec4 texel = texture2D( tDiffuse, vUv ); texel.rgb = (any(isnan(texel.rgb)) || any(isinf(texel.rgb))) ? vec3(0.0) : min(texel.rgb, vec3(48.0));');
+bloom.materialHighPassFilter.needsUpdate = true;
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const grade = new ShaderPass({
@@ -227,6 +232,7 @@ function frame() {
   // resize at the start of a frame, right before rendering: resizing the canvas clears it, and doing it
   // after the frame was drawn showed a black frame (the start-up / cutscene flicker)
   if (sizeDirty) { sizeDirty = false; applySize(); }
+  else if (scaleDirty) { scaleDirty = false; applyRenderScale(); }
   if (++frameNo % (preset.shadowEvery || 1) === 0) renderer.shadowMap.needsUpdate = true;
   // test hooks: game.paused freezes time; game.step advances exactly one fixed step while paused (frame-by-frame capture)
   let dt = Math.min(clock.getDelta(), DT_MAX);
@@ -253,11 +259,9 @@ function frame() {
   lavaUniforms.uTime.value = t;
 
   focus.copy(game.focusOverride || player.pos);
-  // keep foliage out of the line of sight: in cutscenes, between the camera and what it frames;
-  // in play, between the camera and Ben
-  if (rig.mode === 'cinematic' && !game.titleCam) setViewClear(true, rig.cine.pos, rig.cine.look);
-  else if (!game.titleCam) setViewClear(true, camera.position, _clearLook.copy(player.pos).setY(player.pos.y + 1.2));
-  else setViewClear(false);
+  // trees/rocks between the camera and its subject dissolve (GPU dither): in cutscenes, what the shot frames;
+  // in play, Ben (set again after the camera has moved this frame, below)
+  const seeOn = !game.titleCam && !inSpace;
   if (!inSpace) world.update(dt, t, camera.position, focus, particles);
   // night ambience: crickets everywhere, the crackle of the campfire when you're near it
   if (game.started && audio.ready) {
@@ -278,6 +282,9 @@ function frame() {
   } else {
     rig.update(dt, director.active ? null : input, player.pos, player.isHeatblast ? 1.75 : 1.36, player.char.speed > 0.5, player.yaw);
   }
+  if (!seeOn) setSeeThrough(false);
+  else if (rig.mode === 'cinematic') setSeeThrough(true, camera.position, rig.cine.look);
+  else setSeeThrough(true, camera.position, _clearLook.copy(player.pos).setY(player.pos.y + (player.isHeatblast ? 1.2 : 1.0)));
   ui.update(camera, player.pos);
   // Heatblast's aiming reticle (keyboard/pad: screen centre; on touch screens the tap itself aims)
   const aiming = player.isHeatblast && player.controls && !director.active;
@@ -293,8 +300,10 @@ function frame() {
   const rawDt = Math.max(clock.elapsedTime - lastT, 1e-3); lastT = clock.elapsedTime;
   fpsAvg = fpsAvg * 0.95 + (1 / rawDt) * 0.05;
   const floor = Math.min(basePR(), preset.floor);
-  if (fpsAvg < 40 && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 2.5) { pixelRatio = Math.max(floor, pixelRatio - 0.1); sizeDirty = true; lowTime = 0; } }
-  else if (fpsAvg > 56 && pixelRatio < basePR() - 0.01) { highTime += rawDt; if (highTime > 4) { pixelRatio = Math.min(basePR(), pixelRatio + 0.1); sizeDirty = true; highTime = 0; } }
+  // only the internal buffers change size (the canvas never resizes, so no blank frames); steps are rare and
+  // going back up needs a long stretch of headroom so it can't bounce between two sizes
+  if (fpsAvg < 40 && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 4) { pixelRatio = Math.max(floor, pixelRatio - 0.15); scaleDirty = true; lowTime = 0; downs++; } }
+  else if (fpsAvg > 57 && pixelRatio < basePR() - 0.01 && downs < 3) { highTime += rawDt; if (highTime > 12) { pixelRatio = Math.min(basePR(), pixelRatio + 0.15); scaleDirty = true; highTime = 0; } }
   else { lowTime = 0; highTime = 0; }
   if (fpsEl && (fpsTick += rawDt) > 0.5) {
     fpsTick = 0;
@@ -304,7 +313,7 @@ function frame() {
 }
 
 // ------------------------------------------------------------------ graphics presets
-let lastT = 0, highTime = 0, fpsTick = 0, sizeDirty = false;
+let lastT = 0, highTime = 0, fpsTick = 0, sizeDirty = false, scaleDirty = false, downs = 0;
 const fpsEl = showFps ? Object.assign(document.body.appendChild(document.createElement('div')), { id: 'fpsMeter' }) : null;
 function applyPreset(name) {
   presetName = name; preset = PRESETS[name]; store.set('ben10.gfx', name);
@@ -334,8 +343,11 @@ fpsBtn.addEventListener('click', () => { store.set('ben10.fps', showFps ? '0' : 
 gfxBtn.addEventListener('click', () => applyPreset(PRESET_ORDER[(PRESET_ORDER.indexOf(presetName) + 1) % PRESET_ORDER.length]));
 
 function applySize() {
-  renderer.setPixelRatio(pixelRatio);
+  renderer.setPixelRatio(basePR());
   renderer.setSize(innerWidth, innerHeight);
+  applyRenderScale();
+}
+function applyRenderScale() {
   composer.setPixelRatio(pixelRatio);
   composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
