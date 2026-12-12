@@ -36,11 +36,11 @@ export class Director {
       if (this.input.rawHeld('skip')) { if (!this.skipStart) this.skipStart = now; } else this.skipStart = 0;
       if (this.skipStart && now - this.skipStart > 600 && !this.skipping) { this.skipStart = 0; this.skip(); }
     }
-    for (let i = this.tweens.length - 1; i >= 0; i--) {
-      const tw = this.tweens[i];
+    for (const tw of this.tweens.slice()) { // (a tween may start a cut that cancels camera moves)
+      if (!this.tweens.includes(tw)) continue;
       tw.t = Math.min(1, tw.t + dt / tw.dur);
       tw.fn(tw.ease(tw.t));
-      if (tw.t >= 1) { this.tweens.splice(i, 1); tw.resolve(); }
+      if (tw.t >= 1) { const i = this.tweens.indexOf(tw); if (i >= 0) this.tweens.splice(i, 1); tw.resolve(); }
     }
     for (let i = this.waits.length - 1; i >= 0; i--) {
       if (this.time >= this.waits[i].until) { const w = this.waits[i]; this.waits.splice(i, 1); w.resolve(); }
@@ -62,35 +62,41 @@ export class Director {
     return new Promise((resolve) => this.waits.push({ until: this.time + sec, resolve }));
   }
 
-  tween(dur, fn, e = 'inOut') {
+  tween(dur, fn, e = 'inOut', cam = false) {
     if (this.skipping || dur <= 0) { fn(1); return Promise.resolve(); }
-    return new Promise((resolve) => this.tweens.push({ t: 0, dur, fn, ease: ease[e] || ease.inOut, resolve }));
+    return new Promise((resolve) => this.tweens.push({ t: 0, dur, fn, ease: ease[e] || ease.inOut, resolve, cam }));
   }
+
+  /** A new shot replaces any camera move still running (so a late orbit can't drag the camera off the cut). */
+  _stopCamera() { this.tweens = this.tweens.filter((tw) => { if (tw.cam) { tw.resolve(); return false; } return true; }); }
 
   /** Instant camera cut. */
   cut(pos, look, fov = 50) {
+    this._stopCamera();
     this.rig.cine.pos.copy(pos); this.rig.cine.look.copy(look); this.rig.cine.fov = fov;
     this.rig.camera.fov = fov; this.rig.camera.updateProjectionMatrix();
   }
 
   /** Smooth camera move (optionally along a curve through `via`). */
   move(pos, look, dur, { fov, via, e = 'inOut' } = {}) {
+    this._stopCamera();
     const p0 = this.rig.cine.pos.clone(), l0 = this.rig.cine.look.clone(), f0 = this.rig.cine.fov;
     const curve = via ? new THREE.CatmullRomCurve3([p0, ...via, pos.clone()]) : null;
     return this.tween(dur, (k) => {
       if (curve) curve.getPoint(k, this.rig.cine.pos); else this.rig.cine.pos.lerpVectors(p0, pos, k);
       this.rig.cine.look.lerpVectors(l0, look, k);
       if (fov) this.rig.cine.fov = f0 + (fov - f0) * k;
-    }, e);
+    }, e, true);
   }
 
   /** Orbit around a point. */
   orbit(center, radius, height, a0, a1, dur, lookOffset = new THREE.Vector3()) {
+    this._stopCamera();
     return this.tween(dur, (k) => {
       const a = a0 + (a1 - a0) * k;
       this.rig.cine.pos.set(center.x + Math.sin(a) * radius, center.y + height, center.z + Math.cos(a) * radius);
       this.rig.cine.look.copy(center).add(lookOffset);
-    }, 'linear');
+    }, 'linear', true);
   }
 
   async say(name, text, speaker, { auto = 0 } = {}) {
