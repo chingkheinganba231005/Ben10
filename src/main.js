@@ -198,6 +198,7 @@ async function load() {
   game.updaters = new Set();
   game.extra = []; // characters spawned by tests / one-off scenes, updated every frame
   game.spawnAlien = async (name) => { const m = await import('./characters/aliens.js'); const c = await m.loadAlien(assets, name); scene.add(c.root); game.extra.push(c); return c; };
+  game.debugCh2c = async (part) => { const m = await import('./game/chapter2c.js'); game.story.state = 'ch2b'; game.world.setDay(1); const fx = { debris: new (await import('./game/chapter2b.js')).Debris(game.world.scene, game.world.terrain) }; game.updaters.add((dt) => fx.debris.update(dt)); game.story._fx = fx; await m.preload(game); if (part === 'bullies') { await (await import('./game/chapter2b.js')).loadAliens(game); game.player.setForm('xlr8'); game.story.omniTime = 120; await m.bullies(game.story, fx); } else if (part === 'hero') await m.heroChoice(game.story, []); else await m.chapter2c(game.story); };
   game.debugCh2b = async (from) => { const m = await import('./game/chapter2b.js'); game.story.state = 'chapter2'; await m.chapter2b(game.story, from); };
   game.debugVilgax = async () => { const m = await import('./game/vilgaxship.js'); await m.vilgaxCutscene(game.story, new m.VilgaxShip(game).build()); };
   if (!params.has('noprologue')) {

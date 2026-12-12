@@ -8,8 +8,8 @@ import { makeHoloTexture } from '../characters/omnitrix.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const SPOT = new THREE.Vector2(-27, -50);   // a bend in the trail, out of sight of the camp
-const LABEL = { wildmutt: 'WILDMUTT', diamondhead: 'DIAMONDHEAD', xlr8: 'XLR8' };
-const COLOR = { wildmutt: [3, 1.4, 0.3], diamondhead: [0.6, 3, 2.4], xlr8: [0.5, 1.8, 3.2] };
+export const LABEL = { wildmutt: 'WILDMUTT', diamondhead: 'DIAMONDHEAD', xlr8: 'XLR8', heatblast: 'HEATBLAST' };
+export const COLOR = { wildmutt: [3, 1.4, 0.3], diamondhead: [0.6, 3, 2.4], xlr8: [0.5, 1.8, 3.2], heatblast: [3, 1.2, 0.3] };
 
 /** Load the three new forms and register them with the player (hidden until used). */
 export function loadAliens(g) {
@@ -25,7 +25,7 @@ export function loadAliens(g) {
 }
 
 /** Run `fn(dt)` every frame from the story's update until it returns { done }. Its { prompt } shows a button hint. */
-function every(story, fn) {
+export function every(story, fn) {
   return new Promise((res) => {
     story.ext = (dt) => {
       const r = fn(dt) || {};
@@ -37,7 +37,7 @@ function every(story, fn) {
 
 // ------------------------------------------------------------------ props & effects
 /** Flying chunks (wood chips, rock and crystal shards) with gravity, a bounce and a fade. */
-class Debris {
+export class Debris {
   constructor(scene, terrain) { this.scene = scene; this.terrain = terrain; this.list = []; }
   spawn(pos, n, mat, size = 0.12, speed = 6, geo = null) {
     const G = geo || new THREE.BoxGeometry(1, 0.6, 0.8);
@@ -98,7 +98,7 @@ function clearAngle(g, c, yaw, dist, h, front = false) {
   for (const off of front ? [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3] : [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) if (tryYaw(yaw + off)) return yaw + off;
   return yaw;
 }
-function clearCut(g, c, yaw, dist, h, lookH, fov = 40, front = true) {
+export function clearCut(g, c, yaw, dist, h, lookH, fov = 40, front = true) {
   const a = clearAngle(g, c, yaw, dist, h, front);
   g.director.cut(V(c.x + Math.sin(a) * dist, c.y + h, c.z + Math.cos(a) * dist), c.clone().setY(c.y + lookH), fov);
 }
@@ -107,6 +107,7 @@ function clearCut(g, c, yaw, dist, h, lookH, fov = 40, front = true) {
 export async function chapter2b(story, from = null) {
   const g = story.g;
   const aliensP = loadAliens(g).catch((e) => { console.error(e); return null; });
+  import('./chapter2c.js').then((m) => m.preload(g)).catch((e) => console.error(e));
   const order = ['wildmutt', 'diamondhead', 'xlr8'];
   if (!from) { await morning(story); await sneak(story); }
   else { // (testing) jump straight to one of the trials
@@ -207,10 +208,11 @@ async function trial(story, name, fx) {
   await transformTo(story, name);
   const test = { wildmutt: wildmuttTest, diamondhead: diamondheadTest, xlr8: xlr8Test }[name];
   await test(story, fx);
+  if (name === 'xlr8') await (await import('./chapter2c.js')).bullies(story, fx); // still XLR8: payback time
   await timeoutBack(story, name);
 }
 
-async function transformTo(story, name) {
+export async function transformTo(story, name) {
   const g = story.g, { director: d, ui, player, audio, world, particles, omnitrix, input, rig } = g;
   const ben = player.char;
   ui.objective(null); ui.prompt(null);
@@ -236,7 +238,7 @@ async function transformTo(story, name) {
   const a = player.char;
   L.intensity = 0;
   particles.burst(V(bp.x, bp.y + 1, bp.z), 120, COLOR[name], 8, 1.2, 0.1, 3);
-  const far = { wildmutt: 3.6, diamondhead: 6.0, xlr8: 4.2 }[name], h = player.spec.cam;
+  const far = { wildmutt: 3.6, diamondhead: 6.0, xlr8: 4.2, heatblast: 4.4 }[name], h = player.spec.cam;
   clearCut(g, bp, player.yaw + 0.15, far, h * 0.75, h * 0.6, 40);
   ui.toast(LABEL[name] + '!');
   if (name === 'wildmutt') {
@@ -248,6 +250,11 @@ async function transformTo(story, name) {
     a.setPose('hero'); audio.play('crystalBreak', { volume: 0.6, rate: 0.7 });
     await d.wait(1.0);
     await d.say('Diamondhead', "Whoa. I'm made of crystal! Rock-hard AND good-looking.", a);
+    a.setPose(null);
+  } else if (name === 'heatblast') {
+    a.setPose('hero'); audio.play('flameRoar', { volume: 0.7 });
+    await d.wait(0.8);
+    await d.say('Heatblast', "Remember me? Time to turn these tin cans into toasters!", a);
     a.setPose(null);
   } else {
     a.setPose('hero'); audio.play('whoosh', { volume: 0.6, rate: 1.4 });
@@ -261,7 +268,7 @@ async function transformTo(story, name) {
   audio.startMusic('action'); audio.setMusicMood('action');
 }
 
-async function timeoutBack(story, name) {
+export async function timeoutBack(story, name) {
   const g = story.g, { director: d, ui, player, audio, particles, omnitrix, rig } = g;
   // the warning beeps, then the flash back to Ben
   g.omnitrix.setState('timeout');
@@ -285,6 +292,7 @@ async function timeoutBack(story, name) {
     wildmutt: "Ha! A dog with no eyes and he still found everything. Gross… but awesome. Next!",
     diamondhead: "Crystal guy can smash boulders. That is SO going on my list. Who's next?",
     xlr8: "Ugh, the watch is red again. Doesn't matter — that was the best morning EVER.",
+    heatblast: "Three robots, zero problems. Okay… maybe one problem. Who sent them?",
   };
   await d.say('Ben', lines[name], ben);
   ben.clearExpression();
@@ -295,7 +303,7 @@ async function timeoutBack(story, name) {
 
 // ------------------------------------------------------------------ power tests
 /** Common per-frame bits while transformed: the Omnitrix timer and the debris. */
-function tick(story, fx, dt) {
+export function tick(story, fx, dt) {
   story.omniTime = Math.max(20, story.omniTime - dt); // never times out mid-test
   story.g.ui.omni(true, story.omniTime / 120, story.omniLabel);
 }

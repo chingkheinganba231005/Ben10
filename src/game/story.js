@@ -247,7 +247,9 @@ export class Story {
   async bark(name, text, speaker) {
     const { ui } = this.g;
     this._barkId = (this._barkId || 0) + 1; const id = this._barkId;
-    ui.say(name, text, { speaker, auto: 2200 }).then(() => { if (this._barkId === id) ui.hideDialog(); });
+    const p = ui.say(name, text, { speaker, auto: 2200 });
+    const mine = ui._typing; // hide it when it ends, unless a cutscene line has replaced it in the meantime
+    p.then(() => { if (this._barkId === id && ui._typing === mine) ui.hideDialog(); });
   }
 
   // ------------------------------------------------------------------ beats
@@ -596,13 +598,14 @@ export class Story {
     // ---- Chapter 2 ----
     await chapter2(this);
     await chapter2b(this);
-    ui.caption('TO BE CONTINUED…', 'Next: XLR8 meets two bullies — and Vilgax\'s drones arrive', 0);
+    await (await import('./chapter2c.js')).chapter2c(this);
+    ui.caption('TO BE CONTINUED…', 'Next: Ben, Gwen and Grandpa Max hit the road — and Vilgax is not done', 0);
     await new Promise((r) => setTimeout(r, 4500));
     ui.hideCaption();
     this.state = 'free';
     rig.snapBehind(player.yaw);
     await ui.fade(0, 1500);
-    ui.objective('Free roam — Chapter 2 continues soon');
+    ui.objective('Free roam — Chapter 3 coming soon');
   }
 }
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();

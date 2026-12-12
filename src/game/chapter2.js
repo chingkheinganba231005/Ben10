@@ -44,7 +44,7 @@ export async function chapter2(story) {
 }
 
 /** Walk (or run) an NPC to a point during a cutscene, turning to face where they're going. */
-function npcWalk(story, c, target, speed = 1.3) {
+export function npcWalk(story, c, target, speed = 1.3) {
   const d = story.g.director, H = story.H;
   const from = c.root.position.clone(), dist = Math.hypot(target.x - from.x, target.z - from.z);
   if (dist < 0.05) return Promise.resolve();
