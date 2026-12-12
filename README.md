@@ -75,7 +75,20 @@ public/assets/ models, textures, HDRI, VRM characters, animations, sounds (see C
 tools/        retarget.py — converts the Quaternius animation library to public/assets/anim/
 ```
 
-### Swapping in better character models
-Characters are plain `.vrm` files, so you can design exact Ben, Gwen and Max look-alikes in the free **VRoid Studio**, export them as VRM, and drop them into `public/assets/characters/`. The file names and per-character recolour rules are in `src/main.js`.
+### Character models and rigging
+Ben, Gwen and Grandpa Max are static OBJ models that `tools/rig/` turns into animated VRM characters (Blender 4 + Python):
+
+```bash
+# 1. find the joints from the mesh (writes a JSON + a check plot); T = T-pose, A = A-pose
+python3 tools/rig/landmarks.py Model.obj 1.36 T lm.json
+# 2. build a skeleton with VRM bone names, auto-weight the skin, bake an exact T-pose
+blender -b --factory-startup -P tools/rig/rig.py -- Model.obj lm.json 1.36 out.glb report.json
+#    optional 6th arg splits loose parts into their own mesh, e.g. Ben's watch:
+#    '{"Omnitrix":[0.19,0.31,0.46,0.57,400]}'
+# 3. add the VRM 1.0 humanoid + MToon toon materials
+python3 tools/rig/tovrm.py out.glb public/assets/characters/name.vrm "Name"
+```
+
+Any `.vrm` (for example one made in the free **VRoid Studio**) can also be dropped into `public/assets/characters/`; the file names and per-character settings are in `src/main.js`.
 
 See [CREDITS.md](CREDITS.md) for every asset and its license.

@@ -1,14 +1,14 @@
 # Credits & licenses
 
-This is an **unofficial, non-commercial fan project**. *Ben 10*, its characters and story are © Cartoon Network / Warner Bros. Discovery. All dialogue in this game is an original paraphrase written for this fan retelling. No assets from official Ben 10 shows or games are used.
+This is an **unofficial, non-commercial fan project**. *Ben 10*, its characters and story are © Cartoon Network / Warner Bros. Discovery. All dialogue in this game is an original paraphrase written for this fan retelling. The Ben, Gwen and Grandpa Max character models were supplied by the project owner from a fan-shared model pack and are not original to this project (see below); everything else listed here is free / open licensed.
 
 ## Characters (3D)
 | Asset | Used for | Author | License |
 |---|---|---|---|
-| `Base_Male.vrm` (VRoid sample) | Ben, Grandpa Max, Heatblast (re-colored / re-shaded at runtime) | VRoid Project (pixiv) | CC0 — via [OpenGameArt "VRoid Studio CC0 models"](https://opengameart.org/content/vroid-studio-cc0-models) |
-| `AvatarSample_D.vrm` (VRoid sample "Sendagaya Shibu") | Gwen (re-colored at runtime) | VRoid Project (pixiv) | VRoid Hub conditions: everyone may use, modify, redistribute, commercial use allowed, credit unnecessary |
+| `ben_tennyson.vrm`, `gwen_tennyson.vrm`, `grandpa_max.vrm` | Ben, Gwen, Grandpa Max | Models from the fan-shared "Ben 10 Hero Time 3D model pack" (DeviantArt, cameroncarson) supplied by the project owner — original archive kept in `public/assets/characters/` | Not open licensed; Ben 10 characters © Cartoon Network. Auto-rigged and converted to VRM for this project by `tools/rig/` |
+| `Base_Male.vrm` (VRoid sample) | Heatblast base body (re-shaded at runtime) | VRoid Project (pixiv) | CC0 — via [OpenGameArt "VRoid Studio CC0 models"](https://opengameart.org/content/vroid-studio-cc0-models) |
 
-Textures inside the VRM files were downscaled to 1024 px for mobile.
+Textures inside the VRM files were downscaled to 1024 px for mobile. The previously used VRoid sample `AvatarSample_D.vrm` is no longer loaded.
 
 ## Environment (3D models, textures, HDRI) — all CC0 from [Poly Haven](https://polyhaven.com)
 - Models: `stone_fire_pit`, `wooden_picnic_table`, `folding_wooden_stool`, `wooden_lantern_01`, `metal_jerrycan`, `tree_stump_01`, `rock_moss_set_01`, `rock_moss_set_02`, `fern_02`, `shrub_03`, `dry_branches_medium_01`, `dead_tree_trunk`
