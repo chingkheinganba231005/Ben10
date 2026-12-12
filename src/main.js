@@ -23,6 +23,13 @@ import { Story } from './game/story.js';
 import { Prologue } from './game/prologue.js';
 import { setSeeThrough } from './world/seethrough.js';
 
+// A new version deployed while the game was open removes the old code chunks; reload once instead of breaking mid-story
+window.addEventListener('vite:preloadError', (e) => {
+  if (sessionStorage.getItem('ben10.reloaded')) return;
+  e.preventDefault(); sessionStorage.setItem('ben10.reloaded', '1'); location.reload();
+});
+window.addEventListener('load', () => setTimeout(() => sessionStorage.removeItem('ben10.reloaded'), 30000));
+
 // ------------------------------------------------------------------ quality
 const params = new URLSearchParams(location.search);
 const isMobile = matchMedia('(pointer: coarse)').matches || /iPad|iPhone|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
