@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { Character } from '../characters/character.js';
 import { every, clearCut, transformTo, timeoutBack, tick, Debris } from './chapter2b.js';
 import { npcWalk } from './chapter2.js';
+import { CRASH, CRASH_RADIUS } from '../world/layout.js';
 import { glowTexture } from './space.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -226,10 +227,16 @@ class Lasers {
 export async function drones(story, fx) {
   const g = story.g, { director: d, ui, player, audio, omnitrix, world, rig, input, particles } = g; const H = story.H;
   const P = await preload(g);
+  // a little later, Ben heads back past the crater: open sky, room to run
+  await ui.fade(1, 600);
+  { const a = 0.9, r = CRASH_RADIUS + 5, x = CRASH.x + Math.sin(a) * r, z = CRASH.y + Math.cos(a) * r; player.placeAt(x, z, Math.atan2(CRASH.x - x, CRASH.y - z)); } // facing across the crater
+  rig.snapBehind(player.yaw);
+  ui.caption('A little later…', '', 2200);
+  await ui.fade(0, 900);
   const ben = player.char, bp = player.pos.clone();
   // three drones drop out of the sky
   const ds = [0, 1, 2].map(() => new Drone(g, P.drone));
-  ds.forEach((dr, i) => { const a = player.yaw + Math.PI + (i - 1) * 0.7; dr.pos.set(bp.x + Math.sin(a) * 9, H(bp.x, bp.z) + 40 + i * 6, bp.z + Math.cos(a) * 9); dr.orbit = a; });
+  ds.forEach((dr, i) => { const a = player.yaw + (i - 1) * 0.6; dr.pos.set(bp.x + Math.sin(a) * 9, H(bp.x, bp.z) + 30 + i * 5, bp.z + Math.cos(a) * 9); dr.orbit = a; });
   const lasers = new Lasers(g);
   const hoverAt = (dr, dt, R = 8, hgt = 4.2) => {
     dr.t += dt; dr.orbit += dt * 0.35;
@@ -246,9 +253,14 @@ export async function drones(story, fx) {
   // ---- cutscene: they arrive
   d.begin();
   audio.play('shipEngine', { volume: 0.5, rate: 1.6 });
-  ben.lookAt(V(bp.x, bp.y + 12, bp.z));
-  d.cut(V(bp.x + Math.sin(player.yaw) * 3, bp.y + 0.6, bp.z + Math.cos(player.yaw) * 3), V(bp.x, bp.y + 6, bp.z), 52);
-  await d.tween(2.6, (k, dt) => { for (const dr of ds) { dr.pos.y += ((H(dr.pos.x, dr.pos.z) + 5) - dr.pos.y) * Math.min(1, (dt || 0.016) * 2.2); dr.root.rotation.y = Math.atan2(bp.x - dr.pos.x, bp.z - dr.pos.z); dr.root.rotation.x = 0.25; } });
+  const fw = V(Math.sin(player.yaw), 0, Math.cos(player.yaw));
+  ben.lookAt(bp.clone().addScaledVector(fw, 9).setY(bp.y + 6));
+  // low behind Ben, looking past him into the sky over the crater
+  d.cut(bp.clone().addScaledVector(fw, -3.2).add(V(fw.z * 1.0, 1.0, -fw.x * 1.0)), bp.clone().addScaledVector(fw, 9).setY(bp.y + 8), 55);
+  const y0 = ds.map((dr) => dr.pos.y);
+  await d.tween(3.0, (k) => { ds.forEach((dr, i) => { const gy = H(dr.pos.x, dr.pos.z) + 3.2 + i * 0.4; dr.pos.y = y0[i] + (gy - y0[i]) * (1 - (1 - k) ** 3); dr.root.rotation.y = Math.atan2(bp.x - dr.pos.x, bp.z - dr.pos.z); dr.root.rotation.x = 0.25; dr.jet.material.opacity = 0.7 + Math.random() * 0.3; }); }, 'linear');
+  d.cut(bp.clone().addScaledVector(fw, -3.2).add(V(fw.z * 1.0, 1.0, -fw.x * 1.0)), bp.clone().addScaledVector(fw, 9).setY(bp.y + 3.4), 50);
+  await d.wait(0.8);
   ben.setExpression('surprised', 1);
   clearCut(g, bp, player.yaw, 2.2, 1.3, 1.25, 40);
   await d.say('Ben', "Uh… those don't look like park rangers.", ben);
@@ -256,7 +268,8 @@ export async function drones(story, fx) {
   const scan = new THREE.Mesh(new THREE.ConeGeometry(1.2, 5, 24, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.5, 0.12, 0.08), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   world.scene.add(scan);
   const d0 = ds[1];
-  d.cut(V(bp.x + 3.5, bp.y + 2.2, bp.z + 3.5), V(bp.x, bp.y + 1.6, bp.z), 44);
+  { const toD = d0.pos.clone().sub(bp).setY(0).normalize(), sd = V(-toD.z, 0, toD.x);
+    d.cut(bp.clone().addScaledVector(sd, 6).addScaledVector(toD, 2.5).setY(bp.y + 2.2), bp.clone().addScaledVector(toD, 4).setY(bp.y + 1.8), 46); }
   audio.beep(520, 0.4, 0.06, 'sawtooth');
   await d.tween(1.6, (k) => {
     const tgt = V(bp.x + Math.sin(k * 9) * 0.6 * (1 - k), bp.y + 0.2 + k * 0.8, bp.z);
@@ -277,7 +290,7 @@ export async function drones(story, fx) {
   await every(story, (dt) => {
     left -= dt;
     for (const dr of ds) {
-      hoverAt(dr, dt, 8.5, 4.5);
+      hoverAt(dr, dt, 7.5, 3.0);
       dr.cool -= dt;
       if (dr.cool <= 0) { // aim near Ben, not at him: they want the watch, not a crater
         dr.cool = 1.4 + Math.random() * 1.4;
@@ -296,7 +309,7 @@ export async function drones(story, fx) {
   story.bark('Ben', "It's green! Finally!", ben);
   ui.objective('Use the Omnitrix');
   await every(story, (dt) => {
-    for (const dr of ds) { hoverAt(dr, dt, 9, 4.5); }
+    for (const dr of ds) { hoverAt(dr, dt, 8, 3.0); }
     if (input.pressed('omni')) return { done: true };
     return { prompt: ['omni', 'Press the Omnitrix dial'] };
   });
@@ -333,7 +346,7 @@ export async function drones(story, fx) {
     tick(story, fx, dt);
     for (const dr of ds) {
       if (!dr.alive) continue;
-      hoverAt(dr, dt, 9 + Math.sin(dr.t * 0.5) * 2, 4.5);
+      hoverAt(dr, dt, 8 + Math.sin(dr.t * 0.5) * 2, 2.8);
       dr.cool -= dt;
       if (dr.cool <= 0) { // now they mean it
         dr.cool = 1.6 + Math.random() * 1.2;
