@@ -73,7 +73,7 @@ export class Story {
           cx.fillStyle = '#2f5d8a'; cx.fillRect(0, 0, 64, 64); cx.fillStyle = 'rgba(200,60,40,.55)';
           for (let i = 0; i < 64; i += 16) { cx.fillRect(i, 0, 5, 64); cx.fillRect(0, i, 64, 5); }
           const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
-          const geo = new THREE.BoxGeometry(0.3, 0.07, 0.26, 4, 1, 4); geo.translate(0, -0.035, 0); // top face at y=0 (her seat)
+          const geo = new THREE.BoxGeometry(0.3, 0.115, 0.26, 4, 1, 4); geo.translate(0, -0.0575, 0); // exactly bench top → her seat, no gap below // top face at y=0 (her seat)
           const pa = geo.attributes.position; // puff it up: soft rounded top
           for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) / 0.15, z = pa.getZ(i) / 0.13; if (pa.getY(i) > -0.01) pa.setY(i, -0.02 * Math.max(x * x, z * z)); } // soft rounded edges
           geo.computeVertexNormals();
