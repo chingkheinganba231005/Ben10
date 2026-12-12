@@ -26,7 +26,7 @@ export class Director {
     this.rig.mode = 'follow';
     this.ui.cinematic(false); this.ui.hideDialog();
     this.input.enabled = true;
-    this.tweens.length = 0;
+    for (const tw of this.tweens.splice(0)) tw.resolve(); // never leave a waiting scene hanging
   }
 
   update(dt) {

@@ -400,9 +400,10 @@ export async function heroChoice(story, wrecks) {
     c.root.position.set(p.x, H(p.x, p.z), p.z);
   }
   d.begin();
+  player.placeAt(bp.x, bp.z, Math.atan2(campDir.x, campDir.z)); // Ben turns towards the voices
   audio.setMusicMood('calm');
   const stopAt = (s) => bp.clone().addScaledVector(campDir, 2.2).add(V(campDir.z * s * 0.9, 0, -campDir.x * s * 0.9));
-  d.cut(bp.clone().addScaledVector(campDir, -2.5).add(V(0, 1.4, 0)), bp.clone().addScaledVector(campDir, 6).setY(bp.y + 1.2), 42);
+  d.cut(bp.clone().addScaledVector(campDir, -2.3).add(V(campDir.z * 0.9, 1.45, -campDir.x * 0.9)), bp.clone().addScaledVector(campDir, 6).setY(bp.y + 1.1), 42); // over Ben's shoulder
   ben.lookAt(max.bones.head);
   const runs = [npcWalk(story, max, stopAt(1), 3.4), npcWalk(story, gwen, stopAt(-1), 3.6)];
   await d.say('Grandpa Max', "Ben! BEN! We heard explosions clear back at camp!", max, { auto: 600 });
