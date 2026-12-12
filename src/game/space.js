@@ -14,7 +14,7 @@ export const SUN_DIR = V(-0.45, -0.12, -0.88).normalize();
 function cnv(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; }
 function tex(c, srgb = true) { const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
-function glowTexture(stops = [[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,255,255,0.55)'], [0.5, 'rgba(255,255,255,0.12)'], [1, 'rgba(255,255,255,0)']]) {
+export function glowTexture(stops = [[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,255,255,0.55)'], [0.5, 'rgba(255,255,255,0.12)'], [1, 'rgba(255,255,255,0)']]) {
   const [c, g] = cnv(256, 256);
   const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128);
   for (const [o, col] of stops) gr.addColorStop(o, col);
@@ -23,7 +23,7 @@ function glowTexture(stops = [[0, 'rgba(255,255,255,1)'], [0.2, 'rgba(255,255,25
 }
 
 /** Painted hull plating: panels, seams, grime and window lights (emissive). */
-function hullTextures(seed, { base, var: vr = 22, light = '#8dff6a', windows = 0.25, stripe = null }) {
+export function hullTextures(seed, { base, var: vr = 22, light = '#8dff6a', windows = 0.25, stripe = null }) {
   const W = 1024, rng = mulberry32(seed);
   const [c, g] = cnv(W, W), [e, ge] = cnv(W, W), [r, gr] = cnv(W, W);
   g.fillStyle = base; g.fillRect(0, 0, W, W);
@@ -66,7 +66,7 @@ function hullTextures(seed, { base, var: vr = 22, light = '#8dff6a', windows = 0
 }
 
 /** Box-projected UVs (per face), so plating reads at a constant scale on any shape. */
-function boxUV(geo, s) {
+export function boxUV(geo, s) {
   const g = geo.index ? geo.toNonIndexed() : geo;
   g.computeVertexNormals();
   const p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2);
@@ -254,7 +254,7 @@ function milkyWay() {
   return tex(c);
 }
 
-function stars(n, radius) {
+export function stars(n, radius) {
   const rng = mulberry32(9), pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const u = rng() * 2 - 1, a = rng() * Math.PI * 2, s = Math.sqrt(1 - u * u);

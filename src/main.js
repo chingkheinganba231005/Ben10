@@ -168,7 +168,7 @@ async function load() {
   const player = new Player({ ben, heatblast }, world, particles, audio);
   world.scene = scene;
   const director = new Director(rig, ui, input);
-  game = { scene, camera, renderer, world, particles, pod, omnitrix, rig, player, director, ui, input, audio, ben, gwen, max, heatblast };
+  game = { scene, camera, renderer, world, particles, pod, omnitrix, rig, player, director, ui, input, audio, assets, ben, gwen, max, heatblast };
   // swap the rendered scene (the prologue's orbit), keeping the post chain
   game.setScene = (sc, { near = 0.08, far = 1500 } = {}) => {
     renderPass.scene = sc || scene; camera.near = near; camera.far = far; camera.updateProjectionMatrix();
@@ -193,6 +193,8 @@ async function load() {
   };
   applyPreset(presetName);
   game.story = new Story(game);
+  // test hook: play the Vilgax ship cutscene on its own
+  game.debugVilgax = async () => { const m = await import('./game/vilgaxship.js'); await m.vilgaxCutscene(game.story, new m.VilgaxShip(game).build()); };
   if (!params.has('noprologue')) {
     setProgress('Charting a course through orbit…');
     game.prologue = new Prologue(game);
@@ -263,7 +265,8 @@ function frame(ts = 0) {
 
   director.update(dt);
   game.prologue?.update(dt);
-  const inSpace = game.prologue?.active === 'space';
+  game.offWorld?.update(dt, camera); // a scene away from the forest (Vilgax's ship)
+  const inSpace = game.prologue?.active === 'space' || !!game.offWorld;
   if (game.started) story.update(dt);
   player.controls = !director.active;
   player.update(dt, director.active ? null : input, rig, t);

@@ -11,6 +11,7 @@ const PROFILES = {
   'Grandpa Max': { want: 'm', pick: 0, pitch: 0.72, rate: 0.9 },
   Vilgax: { want: 'm', pick: 1, pitch: 0.05, rate: 0.78 },
   Pilot: { want: 'm', pick: 2, pitch: 1.05, rate: 1.12 },
+  Drone: { want: 'm', pick: 2, pitch: 1.75, rate: 1.18 },  // flat, high, quick: a machine
 };
 
 export class Voice {

@@ -2,6 +2,7 @@
 // it over back at camp. (Dialogue is an original paraphrase of the pilot's story beats.)
 import * as THREE from 'three';
 import { FIRE } from '../world/layout.js';
+import { VilgaxShip, vilgaxCutscene } from './vilgaxship.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -35,8 +36,11 @@ export async function chapter2(story) {
   const g = story.g, Character = g.ben.constructor;
   if (!Character.POSES.spray) Character.POSES.spray = SPRAY_POSE;
   // promising Grandpa… with his fingers crossed behind his back
+  // Vilgax's ship loads in the background while the family talks
+  const shipP = new VilgaxShip(g).build().catch((e) => { console.error(e); return null; });
   await rescue(story);
   await campTalk(story);
+  if (await shipP) await vilgaxCutscene(story, shipP);
 }
 
 /** Walk (or run) an NPC to a point during a cutscene, turning to face where they're going. */
