@@ -370,13 +370,30 @@ export async function drones(story, fx) {
 }
 
 // ------------------------------------------------------------------ what the watch is for
+/** A direction near `base` along which a 5 m-wide lane of `len` m from `p` has no trees, rocks or wrecks —
+ *  so the run-in path, and the camera looking down it, stay clear. */
+function clearDir(g, p, base, len, avoid = []) {
+  const W = g.world, H = (x, z) => W.terrain.heightAt(x, z), a0 = Math.atan2(base.x, base.z);
+  for (let i = 0; i < 36; i++) {
+    const a = a0 + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 18);
+    const dx = Math.sin(a), dz = Math.cos(a);
+    let ok = true;
+    for (let s = -3; s <= len && ok; s += 0.5) for (const o of [-2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4]) {
+      const q = V(p.x + dx * s + dz * o, 0, p.z + dz * s - dx * o); q.y = H(q.x, q.z) + 1;
+      if (W.collision.hit(q, q.y - 1, 6) || (s > 1 && avoid.some((w) => Math.hypot(w.x - q.x, w.z - q.z) < 1.6))) { ok = false; break; }
+    }
+    if (ok) return V(dx, 0, dz);
+  }
+  return base;
+}
+
 export async function heroChoice(story, wrecks) {
   const g = story.g, { director: d, ui, player, audio, max, gwen, rig } = g; const H = story.H;
   const ben = player.char, bp = player.pos.clone();
   const wp = (wrecks || []).map((w) => w.pos.clone());
   const fwd = V(Math.sin(player.yaw), 0, Math.cos(player.yaw));
   // Grandpa Max and Gwen come running from the camp
-  const campDir = V(-bp.x, 0, -bp.z).normalize();
+  const campDir = clearDir(g, bp, V(-bp.x, 0, -bp.z).normalize(), 19, wp);
   for (const [c, s] of [[max, 1], [gwen, -1]]) {
     c.heldProp = null; c.seatProp = null; c.sitW = 0; c.setPose(null); c.root.visible = true; c.clearExpression();
     const p = bp.clone().addScaledVector(campDir, 16).add(V(campDir.z * s * 1.2, 0, -campDir.x * s * 1.2));
