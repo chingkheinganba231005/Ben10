@@ -405,48 +405,65 @@ export async function heroChoice(story, wrecks) {
   const stopAt = (s) => bp.clone().addScaledVector(campDir, 2.2).add(V(campDir.z * s * 0.9, 0, -campDir.x * s * 0.9));
   d.cut(bp.clone().addScaledVector(campDir, -2.3).add(V(campDir.z * 0.9, 1.45, -campDir.x * 0.9)), bp.clone().addScaledVector(campDir, 6).setY(bp.y + 1.1), 42); // over Ben's shoulder
   ben.lookAt(max.bones.head);
+  const side = V(-campDir.z, 0, campDir.x);
   const runs = [npcWalk(story, max, stopAt(1), 3.4), npcWalk(story, gwen, stopAt(-1), 3.6)];
   await d.say('Grandpa Max', "Ben! BEN! We heard explosions clear back at camp!", max, { auto: 600 });
   await Promise.all(runs);
-  for (const c of [max, gwen]) { c.root.rotation.y = Math.atan2(bp.x - c.root.position.x, bp.z - c.root.position.z); c.lookAt(ben.bones.head); }
-  ben.root.rotation.y; player.yaw = Math.atan2(max.root.position.x - bp.x, max.root.position.z - bp.z); player._sync?.();
-  const mp = max.root.position.clone(), gp = gwen.root.position.clone();
-  const side = V(-campDir.z, 0, campDir.x);
-  d.cut(mp.clone().addScaledVector(campDir, 1.8).addScaledVector(side, 1.4).add(V(0, 1.5, 0)), mp.clone().setY(mp.y + 1.45), 38);
+  const face = (c, at) => { c.root.rotation.y = Math.atan2(at.x - c.root.position.x, at.z - c.root.position.z); };
+  for (const c of [max, gwen]) { face(c, bp); c.lookAt(ben.bones.head); }
+  player.yaw = Math.atan2(max.root.position.x - bp.x, max.root.position.z - bp.z); player._sync?.();
+  ben.lookAt(max.bones.head);
+  // over-the-shoulder shot of `subj`'s face, from behind `over` (positions from the real head bones)
+  const head = (c) => c.bones.head.getWorldPosition(new THREE.Vector3());
+  const ots = (subj, over, sideK = 1, fov = 34) => {
+    const a = head(subj), o = head(over), dir = o.clone().sub(a).setY(0).normalize(), side = V(-dir.z, 0, dir.x);
+    const pos = o.clone().addScaledVector(dir, 0.85).addScaledVector(side, 0.6 * sideK); pos.y = Math.max(o.y, a.y) + 0.08;
+    d.cut(pos, a.clone().setY(a.y - 0.06), fov);
+  };
+  ots(max, ben, 1);
   max.setExpression('surprised', 0.6);
   await d.say('Grandpa Max', "Are you hurt? What happened out here?", max);
-  d.cut(bp.clone().addScaledVector(campDir, 2.4).addScaledVector(side, -0.8).add(V(0, 1.1, 0)), bp.clone().setY(bp.y + 1.0), 38);
+  ots(ben, max, -1);
   ben.setExpression('happy', 0.8);
   await d.say('Ben', "I'm fine! Better than fine. These robot things came after the watch — and I trashed them. Me!", ben);
-  if (wp[0]) { gwen.lookAt(wp[0].clone().setY(wp[0].y + 0.3)); }
-  d.cut(gp.clone().addScaledVector(campDir, 1.6).addScaledVector(side, -1.2).add(V(0, 1.3, 0)), gp.clone().setY(gp.y + 1.1), 38);
+  ots(gwen, ben, -1);
+  if (wp[0]) gwen.lookAt(wp[0].clone().setY(wp[0].y + 0.3)); else gwen.lookAt(ben.bones.head);
   gwen.setExpression('surprised', 0.5);
   await d.say('Gwen', "Robots. In the woods. Who sends robots after a ten-year-old?", gwen);
-  // Max takes a look at the nearest wreck
-  if (wp[0]) {
-    max.lookAt(wp[0]); max.setPose('kneel');
-    d.cut(wp[0].clone().add(V(2.2, 1.4, 2.2)), wp[0].clone().setY(wp[0].y + 0.4), 40);
-  }
+  // Max walks over to the nearest wreck and kneels beside it
+  const wreck = wp.slice().sort((p, q) => p.distanceTo(bp) - q.distanceTo(bp))[0];
+  if (wreck && wreck.distanceTo(bp) < 14) {
+    const m0 = max.root.position, toW = V(wreck.x - m0.x, 0, wreck.z - m0.z), L = toW.length();
+    const kp = m0.clone().addScaledVector(toW.normalize(), Math.max(0, L - 0.9));
+    await npcWalk(story, max, kp, 1.6);
+    face(max, wreck); max.lookAt(wreck); max.setPose('kneel');
+    const mid = kp.clone().lerp(wreck, 0.5), perp = V(-toW.z, 0, toW.x);
+    d.cut(mid.clone().addScaledVector(perp, 2.6).addScaledVector(toW, -0.6).setY(mid.y + 1.3), mid.clone().setY(mid.y + 0.45), 40);
+  } else ots(max, ben, 1);
   max.setExpression('angry', 0.3);
   await d.say('Grandpa Max', "Someone who knows exactly what that watch is. These things aren't from around here… and whoever built them won't stop at three.", max);
-  max.setPose(null); max.lookAt(ben.bones.head); max.clearExpression();
-  d.cut(bp.clone().addScaledVector(campDir, 2.4).addScaledVector(side, -0.8).add(V(0, 1.1, 0)), bp.clone().setY(bp.y + 1.0), 38);
+  max.setPose(null); max.clearExpression();
+  await npcWalk(story, max, stopAt(1), 1.4); face(max, bp); max.lookAt(ben.bones.head);
+  player.yaw = Math.atan2(max.root.position.x - bp.x, max.root.position.z - bp.z); player._sync?.();
+  ots(ben, max, -1);
   ben.setExpression('relaxed', 0.6); ben.setPose('watch');
   await d.say('Ben', "Then I'm not taking it off. Think about it, Grandpa — I could actually help people with this thing.", ben);
   ben.setPose(null);
   await d.say('Ben', "Not just goof around. Really help. Like a hero.", ben);
-  d.cut(mp.clone().addScaledVector(campDir, 1.8).addScaledVector(side, 1.4).add(V(0, 1.5, 0)), mp.clone().setY(mp.y + 1.45), 38);
+  ots(max, ben, 1);
   max.setExpression('happy', 0.7); max.playAction('nod', 0.8);
   await d.say('Grandpa Max', "Heroes don't show off, and they don't go it alone. If you want to use it to help people, we do it together. As a team. Deal?", max);
-  d.cut(bp.clone().addScaledVector(campDir, 2.4).addScaledVector(side, -0.8).add(V(0, 1.1, 0)), bp.clone().setY(bp.y + 1.0), 38);
+  ots(ben, max, -1);
   ben.setExpression('happy', 1); ben.setPose('wave');
   await d.say('Ben', "Deal! …So can I still use it to scare Cash and J.T.?", ben);
   ben.setPose(null);
-  d.cut(gp.clone().addScaledVector(campDir, 1.6).addScaledVector(side, -1.2).add(V(0, 1.3, 0)), gp.clone().setY(gp.y + 1.1), 38);
+  ots(gwen, ben, -1);
   gwen.setExpression('angry', 0.5); gwen.lookAt(ben.bones.head);
   await d.say('Gwen', "Unbelievable. The fate of the world, and he's thinking about payback.", gwen);
-  // wide shot to close the chapter
-  d.move(bp.clone().add(V(fwd.x * 7 + 3, 4.5, fwd.z * 7 + 3)), bp.clone().setY(bp.y + 1.2), 6, { fov: 46 });
+  // wide side-on shot of all three, rising slowly
+  const cen = bp.clone().add(max.root.position).add(gwen.root.position).multiplyScalar(1 / 3);
+  d.cut(cen.clone().addScaledVector(side, 6.5).addScaledVector(campDir, -1.5).setY(cen.y + 1.6), cen.clone().setY(cen.y + 1.0), 44);
+  d.move(cen.clone().addScaledVector(side, 8.5).addScaledVector(campDir, -3).setY(cen.y + 4.5), cen.clone().setY(cen.y + 1.0), 6, { fov: 46 });
   ui.caption('END OF CHAPTER 2', 'Ben has chosen to use the Omnitrix to help others', 0);
   await d.wait(4.5);
   ui.hideCaption();
