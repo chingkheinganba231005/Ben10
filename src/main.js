@@ -199,7 +199,7 @@ async function load() {
   const btn = document.getElementById('startBtn'); btn.disabled = false; btn.focus();
   document.getElementById('title').classList.add('ready');
   document.getElementById('fade').style.opacity = 0;
-  // idle title view: the camp at dusk
+  // idle title view: moonlit forest (the camp stays out of shot)
   game.titleCam = true;
   game.story.placeNPCs();
   player.placeAt(world.rv.position.x - 2.2, world.rv.position.z + 3.6, Math.PI * 0.85);
@@ -273,11 +273,12 @@ function frame() {
   particles.update(dt, t);
 
   if (game.titleCam) {
-    const a = t * 0.05;
+    // on the forest trail at night, looking away from the camp (no spoilers), drifting slowly towards the moon
     rig.mode = 'cinematic';
-    const th = world.terrain.heightAt(0, 0);
-    rig.cine.pos.set(Math.sin(a) * 15 + 2, th + 4.5 + Math.sin(t * 0.2) * 0.5, Math.cos(a) * 15 + 2);
-    rig.cine.look.set(1, th + 1.4, 0); rig.cine.fov = 50;
+    const u = 0.5 + 0.5 * Math.sin(t * 0.025 - 1.57), px = -6 - 4 * u, pz = -12 - 8 * u, th = world.terrain.heightAt(px, pz);
+    const dx = -0.447 + 0.06 * Math.sin(t * 0.04), dz = -0.894;
+    rig.cine.pos.set(px, th + 2.4 + Math.sin(t * 0.7) * 0.02, pz);
+    rig.cine.look.set(px + dx * 20, th + 6.0, pz + dz * 20); rig.cine.fov = 55;
     rig.update(dt, null, player.pos);
   } else {
     rig.update(dt, director.active ? null : input, player.pos, player.isHeatblast ? 1.75 : 1.36, player.char.speed > 0.5, player.yaw);
