@@ -58,6 +58,7 @@ export class AnimRig {
     });
     this.index = idx;
     this.cache = new Map();
+    this.fingerK = 1; this.fingerMask = lib.bones.map((b) => /Thumb|Index|Middle|Ring|Little/.test(b));
   }
 
   has(name) { return !!this.lib.clips[name]; }
@@ -87,6 +88,11 @@ export class AnimRig {
           const nz = pw * z + px * y - py * x + pz * w;
           const nw = pw * w - px * x - py * y - pz * z;
           x = nx; y = ny; z = nz; w = nw;
+        }
+        if (this.fingerMask && this.fingerMask[i]) { // mocap fingers relaxed (clips clench them for these hands)
+          if (w < 0) { x = -x; y = -y; z = -z; w = -w; }
+          const k = this.fingerK; x *= k; y *= k; z *= k; w = w * k + (1 - k);
+          const nn = 1 / Math.hypot(x, y, z, w); x *= nn; y *= nn; z *= nn; w *= nn;
         }
         q[o + i * 4] = x * s; q[o + i * 4 + 1] = y; q[o + i * 4 + 2] = z * s; q[o + i * 4 + 3] = w;
       }
