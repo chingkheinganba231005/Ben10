@@ -143,19 +143,11 @@ async function load() {
   await world.build(setProgress);
   setProgress('Waking up Ben, Gwen and Grandpa Max…');
   const [benV, gwenV, maxV, hbV, animLib] = await Promise.all([
-    assets.vrm('base_male.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('grandpa_max.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
+    assets.vrm('ben_tennyson.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('grandpa_max.vrm'), assets.vrm('base_male.vrm'), AnimLibrary.load(),
   ]);
   Character.lib = animLib;
-  const ben = new Character(benV, {
-    name: 'Ben', height: 1.36, headScale: 1.12, anim: { fidgets: BEN_FIDGETS },
-    look: [
-      { match: 'Hair', color: 0x8a5530, opts: { lo: 0.35, hi: 1.1 } },
-      { match: 'Tops', color: 0xf6f6f2, opts: { lo: 0.8, hi: 1.0 }, pattern: 'stripe', patternOpts: { width: 0.032, minY: 0.95 } },
-      { match: 'Tie', hide: true },
-      { match: 'Bottoms', color: 0x5b6a3a, opts: { lo: 0.45, hi: 1.0 } },
-      { match: 'Shoes', color: 0x2a2a2a, opts: { lo: 0.35, hi: 1.25 } },
-    ],
-  });
+  const ben = new Character(benV, { name: 'Ben', height: 1.36, fullHeight: true, seatOff: 0.06, upright: 0.2, anim: { fidgets: BEN_FIDGETS } });
+  ben.vrm.scene.traverse((o) => { if (o.isMesh && o.name.startsWith('Omnitrix')) { ben.builtinWatch = o; o.visible = false; } });
   const gwen = new Character(gwenV, { name: 'Gwen', height: 1.38, fullHeight: true, seatOff: 0.06, upright: 0.22, anim: { idle: 'Idle_Loop' } });
   const max = new Character(maxV, { name: 'Grandpa Max', height: 1.8, fullHeight: true, seatOff: 0.05, stoolBack: 0.14, upright: 0.12, armOut: 0.12 });
   const heatblast = makeHeatblast(hbV);
