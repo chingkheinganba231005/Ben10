@@ -57,6 +57,15 @@ export class Story {
     const facing = tbl.localToWorld(V(0, 0, 0.15)).sub(seat);
     gwen.root.rotation.y = Math.atan2(facing.x, facing.z);
     gwen.setPose('type');
+    { // sit exactly on the bench top under her (measured, not assumed)
+      const back = facing.clone().setY(0).normalize().negate(); let top = -1;
+      for (const k of [0, 0.1, 0.2, 0.3]) {
+        const px = seat.x + back.x * k, pz = seat.z + back.z * k;
+        const hit = new THREE.Raycaster(V(px, H(px, pz) + 2, pz), V(0, -1, 0), 0, 3).intersectObject(tbl, true)[0];
+        if (hit) top = Math.max(top, hit.point.y - H(seat.x, seat.z));
+      }
+      if (top > 0.2) gwen.seatHeight = top;
+    }
     const lap = tbl.localToWorld(V(0.44, 0.765, 0.15)); // right in front of her, so the typing lines up
     world.laptop.position.copy(lap); world.laptop.rotation.y = gwen.root.rotation.y + Math.PI;
     world.colliders.push({ x: seat.x, z: seat.z, r: 0.35 }, { x: max.root.position.x, z: max.root.position.z, r: 0.35 });

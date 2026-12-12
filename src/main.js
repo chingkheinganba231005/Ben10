@@ -349,3 +349,4 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) audio
 load().then(() => applySize()).catch((e) => { console.error(e); loadText.textContent = 'Failed to load: ' + e.message; });
 frame();
 window.__game = () => game;
+window.__THREE = THREE; // for automated scene checks

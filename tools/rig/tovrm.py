@@ -32,7 +32,7 @@ for m in js.get('materials', []):
     pbr['metallicFactor'] = 0.0
     base = pbr.get('baseColorFactor', [1, 1, 1, 1])
     o = MATOPT.get(m.get('name'), {}); sh = o.get('shade', shade)
-    m.get('extensions', {}).pop('KHR_materials_unlit', None)
+    for e in ('KHR_materials_unlit', 'KHR_materials_ior', 'KHR_materials_specular'): m.get('extensions', {}).pop(e, None)  # these make three.js pick a PBR material and skip MToon
     mt = {'specVersion': '1.0', 'transparentWithZWrite': False, 'renderQueueOffsetNumber': 0,
           'shadeColorFactor': [base[0] * sh, base[1] * sh * 0.94, base[2] * sh * 0.98],
           'shadingShiftFactor': -0.1, 'shadingToonyFactor': 0.82, 'giEqualizationFactor': 0.85,
@@ -47,7 +47,7 @@ for m in js.get('materials', []):
     m['doubleSided'] = True
     if m.get('alphaMode') == 'BLEND': m['alphaMode'] = 'MASK'; m['alphaCutoff'] = 0.5
 for k in ('extensionsUsed', 'extensionsRequired'):
-    if k in js: js[k] = [e for e in js[k] if e != 'KHR_materials_unlit']
+    if k in js: js[k] = [e for e in js[k] if e not in ('KHR_materials_unlit', 'KHR_materials_ior', 'KHR_materials_specular')]
 used = set(js.get('extensionsUsed', [])); used |= {'VRMC_vrm', 'VRMC_materials_mtoon'}; js['extensionsUsed'] = sorted(used)
 j = json.dumps(js, separators=(',', ':')).encode('utf-8'); j += b' ' * ((4 - len(j) % 4) % 4)
 chunks[0][1] = j
