@@ -1,0 +1,37 @@
+{
+ "bones": {
+  "bip_pelvis_01": "hips",
+  "bip_spine_0_02": "spine",
+  "bip_spine_1_03": "chest",
+  "bip_spine_3_05": "upperChest",
+  "bip_neck_06": "neck",
+  "bip_head_07": "head",
+  "bip_upperArm_L_029": "leftUpperArm",
+  "bip_lowerArm_L_030": "leftLowerArm",
+  "bip_hand_L_031": "leftHand",
+  "bip_hip_L_052": "leftUpperLeg",
+  "bip_knee_L_053": "leftLowerLeg",
+  "bip_foot_L_054": "leftFoot",
+  "bip_toe_L_055": "leftToes",
+  "bip_upperArm_R_010": "rightUpperArm",
+  "bip_lowerArm_R_011": "rightLowerArm",
+  "bip_hand_R_012": "rightHand",
+  "bip_hip_R_047": "rightUpperLeg",
+  "bip_knee_R_048": "rightLowerLeg",
+  "bip_foot_R_049": "rightFoot",
+  "bip_toe_R_050": "rightToes"
+ },
+ "attach": {
+  "Fire_Fire.smd": "head",
+  "Fire.006": "head",
+  "Cylinder.001": "upperChest"
+ },
+ "forward": "+X",
+ "drop": [
+  "Icosphere"
+ ],
+ "heightFrom": [
+  "Object_95",
+  "Object_87"
+ ]
+}

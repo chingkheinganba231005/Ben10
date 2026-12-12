@@ -6,6 +6,8 @@ over = json.loads(sys.argv[5]) if len(sys.argv) > 5 else {}
 V = np.array([[float(t) for t in l.split()[1:4]] for l in open(path) if l.startswith('v ')])
 mn, mx = V.min(0), V.max(0)
 V = (V - [(mn[0] + mx[0]) / 2, mn[1], (mn[2] + mx[2]) / 2]) / (mx[1] - mn[1])  # height 1
+CX = over.get('cx', 0.0)  # body centre when the bounding box is off-centre (e.g. one arm longer)
+V[:, 0] -= CX
 X, Y, Z = V[:, 0], V[:, 1], V[:, 2]
 def near(p, r):
     d = np.linalg.norm(V - p, axis=1); return V[d < r]
@@ -23,7 +25,7 @@ J = {}
 ys = np.arange(0.05, 0.7, 0.005)
 crotch = over.get('crotch') or next(y for y in ys if np.any((np.abs(X) < 0.01) & (np.abs(Y - y) < 0.004)))
 leg = (Y > crotch - 0.07) & (Y < crotch - 0.02)
-lx = np.abs(X[leg]).mean() if leg.any() else 0.06
+lx = over.get('legX') or (np.abs(X[leg]).mean() if leg.any() else 0.06)
 hipY = crotch + 0.03
 ankY = over.get('ankleY', 0.05)
 for s, side in ((1, 'left'), (-1, 'right')):
@@ -44,11 +46,11 @@ if pose == 'T':
         sl = V[(np.abs(np.abs(X) - x) < 0.006) & (np.abs(Y - armY) < 0.08)]
         th.append(np.ptp(sl[:, 1]) if len(sl) > 3 else 1)
     th = np.array(th); i0 = int(len(xs) * 0.6); i1 = int(len(xs) * 0.93)
-    wristX = xs[i0 + int(np.argmin(th[i0:i1]))]
-    shX = torso * over.get('shoulderK', 0.82)
+    wristX = over.get('wristX') or xs[i0 + int(np.argmin(th[i0:i1]))]
+    shX = over.get('shX') or torso * over.get('shoulderK', 0.82)
     for s, side in ((1, 'left'), (-1, 'right')):
         sh = centre([s * shX, armY, 0], 0.05, axes=(1, 2)); wr = centre([s * wristX, armY, 0], 0.03, axes=(1, 2))
-        el = centre(sh + (wr - sh) * 0.5, 0.04, axes=(1, 2))
+        el = centre(sh + (wr - sh) * over.get('elbowK', 0.5), 0.04, axes=(1, 2))
         tipPts = V[np.sign(X) * s > 0]; tipx = tipPts[np.argmax(np.abs(tipPts[:, 0]))]
         J[side + 'UpperArm'] = sh; J[side + 'LowerArm'] = el; J[side + 'Hand'] = wr; J[side + 'HandTip'] = np.array([tipx[0], wr[1], wr[2]])
     shY = armY
@@ -75,7 +77,7 @@ J['head'] = slab([0, headY, 0], 0.02)
 J['headTop'] = np.array([0, 1.0, J['head'][2]])
 for s, side in ((1, 'left'), (-1, 'right')):
     J[side + 'Shoulder'] = slab([s * 0.025, J['upperChest'][1] + (shY - J['upperChest'][1]) * 0.6 + 0.01, 0], 0.02)
-res = {k: (np.array(v) * height).round(4).tolist() for k, v in J.items()}
+res = {k: ((np.array(v) + [CX, 0, 0]) * height).round(4).tolist() for k, v in J.items()}
 res['_crotch'] = crotch * height
 json.dump(res, open(out, 'w'), indent=1)
 # ---- check plot
