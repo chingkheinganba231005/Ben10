@@ -277,6 +277,28 @@ export class Character {
     out.q[j] = this._q2.x; out.q[j + 1] = this._q2.y; out.q[j + 2] = this._q2.z; out.q[j + 3] = this._q2.w;
   }
 
+  /** Clamp how far the neck leans and how far the head tips forward (root frame), from the composed pose. */
+  _levelHead(out, cfgL, sp, sitW) {
+    const R = this.rig, m0 = this.isVRM0 ? -1 : 1, Q = _qL1.identity();
+    const pitchOf = () => { _vL.set(0, 1, 0).applyQuaternion(Q); return Math.atan2(_vL.z * m0, _vL.y); };
+    const mul = (b) => { const i = R.index.get(b); if (i === undefined || !R.present[i]) return; const j = i * 4; Q.multiply(_qL2.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3])); };
+    for (const b of ['hips', 'spine', 'chest', 'upperChest']) mul(b);
+    const chestP = pitchOf(); mul('neck'); const neckP = pitchOf(); mul('head'); const headP = pitchOf();
+    const walk = Math.min(1, sp / 1.4), run = Math.min(1, Math.max(0, sp - 1.8) / 2.5), k = 1 - Math.min(1, sitW);
+    // torso: a person stands nearly upright, leans a little into a walk and ~15° into a run
+    const torsoT = (cfgL.torso ?? 0.03) + walk * 0.05 + run * (cfgL.runTorso ?? 0.2);
+    const dc = Math.min(0, torsoT - chestP) * k;
+    // neck: at most a little ahead of the torso line; head: eyes level (slightly down when idle, a touch more forward running)
+    const chest2 = chestP + dc, neckMax = Math.max(chest2, 0) + (cfgL.neck ?? 0.1);
+    const dn = Math.min(0, neckMax - (neckP + dc)) * k;
+    const headT = (cfgL.head ?? 0.05) + run * (cfgL.runHead ?? 0.1);
+    const dh = clamp(headT - (headP + dc + dn), -0.5, 0.25) * k;
+    this._levelDbg = [chestP, neckP, headP, dc, dn, dh];
+    this._rotBone(out, 'spine', dc * 0.4, 0, 0); this._rotBone(out, 'chest', dc * 0.35, 0, 0); this._rotBone(out, 'upperChest', dc * 0.25, 0, 0);
+    this._rotBone(out, 'neck', dn, 0, 0);
+    this._rotBone(out, 'head', dh, 0, 0);
+  }
+
   update(dt, camera) {
     const B = this.bones, R = this.rig, P = this.P, A = this.anim; this.t += dt;
     const t = this.t, k = this.cfg.height / 1.36; // speed thresholds scale with body size
@@ -399,6 +421,13 @@ export class Character {
     this._rotBone(base, 'spine', this.pitchLean * 0.5, 0, this.lean * 0.35);
     // talking head bob
     if (this.talking) { this.talkPhase += dt; this._rotBone(base, 'head', Math.sin(this.talkPhase * 5.3) * 0.03, Math.sin(this.talkPhase * 2.1) * 0.04, 0, false); }
+    if (this.cfg.upright && sitW < 0.99) { // big-headed cartoon bodies: stand a little taller so the head mass sits over the hips
+      const [ui, um] = Array.isArray(this.cfg.upright) ? this.cfg.upright : [this.cfg.upright, this.cfg.upright];
+      const u = (ui + (um - ui) * Math.min(1, sp / 1.2)) * (1 - 0.4 * Math.min(1, Math.max(0, sp - 1.2) / 3)) * (1 - Math.min(1, sitW));
+      this._rotBone(base, 'spine', -u * 0.45, 0, 0); this._rotBone(base, 'chest', -u * 0.35, 0, 0);
+    }
+    // keep the head carried over the shoulders the way a person does (no turtle neck): measure the chain's pitch and correct neck/head
+    if (this.cfg.headLevel) this._levelHead(base, this.cfg.headLevel, sp, sitW);
     // head look-at
     let yaw = 0, pitch = 0;
     if (this.lookTarget) {
@@ -415,15 +444,6 @@ export class Character {
     this._rotBone(base, 'head', this.headPitch * 0.6, this.headYaw * 0.6, 0);
 
     // heavier builds: keep the arms clear of the belly
-    if (this.cfg.upright && sitW < 0.99) { // big-headed cartoon bodies: stand a little taller so the head mass sits over the hips
-      const [ui, um] = Array.isArray(this.cfg.upright) ? this.cfg.upright : [this.cfg.upright, this.cfg.upright];
-      const u = (ui + (um - ui) * Math.min(1, sp / 1.2)) * (1 - 0.4 * Math.min(1, Math.max(0, sp - 1.2) / 3)) * (1 - Math.min(1, sitW));
-      this._rotBone(base, 'spine', -u * 0.45, 0, 0); this._rotBone(base, 'chest', -u * 0.35, 0, 0); this._rotBone(base, 'neck', -u * 0.4, 0, 0);
-    }
-    if (this.cfg.runNeck) { // big heads: running mocap pushes the neck forward; carry the head over the shoulders instead
-      const r = this.cfg.runNeck * Math.min(1, Math.max(0, sp - 1.8) / 2.5) * (1 - Math.min(1, sitW));
-      this._rotBone(base, 'spine', -r * 0.25, 0, 0); this._rotBone(base, 'neck', -r * 0.75, 0, 0); this._rotBone(base, 'head', -r * 0.3, 0, 0);
-    }
     if (this.cfg.armOut) { this._rotBone(base, 'leftUpperArm', 0, 0, this.cfg.armOut); this._rotBone(base, 'rightUpperArm', 0, 0, -this.cfg.armOut); }
 
     // ---------- write bones ----------
@@ -480,6 +500,7 @@ export class Character {
   boneWorld(name, out = new THREE.Vector3()) { return this.bones[name].getWorldPosition(out); }
 }
 
+const _qL1 = new THREE.Quaternion(), _qL2 = new THREE.Quaternion(), _vL = new THREE.Vector3();
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _qI = new THREE.Quaternion();
 
 // ---------------------------------------------------------------------------------------------
