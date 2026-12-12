@@ -179,6 +179,16 @@ async function load() {
     const hidden = [];
     sc.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
     renderer.compile(sc, camera);
+    // upload every texture now too: three.js uploads a texture the first time something using it is drawn, and on
+    // iPad a batch of big textures coming into view (e.g. the camera descending onto the camp) stalls a frame
+    const seen = new Set();
+    sc.traverse((o) => {
+      if (!o.material) return;
+      for (const m of [].concat(o.material)) {
+        for (const k in m) { const v = m[k]; if (v && v.isTexture && !seen.has(v)) { seen.add(v); renderer.initTexture(v); } }
+        if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k]?.value; if (v && v.isTexture && !seen.has(v)) { seen.add(v); renderer.initTexture(v); } }
+      }
+    });
     for (const o of hidden) o.visible = false;
   };
   applyPreset(presetName);
@@ -227,14 +237,19 @@ const _clearLook = new THREE.Vector3(), _aimP = new THREE.Vector3();
 const reticle = document.getElementById('reticle');
 const focus = new THREE.Vector3();
 
-function frame() {
+// Touch devices that can't hold 60 fps lock to a steady 30: an even 33 ms cadence looks smooth, while a rate that
+// hovers in between (alternating 16 ms and 33 ms frames) reads as stutter, especially when running.
+let lock30 = false, lockT = 0, lastFrameTs = 0;
+function frame(ts = 0) {
   requestAnimationFrame(frame);
+  if (lock30 && ts - lastFrameTs < 30) return;
+  lastFrameTs = ts;
   renderer.info.reset();
   // resize at the start of a frame, right before rendering: resizing the canvas clears it, and doing it
   // after the frame was drawn showed a black frame (the start-up / cutscene flicker)
   if (sizeDirty) { sizeDirty = false; applySize(); }
   else if (scaleDirty) { scaleDirty = false; applyRenderScale(); }
-  if (++frameNo % (preset.shadowEvery || 1) === 0) renderer.shadowMap.needsUpdate = true;
+  if (++frameNo % (lock30 ? 1 : preset.shadowEvery || 1) === 0) renderer.shadowMap.needsUpdate = true; // locked: every frame costs the same
   // test hooks: game.paused freezes time; game.step advances exactly one fixed step while paused (frame-by-frame capture)
   let dt = Math.min(clock.getDelta(), DT_MAX);
   if (game?.paused) { dt = game.step || 0; game.step = 0; }
@@ -305,13 +320,14 @@ function frame() {
   const floor = Math.min(basePR(), preset.floor);
   // only the internal buffers change size (the canvas never resizes, so no blank frames); steps are rare and
   // going back up needs a long stretch of headroom so it can't bounce between two sizes
-  if (fpsAvg < 40 && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 4) { pixelRatio = Math.max(floor, pixelRatio - 0.15); scaleDirty = true; lowTime = 0; downs++; } }
-  else if (fpsAvg > 57 && pixelRatio < basePR() - 0.01 && downs < 3) { highTime += rawDt; if (highTime > 12) { pixelRatio = Math.min(basePR(), pixelRatio + 0.15); scaleDirty = true; highTime = 0; } }
+  if (!lock30 && isMobile && fpsAvg < 52 && fpsAvg > 20 && !game?.titleCam) { lockT += rawDt; if (lockT > 3) { lock30 = true; lowTime = 0; } } else lockT = 0;
+  if (fpsAvg < (lock30 ? 27 : 40) && pixelRatio > floor + 0.01) { lowTime += rawDt; if (lowTime > 4) { pixelRatio = Math.max(floor, pixelRatio - 0.15); scaleDirty = true; lowTime = 0; downs++; } }
+  else if (!lock30 && fpsAvg > 57 && pixelRatio < basePR() - 0.01 && downs < 3) { highTime += rawDt; if (highTime > 12) { pixelRatio = Math.min(basePR(), pixelRatio + 0.15); scaleDirty = true; highTime = 0; } }
   else { lowTime = 0; highTime = 0; }
   if (fpsEl && (fpsTick += rawDt) > 0.5) {
     fpsTick = 0;
     const info = renderer.info.render;
-    fpsEl.textContent = `${fpsAvg.toFixed(0)} fps · ${preset.label} · ${(pixelRatio).toFixed(2)}x · ${info.calls} draws`;
+    fpsEl.textContent = `${fpsAvg.toFixed(0)} fps${lock30 ? ' (locked 30)' : ''} · ${preset.label} · ${(pixelRatio).toFixed(2)}x · ${info.calls} draws`;
   }
 }
 
