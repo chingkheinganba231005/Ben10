@@ -640,14 +640,15 @@ export class Character {
       _ik.N.set(-sg, 0, (spec.N || 0)).normalize(); // palm faces the body
       T = _ik.T.copy(_ik.cw).addScaledVector(_ik.F, -palm * (spec.reach ?? 0.55)).addScaledVector(_ik.N, -ht).applyQuaternion(hipsQ).add(hipsP);
       _ik.F.applyQuaternion(hipsQ); _ik.N.applyQuaternion(hipsQ);
-    } else if (spec.onArm && this._armSol?.[spec.onArm.side]) { // hand wrapped round the other upper arm
-      const o = spec.onArm, A = this._armSol[o.side];
+    } else if (spec.onArm && this._armSol?.[spec.onArm.side]) { // hand wrapped round the other arm (upper arm, or forearm with seg: 'lower')
+      const o = spec.onArm, A = this._armSol[o.side], lower = o.seg === 'lower';
       const palm = this.rest[side + 'MiddleProximal'] ? this.rest[side + 'MiddleProximal'].length() : 0.05 * this.cfg.height / this.scale;
-      const ax = _ik.cw.subVectors(A.E, A.S); const Lu = ax.length(); ax.normalize();
-      const base = _ik.t.copy(A.S).addScaledVector(ax, Lu * o.t);
+      const a0 = lower ? A.E : A.S, a1 = lower ? A.W : A.E;
+      const ax = _ik.cw.subVectors(a1, a0); const Lu = ax.length(); ax.normalize();
+      const base = _ik.t.copy(a0).addScaledVector(ax, Lu * o.t);
       // which way the contact faces: forward and outward (chest frame), square to the arm
       const n = _ik.N.set(o.n[0] * (o.side === 'left' ? 1 : -1), o.n[1], o.n[2]).applyQuaternion(chestQ); n.addScaledVector(ax, -n.dot(ax)).normalize();
-      const R0 = (this.armR?.upper ?? 0.045) * (o.r ?? 1);
+      const R0 = (lower ? (this.armR?.lower ?? 0.035) : (this.armR?.upper ?? 0.045)) * (o.r ?? 1);
       // fingers: round the arm (across it, towards its back), palm against it
       _ik.F.crossVectors(ax, n).multiplyScalar(o.side === 'left' ? -1 : 1); _ik.F.addScaledVector(n, -(o.wrap ?? 0.35)).normalize();
       T = _ik.T.copy(base).addScaledVector(n, R0 + palm * 0.32).addScaledVector(_ik.F, -palm * (o.reach ?? 0.6));
@@ -679,8 +680,8 @@ export class Character {
     const qla = _ik.b.copy(Rua).invert().multiply(Rla);
     const put = (b, qq) => { const i = R.index.get(b), j = i * 4; _ik.c.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]).slerp(qq, w); out.q[j] = _ik.c.x; out.q[j + 1] = _ik.c.y; out.q[j + 2] = _ik.c.z; out.q[j + 3] = _ik.c.w; };
     put(ua, qua); put(la, qla);
-    const sol = (this._armSol ||= { left: { S: new THREE.Vector3(), E: new THREE.Vector3() }, right: { S: new THREE.Vector3(), E: new THREE.Vector3() } })[side];
-    sol.S.copy(S); sol.E.copy(E);
+    const sol = (this._armSol ||= { left: { S: new THREE.Vector3(), E: new THREE.Vector3(), W: new THREE.Vector3() }, right: { S: new THREE.Vector3(), E: new THREE.Vector3(), W: new THREE.Vector3() } })[side];
+    sol.S.copy(S); sol.E.copy(E); sol.W.copy(Hd);
     if (spec.F || spec.onArm) { // hand orientation from a finger direction and a palm normal (T-pose: fingers ±X, palm -Y)
       if (_ik.Fm && !spec.waist && !spec.onArm) _ik.F.lerp(f, _ik.Fm).normalize(); // keep the wrist from kinking: fingers partly follow the forearm
       const X = _ik.x.copy(_ik.F).multiplyScalar(sg), Y = _ik.y.copy(_ik.N).negate(); Y.addScaledVector(_ik.F, -Y.dot(_ik.F)).normalize();
@@ -991,9 +992,12 @@ const POSES = {
   crossFingers: { clip: 'Idle_Loop', hands: { right: 'crossed' }, ik: { right: { at: [-0.25, -0.82, -1.6], elbow: [-1.35, -0.45, -0.9], F: [-0.1, -1, -0.15], N: [0, 0, 1], Fmix: 0.5, shoulder: 0.05 } }, proc: () => ({ head: [-0.05, 0.12, 0.05] }) },
   watch: { clip: 'Idle_Loop', proc: () => ({ // looking at the left wrist
     leftUpperArm: [-0.55, -0.45, -1.0], leftLowerArm: [0.6, -2.0, 0], leftHand: [0, 0, 0.3], head: [0.35, -0.15, 0], neck: [0.15, -0.1, 0], spine: [0.08, 0, 0] }) },
-  pullWatch: { clip: 'Push_Loop', rate: 1.6, proc: (t) => ({
-    leftUpperArm: [-0.9, -0.2, -0.8], leftLowerArm: [0.3, -1.2, 0], rightUpperArm: [-0.8, 0.55, 0.95], rightLowerArm: [0, 1.6, 0],
-    spine: [0.1 + Math.sin(t * 14) * 0.05, Math.sin(t * 9) * 0.1, 0], head: [0.25, 0, 0] }) },
+  // trying to tear the watch off: left arm held out in front, right hand gripping the watch on the left wrist, yanking
+  pullWatch: { clip: 'Idle_Loop', hands: { right: 'wrap' },
+    ik: { left: { at: [0.15, -0.3, 2.4], elbow: [1.4, -0.9, 0.5], hand: [0, 0, 0] },
+      right: { onArm: { side: 'left', seg: 'lower', t: 0.88, n: [0, 1, 0.2], wrap: 0.35, reach: 0.5 }, elbow: [-1.4, -0.8, 0.4] } },
+    proc: (t) => { const y = Math.max(0, Math.sin(t * 11)) * 0.08; return {
+      spine: [0.12 + y, Math.sin(t * 7) * 0.08, 0], chest: [y * 0.5, 0, 0], head: [0.28 + y, Math.sin(t * 5) * 0.05, 0] }; } },
   slam: { clip: 'Idle_Loop', proc: () => ({
     leftUpperArm: [-0.6, -0.5, -0.95], leftLowerArm: [0.6, -1.8, 0], rightUpperArm: [-1.1, 0.1, 0.45], rightLowerArm: [0, 1.0, 0], spine: [0.12, 0, 0], head: [0.22, 0, 0] }) },
   // ducking after a near miss: motion-captured crouch, head up toward the sky
