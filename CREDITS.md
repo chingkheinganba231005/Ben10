@@ -7,6 +7,11 @@ This is an **unofficial, non-commercial fan project**. *Ben 10*, its characters 
 |---|---|---|---|
 | `ben_tennyson.vrm`, `gwen_tennyson.vrm`, `grandpa_max.vrm` | Ben, Gwen, Grandpa Max | Models from the fan-shared "Ben 10 Hero Time 3D model pack" (DeviantArt, cameroncarson) supplied by the project owner — original archive kept in `public/assets/characters/` | Not open licensed; Ben 10 characters © Cartoon Network. Auto-rigged and converted to VRM for this project by `tools/rig/` |
 | `heatblast.vrm` (from `heatblast.glb`) | Heatblast | ["Heatblast" by zakariya6878](https://sketchfab.com/3d-models/heatblast-820a15e5fdfc4b62a64208d2338af33c) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network. Re-oriented, T-posed and converted to VRM by `tools/rig/remap.py` + `tovrm.py` |
+| `vilgax.vrm` (from `vilgax_ben_10_protector_of_earth.glb`) | Vilgax | ["Vilgax [ben 10 protector of earth]" by eternity3DDesign](https://sketchfab.com/3d-models/vilgax-ben-10-protector-of-earth-735ed5872ab14ae6a68bde789c8502f5) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network. Auto-rigged and converted to VRM by `tools/rig/` |
+| `pill_box_postal_anon_mechdroid.glb` | Vilgax's drones | ["Pill Box Postal Anon Mechdroid" by JohnnySix](https://sketchfab.com/3d-models/pill-box-postal-anon-mechdroid-1f8b681f6d25429ea4ef046532db2660) on Sketchfab, supplied by the project owner | CC-BY-4.0 |
+| `wildmutt_ben_10_vilgax_attacks_fan_model.glb` | Wildmutt | ["Wildmutt (Ben 10: Vilgax Attacks fan model)" by TacticalNerd1963](https://sketchfab.com/3d-models/wildmutt-ben-10-vilgax-attacks-fan-model-1554c9e1fbe84dfa941ef6f7e697fe7e) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network |
+| `xlr8_-ben_10.glb` | XLR8 | ["XLR8 -Ben 10" by Nathan_zica](https://sketchfab.com/3d-models/xlr8-ben-10-4eb0c3c9eaa04fe6872504d94bec59e7) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network |
+| `diamondhead_-_ben_10.glb` | Diamondhead | ["Diamondhead - Ben 10" by thanhtp](https://sketchfab.com/3d-models/diamondhead-ben-10-14d80a6b70ce4732b35a6bf88899f2cc) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network |
 | `ben_10_heatblast.glb` (not used in game) | — | ["Ben 10 Heatblast" by alnmathew](https://sketchfab.com/3d-models/ben-10-heatblast-5c58d812347a4ee09f9ee2b8bc42518b) on Sketchfab | CC-BY-4.0 |
 
 Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid samples used earlier (`AvatarSample_D.vrm`, `Base_Male.vrm`) are no longer part of the game.
@@ -28,6 +33,7 @@ Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid s
 |---|---|---|
 | `campfire.mp3` | "Fireplace Sound loop" — OpenGameArt | CC0 |
 | `crickets.mp3` | "Crickets Ambient Noise - loopable" — OpenGameArt | CC0 |
+| `birds.mp3` | "Ambient Bird Sounds" by isaiah658 — OpenGameArt | CC0 |
 | `explosion.mp3` | "Synthesized explosion" — OpenGameArt | CC0 |
 | `fireball.mp3`, `flame_burst.mp3`, `flame_roar.mp3`, `flame_loop.mp3` | "Fire Staff Sound Effects" by LEGIT Audio — OpenGameArt | CC0 |
 

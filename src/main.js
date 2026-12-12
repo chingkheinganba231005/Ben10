@@ -282,11 +282,12 @@ function frame(ts = 0) {
   // in play, Ben (set again after the camera has moved this frame, below)
   const seeOn = !game.titleCam && !inSpace;
   if (!inSpace) world.update(dt, t, camera.position, focus, particles);
-  // night ambience: crickets everywhere, the crackle of the campfire when you're near it
+  // ambience: crickets at night / birds in the morning, the crackle of the campfire when you're near it
   if (game.started && audio.ready) {
-    if (!game.ambOn) { game.ambOn = true; audio.loop('crickets', 0); audio.loop('campfire', 0); }
-    const fire = world.fires[0], dF = camera.position.distanceTo(fire.pos);
-    audio.setLoopVolume('crickets', inSpace ? 0 : 0.55, 1.5);
+    if (!game.ambOn) { game.ambOn = true; audio.loop('crickets', 0); audio.loop('campfire', 0); audio.loop('birds', 0); }
+    const fire = world.fires[0], dF = camera.position.distanceTo(fire.pos), day = world.day || 0;
+    audio.setLoopVolume('crickets', inSpace ? 0 : 0.55 * (1 - day), 1.5);
+    audio.setLoopVolume('birds', inSpace ? 0 : 0.6 * day, 1.5);
     audio.setLoopVolume('campfire', inSpace ? 0 : Math.min(1, fire.intensity) * 0.9 * Math.max(0, 1 - dF / 16) ** 1.5, 0.4);
   }
   particles.update(dt, t);

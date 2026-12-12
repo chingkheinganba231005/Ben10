@@ -240,6 +240,19 @@ export class World {
   }
 
   /** After the camera has moved: swap trees/rocks that block the view to their dissolving variants. */
+  /** Night (0) to morning (1): sky, sun, ambient, fog, campfire. */
+  setDay(k) {
+    this.day = k;
+    const L = (a, b) => a + (b - a) * k, C = (a, b) => new THREE.Color(a).lerp(new THREE.Color(b), k);
+    this.sky.uniforms.uDay.value = k;
+    this.hemi.color.copy(C(0x5a6fa8, 0xbcd4f0)); this.hemi.groundColor.copy(C(0x1a1712, 0x4a4030)); this.hemi.intensity = L(0.75, 1.25);
+    this.moon.color.copy(C(0xa9bcff, 0xffe9c8)); this.moon.intensity = L(1.25, 3.0);
+    this.moonDir.copy(new THREE.Vector3(-0.35, 0.62, -0.7).normalize().lerp(this.sky.uniforms.uSunDir.value, k).normalize());
+    this.fog.color.copy(C(0x1a2236, 0xa8bccb)); this.fog.density = L(0.017, 0.0105);
+    this.scene.environmentIntensity = L(0.55, 0.9);
+    this.porchLight.intensity = L(2.4, 0);
+  }
+
   updateSee() { this.forest.updateSee(); for (const s of this.scatters) s.updateSee(); }
 
   /** A charred, still-smouldering version of a material: blackened wood with glowing ember cracks that breathe. */

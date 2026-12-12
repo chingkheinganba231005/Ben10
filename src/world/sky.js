@@ -13,6 +13,8 @@ export class Sky {
       uFlashDir: { value: new THREE.Vector3(0.3, 0.8, -0.5).normalize() },
       uFireGlow: { value: 0.0 },            // forest-fire glow on the horizon
       uFireDir: { value: new THREE.Vector3(-0.5, 0.0, -0.85).normalize() },
+      uDay: { value: 0 },                   // 0 = night, 1 = morning
+      uSunDir: { value: new THREE.Vector3(0.62, 0.32, 0.5).normalize() },
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -26,8 +28,8 @@ export class Sky {
         }`,
       fragmentShader: /* glsl */`
         varying vec3 vDir;
-        uniform float uTime, uNight, uFlash, uFireGlow;
-        uniform vec3 uMoonDir, uSunsetDir, uFlashDir, uFireDir;
+        uniform float uTime, uNight, uFlash, uFireGlow, uDay;
+        uniform vec3 uMoonDir, uSunsetDir, uFlashDir, uFireDir, uSunDir;
         float h31(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
         float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
@@ -85,6 +87,26 @@ export class Sky {
           col += vec3(1.0, 0.35, 0.08) * pow(ff, 3.0) * exp(-max(y, 0.0) * 5.0) * uFireGlow;
           // below horizon: dark forest silhouette tone
           col = mix(col, vec3(0.02, 0.03, 0.045), smoothstep(0.0, -0.08, y));
+          // ---- morning: clear blue sky, a low sun with a warm halo near the horizon, white painted clouds ----
+          if (uDay > 0.001) {
+            vec3 dc = mix(vec3(0.78, 0.84, 0.9), vec3(0.42, 0.6, 0.9), smoothstep(-0.02, 0.28, y));
+            dc = mix(dc, vec3(0.16, 0.34, 0.78), smoothstep(0.28, 0.95, y));
+            float sdn = max(dot(d, uSunDir), 0.0);
+            vec3 sh = normalize(vec3(uSunDir.x, 0.0, uSunDir.z));
+            float sa = max(dot(normalize(vec3(d.x, 0.0, d.z)), sh), 0.0);
+            dc += vec3(1.0, 0.62, 0.32) * pow(sa, 5.0) * exp(-max(y, 0.0) * 5.0) * 0.4;
+            dc += vec3(1.0, 0.9, 0.7) * pow(sdn, 14.0) * 0.35 + vec3(1.2, 1.1, 0.95) * smoothstep(0.9993, 0.9997, sdn) * 3.0;
+            if (y > 0.0) {
+              vec2 cuv = d.xz / (y + 0.12) * 1.4 + vec2(uTime * 0.006, uTime * 0.002);
+              float c = fbm(cuv) * 1.1 - 0.35 + fbm(cuv * 3.1 + 7.0) * 0.25;
+              c = smoothstep(0.1, 0.62, c) * smoothstep(0.0, 0.25, y);
+              float lit = 0.8 + 0.2 * fbm(cuv * 2.0 + 3.0);
+              vec3 cw = mix(vec3(0.72, 0.76, 0.84), vec3(1.0, 0.97, 0.92), lit) + vec3(1.0, 0.7, 0.45) * pow(sdn, 6.0) * 0.4;
+              dc = mix(dc, cw, c * 0.85);
+            }
+            dc = mix(dc, vec3(0.28, 0.33, 0.3), smoothstep(0.0, -0.08, y));
+            col = mix(col, dc, uDay);
+          }
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

@@ -1,7 +1,7 @@
 // WebAudio sound system: recorded SFX/ambience (CC0, see CREDITS.md) and streamed music with mood crossfades.
 const BASE = './assets/audio/';
 const FILES = {
-  campfire: 'campfire.mp3', crickets: 'crickets.mp3', explosion: 'explosion.mp3',
+  campfire: 'campfire.mp3', crickets: 'crickets.mp3', birds: 'birds.mp3', explosion: 'explosion.mp3',
   fireball: 'fireball.mp3', flameBurst: 'flame_burst.mp3', flameRoar: 'flame_roar.mp3', flameLoop: 'flame_loop.mp3',
   stepLeaves1: 'step_leaves1.mp3', stepLeaves2: 'step_leaves2.mp3', stepDirt1: 'step_dirt1.mp3', stepDirt2: 'step_dirt2.mp3',
   omniTransform: 'omni_transform.mp3', omniBeep1: 'omni_beep1.mp3', omniBeep2: 'omni_beep2.mp3', omniBeep3: 'omni_beep3.mp3',
