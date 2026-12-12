@@ -420,6 +420,10 @@ export class Character {
       const u = (ui + (um - ui) * Math.min(1, sp / 1.2)) * (1 - 0.4 * Math.min(1, Math.max(0, sp - 1.2) / 3)) * (1 - Math.min(1, sitW));
       this._rotBone(base, 'spine', -u * 0.45, 0, 0); this._rotBone(base, 'chest', -u * 0.35, 0, 0); this._rotBone(base, 'neck', -u * 0.4, 0, 0);
     }
+    if (this.cfg.runNeck) { // big heads: running mocap pushes the neck forward; carry the head over the shoulders instead
+      const r = this.cfg.runNeck * Math.min(1, Math.max(0, sp - 1.8) / 2.5) * (1 - Math.min(1, sitW));
+      this._rotBone(base, 'spine', -r * 0.25, 0, 0); this._rotBone(base, 'neck', -r * 0.75, 0, 0); this._rotBone(base, 'head', -r * 0.3, 0, 0);
+    }
     if (this.cfg.armOut) { this._rotBone(base, 'leftUpperArm', 0, 0, this.cfg.armOut); this._rotBone(base, 'rightUpperArm', 0, 0, -this.cfg.armOut); }
 
     // ---------- write bones ----------
