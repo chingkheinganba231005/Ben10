@@ -72,6 +72,11 @@ export class Omnitrix {
 
   setState(s) { this.state = s; this.t = 0; }
 
+  /** Show this form in the hologram (a silhouette texture from makeHoloTexture), or the default Heatblast. */
+  setHolo(tex) {
+    const m = this.holo.material; m.map = tex || (this._defHolo ||= m.map); m.needsUpdate = true;
+  }
+
   update(dt, camera) {
     this.t += dt;
     const active = this.state === 'active';
@@ -93,3 +98,21 @@ export class Omnitrix {
   }
 }
 const _v = new THREE.Vector3();
+
+/** Render a character's model as a flat white silhouette (front view, fitted) into a texture for the hologram. */
+export function makeHoloTexture(renderer, root) {
+  const W = 128, H = 192, rt = new THREE.WebGLRenderTarget(W * 2, H * 2);
+  const parent = root.parent, vis = root.visible, pos = root.position.clone(), rot = root.rotation.y;
+  const sc = new THREE.Scene(); sc.overrideMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  sc.add(root); root.visible = true; root.position.set(0, 0, 0); root.rotation.y = 0; root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
+  const half = Math.max(sz.y / 2, (sz.x / 2) * (H / W)) * 1.06;
+  const cam = new THREE.OrthographicCamera(-half * W / H, half * W / H, half, -half, 0.01, 50);
+  cam.position.set(c.x, c.y, c.z + 10); cam.lookAt(c);
+  const prevRT = renderer.getRenderTarget(), prevClear = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
+  renderer.setRenderTarget(prevRT); renderer.setClearColor(prevClear, prevA);
+  sc.remove(root); if (parent) parent.add(root); root.visible = vis; root.position.copy(pos); root.rotation.y = rot;
+  sc.overrideMaterial.dispose();
+  return rt.texture;
+}

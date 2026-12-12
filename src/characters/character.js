@@ -264,7 +264,7 @@ export class Character {
     if (def.proc) this._applyProc(def.proc(t), out, 1);
     const fix = this.cfg.poseFix?.[name]; // per-body corrections (e.g. thick cartoon arms need the folded arms pulled onto the chest)
     if (fix) for (const b in fix) { const v = fix[b]; this._rotBone(out, b, v[0], v[1], v[2], v[3] !== 0); }
-    if (def.ik && this.cfg.armIK && !this.isVRM0) for (const side of ['left', 'right']) if (def.ik[side] && (!def.ik[side].held || this.heldProp)) this._armIK(out, side, this._ikSpec(name, side, def.ik[side]), typeof def.ik.w === 'function' ? def.ik.w(t) : 1);
+    if (def.ik && this.cfg.armIK && !this.isVRM0) for (const side of ['left', 'right']) if (def.ik[side] && (!def.ik[side].held || this.heldProp)) { const sw = def.ik[side].w ?? def.ik.w; const w = typeof sw === 'function' ? sw(t) : 1; if (w > 0.001) this._armIK(out, side, this._ikSpec(name, side, def.ik[side]), w); }
     if (def.hands) for (const side of ['left', 'right']) if (def.hands[side]) this._handShape(out, side, HAND_SHAPES[def.hands[side]]);
     return def;
   }
@@ -665,6 +665,7 @@ export class Character {
       // fingers: round the arm (across it, towards its back), palm against it
       _ik.F.crossVectors(ax, n).multiplyScalar(o.side === 'left' ? -1 : 1); _ik.F.addScaledVector(n, -(o.wrap ?? 0.35)).normalize();
       T = _ik.T.copy(base).addScaledVector(n, R0 + palm * 0.32).addScaledVector(_ik.F, -palm * (o.reach ?? 0.6));
+      if (o.lift) { const L = o.lift(this.poseT); if (L) T.addScaledVector(n, L / this.scale); } // hand raised off the arm (e.g. winding up a slap)
       n.negate(); // palm normal points into the arm
     } else {
       const a = spec.at; T = _ik.T.set(a[0] * halfW, a[1] * torso, a[2] * depth).applyQuaternion(chestQ).add(chestP);
@@ -1019,6 +1020,8 @@ const HAND_SHAPES = {
   tuck: { ...fingers(0.3, 0.35, 0.2), ThumbMetacarpal: [0.25, -0.2, 0], ThumbProximal: [0, 0, -0.15], ThumbDistal: [0, 0, -0.15] },
   // closed round a stick or handle, thumb wrapped over the fingers
   grip: { ...fingers(1.1, 1.2, 0.8, [0.03, 0, -0.03, -0.06], [0, 0.04, 0.08, 0.12]), ThumbMetacarpal: [0.45, 0.3, -0.15], ThumbProximal: [0, 0, -0.32], ThumbDistal: [0, 0, -0.22] },
+  // open, flat palm (a slap)
+  flat: { ...fingers(0.08, 0.1, 0.05), ThumbMetacarpal: [0.15, -0.25, 0], ThumbProximal: [0, 0, -0.05], ThumbDistal: [0, 0, -0.05] },
   // fingers crossed behind the back: middle finger over the back of the index, ring and little curled, thumb on them
   crossed: { ...fingers(1.25, 1.35, 0.8, [0, 0, 0.05, 0.1], [0, 0, 0, 0]), IndexProximal: [0, 0.26, -0.25], IndexIntermediate: [0, 0, -0.1], IndexDistal: [0, 0, -0.05], MiddleProximal: [-0.4, -0.6, 0.14], MiddleIntermediate: [0, 0, -0.1], MiddleDistal: [0, 0, -0.06], ThumbMetacarpal: [0.55, 0.45, -0.2], ThumbProximal: [0, 0, -0.45], ThumbDistal: [0, 0, -0.35] },
 };
@@ -1050,6 +1053,14 @@ const POSES = {
       right: { onArm: { side: 'left', seg: 'lower', t: 0.88, n: [0, 1, 0.2], wrap: 0.35, reach: 0.5 }, elbow: [-1.4, -0.8, 0.4] } },
     proc: (t) => { const y = Math.max(0, Math.sin(t * 11)) * 0.08; return {
       spine: [0.12 + y, Math.sin(t * 7) * 0.08, 0], chest: [y * 0.5, 0, 0], head: [0.28 + y, Math.sin(t * 5) * 0.05, 0] }; } },
+  // the movie move: left arm out with the watch face up, right hand wound up high, then slapped down onto the dial
+  // (lands at t ≈ 0.42 s and stays pressed)
+  slapWatch: { clip: 'Idle_Loop', hands: { right: 'flat' },
+    ik: { left: { at: [0.2, -0.32, 2.3], elbow: [1.4, -0.9, 0.4], hand: [0, 0, 0] },
+      right: { onArm: { side: 'left', seg: 'lower', t: 0.95, n: [0, 1, 0.15], wrap: -0.2, reach: 0.25,
+        lift: (t) => (t < 0.3 ? 0.21 * Math.min(1, t / 0.22) : 0.21 * Math.max(0, 1 - (t - 0.3) / 0.12) ** 2) },
+        elbow: [-1.5, -0.4, 0.4], w: (t) => Math.min(1, t / 0.15) } },
+    proc: (t) => ({ spine: [0.1 + (t > 0.42 ? 0.06 : 0), 0, 0], head: [0.3, -0.1, 0] }) },
   slam: { clip: 'Idle_Loop', proc: () => ({
     leftUpperArm: [-0.6, -0.5, -0.95], leftLowerArm: [0.6, -1.8, 0], rightUpperArm: [-1.1, 0.1, 0.45], rightLowerArm: [0, 1.0, 0], spine: [0.12, 0, 0], head: [0.22, 0, 0] }) },
   // ducking after a near miss: motion-captured crouch, head up toward the sky

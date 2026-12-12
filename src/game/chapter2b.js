@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { FIRE, RV, TABLE, TRAIL, CRASH, BURN_TARGETS } from '../world/layout.js';
 import { objectColliders } from '../world/collide.js';
 import { loadAlien } from '../characters/aliens.js';
+import { makeHoloTexture } from '../characters/omnitrix.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const SPOT = new THREE.Vector2(-27, -50);   // a bend in the trail, out of sight of the camp
@@ -17,6 +18,7 @@ export function loadAliens(g) {
     const c = await loadAlien(g.assets, n);
     g.scene.add(c.root); c.root.visible = false;
     g.player.addForm(n, c);
+    try { (g.holoTex ||= {})[n] = makeHoloTexture(g.renderer, c.root); } catch (e) { console.warn('holo', e); }
     return c;
   }));
   return g._aliensP;
@@ -215,13 +217,15 @@ async function transformTo(story, name) {
   d.begin({ skippable: false });
   const bp = player.pos.clone(), fwd = V(Math.sin(player.yaw), 0, Math.cos(player.yaw));
   ben.setPose('watch');
-  omnitrix.setState('active');
+  omnitrix.setHolo(g.holoTex?.[name]); omnitrix.setState('active');
   audio.beep(990, 0.12, 0.1, 'sine'); audio.beep(1480, 0.18, 0.08, 'sine');
   d.cut(ben.boneWorld('leftHand', new THREE.Vector3()).addScaledVector(fwd, 0.55).add(V(0, 0.18, 0)), ben.boneWorld('leftHand', new THREE.Vector3()).add(V(0, 0.06, 0)), 32);
   await d.wait(0.9);
-  ben.setPose('slam');
+  ben.setPose('slapWatch');
   clearCut(g, bp, player.yaw, 2.6, 1.0, 1.1, 44);
-  await d.wait(0.45);
+  await d.wait(0.42); // the slap lands on the dial
+  audio.beep(220, 0.08, 0.25, 'square'); rig.shake(0.25);
+  await d.wait(0.1);
   audio.omnitrixTransform(); input.rumble(1, 1000);
   const L = world.fxLight2; L.color.setHex(0x6dff3c); L.position.copy(bp).setY(bp.y + 1); L.distance = 18;
   d.orbit(bp, 3.2, 1.1, player.yaw - 0.4, player.yaw + 2.0, 1.4, V(0, 1.0, 0));

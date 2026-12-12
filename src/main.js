@@ -12,7 +12,7 @@ import { World } from './world/world.js';
 import { Particles } from './fx/particles.js';
 import { Character, BEN_FIDGETS } from './characters/character.js';
 import { AnimLibrary } from './characters/anim.js';
-import { Omnitrix } from './characters/omnitrix.js';
+import { Omnitrix, makeHoloTexture } from './characters/omnitrix.js';
 import { makeHeatblast, lavaUniforms } from './characters/heatblast.js';
 import { Pod } from './world/pod.js';
 import { CameraRig } from './game/camera.js';
@@ -169,6 +169,7 @@ async function load() {
   world.scene = scene;
   const director = new Director(rig, ui, input);
   game = { scene, camera, renderer, world, particles, pod, omnitrix, rig, player, director, ui, input, audio, assets, ben, gwen, max, heatblast };
+  try { game.holoTex = { heatblast: makeHoloTexture(renderer, heatblast.root) }; } catch (e) { console.warn('holo', e); }
   // swap the rendered scene (the prologue's orbit), keeping the post chain
   game.setScene = (sc, { near = 0.08, far = 1500 } = {}) => {
     renderPass.scene = sc || scene; camera.near = near; camera.far = far; camera.updateProjectionMatrix();

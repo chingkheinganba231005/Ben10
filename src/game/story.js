@@ -111,7 +111,7 @@ export class Story {
     const { director: d, ui, max, gwen, player, audio, world } = this.g;
     const ben = player.char; const H = this.H;
     d.begin();
-    ben.setPose('bored');
+    ben.setPose(null);
     const HV = (x, y, z) => V(x, H(x, z) + y, z);
     d.cut(HV(-2, 30, 5), HV(0.5, 0, 1.5), 50); // high above the clearing, looking down on camp
     if (this.fromPrologue) await d.wait(0.7); // let the first (heaviest) frames of the camp render while still black
@@ -139,7 +139,7 @@ export class Story {
     const bp = ben.root.position;
     ben.lookAt(gwen.bones.head); ben.setExpression('angry', 0.7);
     d.cut(V(bp.x + Math.sin(player.yaw) * 2.2, bp.y + 1.35, bp.z + Math.cos(player.yaw) * 2.2), V(bp.x, bp.y + 1.15, bp.z), 40);
-    ben.setPose('crossArms');
+    ben.setPose(null);
     await d.say('Ben', "Hey! I can hear you, you know. This summer was supposed to be awesome — video games, sleeping in… not bugs and a dweeb with a laptop.", ben);
     gwen.lookAt(ben.bones.head);
     await d.say('Gwen', 'Takes one to know one, doofus.', gwen);
@@ -448,14 +448,16 @@ export class Story {
     ben.setPose('watch');
     d.cut(bp.clone().addScaledVector(fwd, 1.3).add(V(0.4, 1.25, 0)), bp.clone().setY(bp.y + 1.0), 40);
     await d.wait(0.6);
-    omnitrix.setState('active');
+    omnitrix.setHolo(g.holoTex?.heatblast); omnitrix.setState('active');
     audio.beep(990, 0.12, 0.1, 'sine'); audio.beep(1480, 0.18, 0.08, 'sine');
     await d.wait(0.5);
     d.cut(ben.boneWorld('leftHand', new THREE.Vector3()).addScaledVector(fwd, 0.55).add(V(0, 0.18, 0)), ben.boneWorld('leftHand', new THREE.Vector3()).add(V(0, 0.06, 0)), 32);
     await d.say('Ben', 'Whoa… a hologram? Who are you supposed to be?', ben, { auto: 700 });
-    ben.setPose('slam');
-    d.cut(bp.clone().addScaledVector(fwd, 2.4).add(V(0, 1.0, 0)), bp.clone().setY(bp.y + 1.1), 42);
-    await d.wait(0.5);
+    ben.setPose('slapWatch');
+    d.cut(bp.clone().addScaledVector(fwd, 2.4).add(V(0.5, 1.0, 0)), bp.clone().setY(bp.y + 1.1), 42);
+    await d.wait(0.42); // the slap lands on the dial
+    audio.beep(220, 0.08, 0.25, 'square'); rig.shake(0.25);
+    await d.wait(0.12);
     audio.omnitrixTransform();
     input.rumble(1, 1200);
     // green energy swirl
