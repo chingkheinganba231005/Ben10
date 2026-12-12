@@ -264,7 +264,7 @@ export class Character {
     if (def.proc) this._applyProc(def.proc(t), out, 1);
     const fix = this.cfg.poseFix?.[name]; // per-body corrections (e.g. thick cartoon arms need the folded arms pulled onto the chest)
     if (fix) for (const b in fix) { const v = fix[b]; this._rotBone(out, b, v[0], v[1], v[2], v[3] !== 0); }
-    if (def.ik && this.cfg.armIK && !this.isVRM0) for (const side of ['left', 'right']) if (def.ik[side]) this._armIK(out, side, this._ikSpec(name, side, def.ik[side]), typeof def.ik.w === 'function' ? def.ik.w(t) : 1);
+    if (def.ik && this.cfg.armIK && !this.isVRM0) for (const side of ['left', 'right']) if (def.ik[side] && (!def.ik[side].held || this.heldProp)) this._armIK(out, side, this._ikSpec(name, side, def.ik[side]), typeof def.ik.w === 'function' ? def.ik.w(t) : 1);
     if (def.hands) for (const side of ['left', 'right']) if (def.hands[side]) this._handShape(out, side, HAND_SHAPES[def.hands[side]]);
     return def;
   }
@@ -925,7 +925,8 @@ export class Character {
     const hp = this.heldProp;
     if (hp) {
       hp.mesh.visible = this.root.visible && (!hp.when || hp.when(this));
-      if (hp.mesh.visible) {
+      if (hp.mesh.visible && hp.grip) this._gripProp(hp);
+      else if (hp.mesh.visible) {
         const hand = this.vrm.humanoid.getRawBoneNode(hp.bone || 'rightHand');
         hand.updateWorldMatrix(true, false);
         _v1.setFromMatrixPosition(hand.matrixWorld);
@@ -934,6 +935,38 @@ export class Character {
         hp.fit?.(_v1.distanceTo(hp.target)); // e.g. a stick long enough to reach its target
       }
     }
+  }
+
+  /** A held stick/handle: the hand turns so the stick runs through its fist, the fingers close round it, and the
+   *  stick sits in the palm (not at the wrist joint) pointing at its target. */
+  _gripProp(hp) {
+    const side = (hp.bone || 'rightHand').startsWith('left') ? 'left' : 'right', sg = side === 'left' ? 1 : -1;
+    const hand = this.bones[side + 'Hand'], mp = this.bones[side + 'MiddleProximal'];
+    if (!hand || !mp) return;
+    hand.updateWorldMatrix(true, false);
+    const Qw = hand.getWorldQuaternion(_gp.Q), H = hand.getWorldPosition(_gp.H);
+    const D = _gp.D.subVectors(hp.target, H).normalize();
+    // the fist's tunnel runs from the little finger out past the thumb: T-pose +Z for both hands (thumbs forward)
+    const T = _gp.T.set(0, 0, 1).applyQuaternion(Qw);
+    _gp.R.setFromUnitVectors(T, D);
+    const ang = 2 * Math.acos(Math.min(1, Math.abs(_gp.R.w))), lim = hp.turn ?? 1.9;
+    if (ang > lim) _gp.R.slerp(_qI, 1 - lim / ang); // the forearm can't twist without limit; keep the wrist believable
+    const Qn = _gp.Qn.copy(_gp.R).multiply(Qw);
+    hand.parent.getWorldQuaternion(_gp.P);
+    hand.quaternion.copy(_gp.P.invert().multiply(Qn));
+    // fingers wrapped round the shaft, thumb over them
+    const shape = HAND_SHAPES.grip;
+    for (const b in shape) { const bn = this.bones[side + b]; if (!bn) continue; const v = shape[b]; this._e.set(v[0], v[1] * sg, v[2] * sg, 'XYZ'); bn.quaternion.setFromEuler(this._e); }
+    this.vrm.humanoid.update();
+    hand.updateWorldMatrix(true, true);
+    hand.getWorldPosition(H); hand.getWorldQuaternion(Qw);
+    const pv = mp.getWorldPosition(_gp.M).sub(H), pl = pv.length();
+    const N = _gp.N.set(0, -1, 0).applyQuaternion(Qw); // palm normal
+    const G = _gp.G.copy(H).addScaledVector(pv, hp.along ?? 0.55).addScaledVector(N, pl * (hp.depth ?? 0.45));
+    D.subVectors(hp.target, G).normalize();
+    hp.mesh.position.copy(G).addScaledVector(D, -(hp.back ?? -0.05)); // a short butt end sticks out behind the fist
+    hp.mesh.lookAt(hp.target);
+    hp.fit?.(hp.mesh.position.distanceTo(hp.target));
   }
 
   /** World position of a humanoid bone (normalized rig). */
@@ -946,6 +979,7 @@ const _ac = {};
 for (const k of ['Q', 'PQ', 'Rua', 'Rla', 'Rh', 'Rw', 'nq', 't4']) _ac[k] = new THREE.Quaternion();
 for (const k of ['P', 't', 'S', 'E', 'H', 'Hc', 'F', 'l', 'u', 'to', 'a', 'b']) _ac[k] = new THREE.Vector3();
 const _qL1 = new THREE.Quaternion(), _qL2 = new THREE.Quaternion(), _vL = new THREE.Vector3(), _vL2 = new THREE.Vector3(), _vL3 = new THREE.Vector3();
+const _gp = { Q: new THREE.Quaternion(), R: new THREE.Quaternion(), Qn: new THREE.Quaternion(), P: new THREE.Quaternion(), H: new THREE.Vector3(), D: new THREE.Vector3(), T: new THREE.Vector3(), M: new THREE.Vector3(), N: new THREE.Vector3(), G: new THREE.Vector3() };
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _qI = new THREE.Quaternion();
 
 // ---------------------------------------------------------------------------------------------
@@ -969,6 +1003,8 @@ const HAND_SHAPES = {
   wrap: { ...fingers(0.55, 0.7, 0.45, [0.02, 0, -0.03, -0.06], [0, 0.04, 0.08, 0.12]), ThumbMetacarpal: [0.35, 0.1, -0.15], ThumbProximal: [0, 0, -0.3], ThumbDistal: [0, 0, -0.3] },
   // flat-ish, tucked against the ribs under the other arm
   tuck: { ...fingers(0.3, 0.35, 0.2), ThumbMetacarpal: [0.25, -0.2, 0], ThumbProximal: [0, 0, -0.15], ThumbDistal: [0, 0, -0.15] },
+  // closed round a stick or handle, thumb wrapped over the fingers
+  grip: { ...fingers(1.1, 1.2, 0.8, [0.03, 0, -0.03, -0.06], [0, 0.04, 0.08, 0.12]), ThumbMetacarpal: [0.45, 0.3, -0.15], ThumbProximal: [0, 0, -0.32], ThumbDistal: [0, 0, -0.22] },
   // fingers crossed behind the back: middle finger over the back of the index, ring and little curled, thumb on them
   crossed: { ...fingers(1.25, 1.35, 0.8, [0, 0, 0.05, 0.1], [0, 0, 0, 0]), IndexProximal: [0, 0.26, -0.25], IndexIntermediate: [0, 0, -0.1], IndexDistal: [0, 0, -0.05], MiddleProximal: [-0.4, -0.6, 0.14], MiddleIntermediate: [0, 0, -0.1], MiddleDistal: [0, 0, -0.06], ThumbMetacarpal: [0.55, 0.45, -0.2], ThumbProximal: [0, 0, -0.45], ThumbDistal: [0, 0, -0.35] },
 };
@@ -980,6 +1016,8 @@ const CROSS_IK = {
   left: { at: [-0.5, -0.5, 0.95], elbow: [1.15, -0.62, 0.75], F: [-1, -0.05, -0.25], N: [0, 0.15, -1], shoulder: 0.05 },
   right: { onArm: { side: 'left', t: 0.5, n: [0.35, 0, 1], wrap: 0.3, reach: 0.55 }, elbow: [-1.15, -0.58, 1.05], shoulder: 0.05 },
 };
+// seated, holding a roasting stick out over the fire: fist in front of the knee, elbow out and resting low
+const STICK_IK = { held: true, at: [-1.25, -0.72, 2.6], elbow: [-1.7, -0.8, -0.1], shoulder: 0.06 };
 const POSES = {
   crossArms: { clip: 'Idle_FoldArms_Loop', ik: CROSS_IK, hands: { left: 'tuck', right: 'wrap' } },
   bored: { clip: 'Idle_FoldArms_Loop', ik: CROSS_IK, hands: { left: 'tuck', right: 'wrap' }, proc: () => ({ head: [0.1, 0.2, 0.08] }) },
@@ -1020,7 +1058,7 @@ const POSES = {
     proc: (t) => ({ spine: [0.1, 0, 0], head: [0.2, Math.sin(t * 0.6) * 0.08, 0] }),
     vary: [{ clip: 'Sitting_Idle_Loop', dur: 4 }, { clip: 'Sitting_Talking_Loop', dur: 4.5 }] },
   // Grandpa Max at the campfire: sitting on a camp stool roasting sausages on a stick, all motion capture.
-  cook: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true, gap: [3, 7], vary: [
+  cook: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true, gap: [3, 7], ik: { right: STICK_IK }, vary: [
     { clip: 'Sitting_Talking_Loop', dur: 5.5, w: 2 },                                     // chats / hums to himself
     { clip: 'Sitting_Idle_Loop', dur: 5, w: 2, proc: (t) => { const k = Math.sin(Math.min(1, t / 5) * Math.PI); // leans in to check the sausages
       return { spine: [0.22 * k, 0, 0], chest: [0.1 * k, 0, 0], head: [0.18 * k, 0, 0] }; } },
@@ -1028,7 +1066,7 @@ const POSES = {
     { clip: 'Sitting_Idle_Loop', dur: 4, w: 1.2, proc: (t) => ({ neck: [0, Math.sin(t * 1.1) * 0.3, 0], head: [-0.05, Math.sin(t * 1.1) * 0.35, 0] }) }, // looks around the camp
   ] },
   // seated, mid-conversation
-  campTalk: { clip: 'Sitting_Talking_Loop', sit: true, gap: [2, 5], vary: [{ clip: 'Sitting_Idle_Loop', dur: 2.5 }, { clip: 'Sitting_Talking_Loop', start: 3.1, dur: 3.5 }] },
+  campTalk: { clip: 'Sitting_Talking_Loop', sit: true, keepArms: true, ik: { right: STICK_IK }, gap: [2, 5], vary: [{ clip: 'Sitting_Idle_Loop', dur: 2.5 }, { clip: 'Sitting_Talking_Loop', start: 3.1, dur: 3.5 }] },
   hero: { clip: 'Spell_Simple_Idle_Loop' },
   kneel: { clip: 'Fixing_Kneeling', rate: 0.6 },
 };

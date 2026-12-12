@@ -51,7 +51,7 @@ export class Story {
       fitStick(1.4);
       stick.traverse((o) => { o.castShadow = true; });
       world.scene.add(stick);
-      max.heldProp = { mesh: stick, bone: 'rightHand', fit: fitStick, target: V(FIRE.x + 0.25, H(FIRE.x, FIRE.z) + 0.7, FIRE.z - 0.15), when: (c) => c.pose === 'cook' || c.pose === 'campTalk' };
+      max.heldProp = { mesh: stick, bone: 'rightHand', grip: true, fit: fitStick, target: V(FIRE.x + 0.25, H(FIRE.x, FIRE.z) + 0.7, FIRE.z - 0.15), when: (c) => c.pose === 'cook' || c.pose === 'campTalk' };
     }
     max.setPose('cook');
     // Gwen on the picnic table bench with her laptop
