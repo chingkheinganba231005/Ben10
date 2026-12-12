@@ -152,7 +152,7 @@ export class Character {
     // ---- animation state ----
     this.rig = new AnimRig(Character.lib, (b) => !!this.bones[b], this.isVRM0);
     const nb = this.rig.nb;
-    this.P = { base: new Pose(nb), a: new Pose(nb), b: new Pose(nb), c: new Pose(nb) };
+    this.P = { base: new Pose(nb), a: new Pose(nb), b: new Pose(nb), c: new Pose(nb), t: new Pose(nb) };
     this.upperMask = Character.lib.bones.map(UPPER_BODY);
     this.upperNoArmsMask = this.upperMask.map((u, i) => u && this.keepArmsMask[i]);
     this.anim = Object.assign({ idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', talk: 'Idle_Talking_Loop', fidgets: [] }, cfg.anim || {});
@@ -653,8 +653,24 @@ export class Character {
       if (f.proc) this._applyProc(f.proc(f.t), P.a, 1);
       blendPose(base, P.a, this.fidgetW);
     }
-    this.talkW = damp(this.talkW, this.talking && !this.pose && A.talk ? 0.85 : 0, 3, dt);
-    if (this.talkW > 0.01) blendPose(base, R.sample(A.talk, t, P.a), this.talkW);
+    // talking: the talk clip is re-entered at a random point every few seconds (cross-faded), with varying energy
+    // and the odd nod, so a long conversation never shows the same loop twice in a row
+    const talkOn = this.talking && !this.pose && A.talk;
+    if (talkOn) {
+      const ts = this.talkSeg || (this.talkSeg = { off: Math.random() * 20, prev: 0, t0: t, dur: 3, w: 0.8, fade: 1 });
+      if (t - ts.t0 > ts.dur) {
+        ts.prev = ts.off; ts.off = Math.random() * 20; ts.t0 = t; ts.dur = 2.6 + Math.random() * 2.8; ts.w = 0.5 + Math.random() * 0.45; ts.fade = 0;
+        if (Math.random() < 0.3 && !this.action) this.playAction('nod', 0.8);
+      }
+      ts.fade = Math.min(1, ts.fade + dt / 0.7);
+    }
+    this.talkW = damp(this.talkW, talkOn ? this.talkSeg.w : 0, 3, dt);
+    if (this.talkW > 0.01) {
+      const ts = this.talkSeg; R.sample(A.talk, t + (ts ? ts.off : 0), P.a);
+      // upper body only: the legs keep the relaxed standing stance
+      if (ts && ts.fade < 1) { R.sample(A.talk, t + ts.prev, P.t); blendPose(P.t, P.a, ts.fade * ts.fade * (3 - 2 * ts.fade)); blendPose(base, P.t, this.talkW, this.upperMask, false); }
+      else blendPose(base, P.a, this.talkW, this.upperMask, false);
+    }
 
     // pose layers (cutscene stances, sitting, cooking …)
     this.poseW = damp(this.poseW, this.pose ? 1 : 0, 5, dt);
@@ -870,7 +886,7 @@ const POSES = {
     { clip: 'Sitting_Idle_Loop', dur: 4, w: 1.2, proc: (t) => ({ neck: [0, Math.sin(t * 1.1) * 0.3, 0], head: [-0.05, Math.sin(t * 1.1) * 0.35, 0] }) }, // looks around the camp
   ] },
   // seated, mid-conversation
-  campTalk: { clip: 'Sitting_Talking_Loop', sit: true },
+  campTalk: { clip: 'Sitting_Talking_Loop', sit: true, gap: [2, 5], vary: [{ clip: 'Sitting_Idle_Loop', dur: 2.5 }, { clip: 'Sitting_Talking_Loop', start: 3.1, dur: 3.5 }] },
   hero: { clip: 'Spell_Simple_Idle_Loop' },
   kneel: { clip: 'Fixing_Kneeling', rate: 0.6 },
 };
