@@ -84,7 +84,7 @@ function removeTarget(g, t) {
 }
 
 /** A camera position around `c` (looking back at it) whose line of sight isn't blocked by trees or rocks. */
-function clearAngle(g, c, yaw, dist, h) {
+function clearAngle(g, c, yaw, dist, h, front = false) {
   const W = g.world, H = (x, z) => W.terrain.heightAt(x, z);
   const tryYaw = (a) => {
     for (let s = 0.8; s <= dist + 0.6; s += 0.35) {
@@ -93,11 +93,11 @@ function clearAngle(g, c, yaw, dist, h) {
     }
     return true;
   };
-  for (const off of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) if (tryYaw(yaw + off)) return yaw + off;
+  for (const off of front ? [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3] : [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) if (tryYaw(yaw + off)) return yaw + off;
   return yaw;
 }
-function clearCut(g, c, yaw, dist, h, lookH, fov = 40) {
-  const a = clearAngle(g, c, yaw, dist, h);
+function clearCut(g, c, yaw, dist, h, lookH, fov = 40, front = true) {
+  const a = clearAngle(g, c, yaw, dist, h, front);
   g.director.cut(V(c.x + Math.sin(a) * dist, c.y + h, c.z + Math.cos(a) * dist), c.clone().setY(c.y + lookH), fov);
 }
 
@@ -231,7 +231,7 @@ async function transformTo(story, name) {
   const a = player.char;
   L.intensity = 0;
   particles.burst(V(bp.x, bp.y + 1, bp.z), 120, COLOR[name], 8, 1.2, 0.1, 3);
-  const far = { wildmutt: 3.4, diamondhead: 4.4, xlr8: 3.6 }[name], h = player.spec.cam;
+  const far = { wildmutt: 3.6, diamondhead: 6.0, xlr8: 4.2 }[name], h = player.spec.cam;
   clearCut(g, bp, player.yaw + 0.15, far, h * 0.75, h * 0.6, 40);
   ui.toast(LABEL[name] + '!');
   if (name === 'wildmutt') {

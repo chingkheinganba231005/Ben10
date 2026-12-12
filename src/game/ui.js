@@ -58,6 +58,7 @@ export class UI {
   /** Typewriter dialog line. Resolves when the player advances (or auto after `auto` ms). */
   say(name, text, { auto = 0, speaker } = {}) {
     const d = this.el;
+    this._typing?.cancel(); // a new line replaces one still typing (e.g. a bark when a cutscene starts)
     d.dialog.classList.remove('hidden');
     d.dlgName.textContent = name; d.dlgName.style.color = COLORS[name] || '#fff';
     d.dlgText.textContent = '';
@@ -65,22 +66,24 @@ export class UI {
     this.voice?.speak(name, text);
     return new Promise((resolve) => {
       let i = 0, done = false, timer;
+      let autoT = 0;
       const finish = () => {
         if (done) return; done = true;
-        clearInterval(timer); speaker?.say(false);
+        clearInterval(timer); clearTimeout(autoT); speaker?.say(false);
         resolve();
       };
       timer = setInterval(() => {
         i += 1;
         d.dlgText.textContent = text.slice(0, i);
-        if (i >= text.length) { clearInterval(timer); speaker?.say(false); if (auto) setTimeout(finish, auto); }
+        if (i >= text.length) { clearInterval(timer); speaker?.say(false); if (auto) autoT = setTimeout(finish, auto); }
       }, 26);
       this._typing = {
         advance: () => {
-          if (i < text.length) { i = text.length; d.dlgText.textContent = text; clearInterval(timer); speaker?.say(false); if (auto) setTimeout(finish, auto); }
+          if (i < text.length) { i = text.length; d.dlgText.textContent = text; clearInterval(timer); speaker?.say(false); if (auto) autoT = setTimeout(finish, auto); }
           else finish();
         },
         finish,
+        cancel: finish,
       };
     });
   }
