@@ -138,6 +138,15 @@ export class Character {
     this.legLen = (this.rest.hips.y) * s;
     this._applyLook(cfg.look || []);
     vrm.scene.updateMatrixWorld(true);
+    if (cfg.headLevel) {
+      this._rigidHead();                                   // the head is a rigid skull: no jelly from neck weights
+      if (cfg.neckBack) this._shiftNeck(cfg.neckBack);     // re-stack a forward-poking head over the chest
+      vrm.scene.updateMatrixWorld(true);
+      this.headCenter = this._measureHeadCenter();
+    }
+    if (cfg.armIK && !this.isVRM0) this.torsoShape = this._measureTorso();
+    this.keepArmsMask = Character.lib.bones.map((b) => !/Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Little/.test(b));
+    this.upperNoArmsMask = null; // (built with the animation state, below)
     vrm.springBoneManager?.setInitState?.();
 
     // ---- animation state ----
@@ -145,6 +154,7 @@ export class Character {
     const nb = this.rig.nb;
     this.P = { base: new Pose(nb), a: new Pose(nb), b: new Pose(nb), c: new Pose(nb) };
     this.upperMask = Character.lib.bones.map(UPPER_BODY);
+    this.upperNoArmsMask = this.upperMask.map((u, i) => u && this.keepArmsMask[i]);
     this.anim = Object.assign({ idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', talk: 'Idle_Talking_Loop', fidgets: [] }, cfg.anim || {});
     this.t = Math.random() * 10;
     this.speed = 0; this.animSpeed = 0; this.phase = Math.random(); this.grounded = true; this.vy = 0; this.accel = 0;
@@ -280,24 +290,234 @@ export class Character {
     out.q[j] = this._q2.x; out.q[j + 1] = this._q2.y; out.q[j + 2] = this._q2.z; out.q[j + 3] = this._q2.w;
   }
 
-  /** Clamp how far the neck leans and how far the head tips forward (root frame), from the composed pose. */
+  /** Skin everything above the jaw 100% to the head bone (auto-weights bleed neck/shoulder influence into the skull). */
+  _rigidHead() {
+    const h = this.vrm.humanoid, hb = h.getRawBoneNode('head'), nb = h.getRawBoneNode('neck'); if (!hb || !nb) return;
+    const yH = hb.getWorldPosition(new THREE.Vector3()).y, yN = nb.getWorldPosition(new THREE.Vector3()).y, gap = Math.max(1e-3, yH - yN);
+    const y0 = yN + gap * 0.45, y1 = yH + gap * 0.3, v = new THREE.Vector3(), wm = new Map();
+    this.vrm.scene.traverse((m) => {
+      if (!m.isSkinnedMesh) return; const hi = m.skeleton.bones.indexOf(hb); if (hi < 0) return;
+      const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = g.attributes.position.count;
+      for (let i = 0; i < n; i++) {
+        m.getVertexPosition(i, v); m.localToWorld(v);
+        if (v.y <= y0) continue;
+        let t = Math.min(1, (v.y - y0) / (y1 - y0)); t = t * t * (3 - 2 * t);
+        wm.clear();
+        for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > 0) { const b = si.getComponent(i, c); wm.set(b, (wm.get(b) || 0) + w * (1 - t)); } }
+        wm.set(hi, (wm.get(hi) || 0) + t);
+        const top = [...wm.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4); const sum = top.reduce((a, e) => a + e[1], 0) || 1;
+        for (let c = 0; c < 4; c++) { si.setComponent(i, c, top[c] ? top[c][0] : 0); sw.setComponent(i, c, top[c] ? top[c][1] / sum : 0); }
+      }
+      si.needsUpdate = true; sw.needsUpdate = true;
+    });
+  }
+
+  /** Move the neck (and so the head) back by d metres at rest; the skin of the neck shears to follow. */
+  _shiftNeck(d) {
+    const nb = this.vrm.humanoid.getRawBoneNode('neck'); if (!nb?.parent) return;
+    const m0 = this.isVRM0 ? -1 : 1;
+    const w = nb.getWorldPosition(new THREE.Vector3());
+    const back = new THREE.Vector3(0, 0, -d * m0).applyQuaternion(this.vrm.scene.getWorldQuaternion(new THREE.Quaternion()));
+    nb.position.copy(nb.parent.worldToLocal(w.add(back)));
+    if (this.rest.neck) this.rest.neck.z -= d * m0 / this.scale;
+  }
+
+  /**
+   * Two ellipsoids that fill the torso (belly/hips in the spine frame, ribcage in the upper-chest frame), measured
+   * from the vertices actually skinned to the trunk, so arms can be kept outside the body (e.g. Max's belly).
+   */
+  _measureTorso() {
+    const h = this.vrm.humanoid, rest = this.rest;
+    const trunk = ['hips', 'spine', 'chest', 'upperChest'].map((b) => h.getRawBoneNode(b)).filter(Boolean);
+    const abs = (b) => { const p = rest.hips.clone(); for (const k of ['spine', 'chest', 'upperChest', 'neck']) { if (!rest[k]) continue; p.add(rest[k]); if (k === b) break; } return p; };
+    const spineP = rest.hips.clone().add(rest.spine), topB = this.bones.upperChest ? 'upperChest' : this.bones.chest ? 'chest' : 'spine';
+    const ucP = abs(topB), neckP = abs('neck');
+    const yMid = (spineP.y + ucP.y) / 2 + (ucP.y - spineP.y) * 0.1;
+    const bands = [{ y0: rest.hips.y, y1: yMid, o: spineP, pts: [] }, { y0: yMid - (ucP.y - spineP.y) * 0.15, y1: neckP.y, o: ucP, pts: [] }];
+    const v = new THREE.Vector3(), inv = new THREE.Matrix4().copy(this.vrm.scene.matrixWorld).invert();
+    this.vrm.scene.traverse((m) => {
+      if (!m.isSkinnedMesh) return; const ids = trunk.map((b) => m.skeleton.bones.indexOf(b)).filter((i) => i >= 0); if (!ids.length) return;
+      const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = g.attributes.position.count;
+      for (let i = 0; i < n; i += 2) {
+        let w = 0; for (let c = 0; c < 4; c++) if (ids.includes(si.getComponent(i, c))) w += sw.getComponent(i, c);
+        if (w < 0.8) continue;
+        m.getVertexPosition(i, v); m.localToWorld(v); v.applyMatrix4(inv); // model units, scene frame
+        for (const bd of bands) if (v.y > bd.y0 && v.y < bd.y1) bd.pts.push(v.x, v.y, v.z);
+      }
+    });
+    const pct = (arr, p) => { if (!arr.length) return 0; const a = Float32Array.from(arr).sort(); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; };
+    const out = [];
+    for (const bd of bands) {
+      const P = bd.pts, xs = [], zs = []; const h0 = bd.y0 + (bd.y1 - bd.y0) * 0.15, h1 = bd.y1 - (bd.y1 - bd.y0) * 0.15;
+      for (let i = 0; i < P.length; i += 3) if (P[i + 1] > h0 && P[i + 1] < h1) { xs.push(Math.abs(P[i])); zs.push(P[i + 2]); }
+      if (xs.length < 20) continue;
+      const rx = pct(xs, 0.9), z0 = pct(zs, 0.04), z1 = pct(zs, 0.96);
+      out.push({ frame: bd === bands[0] ? 'spine' : topB, c: new THREE.Vector3(0, (bd.y0 + bd.y1) / 2, (z0 + z1) / 2).sub(bd.o), r: new THREE.Vector3(rx, (bd.y1 - bd.y0) * 0.5 * 1.35, (z1 - z0) / 2) });
+    }
+    return out.length ? out : null;
+  }
+
+  /**
+   * Keep elbows, forearms and hands out of the torso (and above a surface such as a table): any of them inside the
+   * measured trunk ellipsoids swings the upper arm out to the surface. Works for every animation, mocap or IK.
+   */
+  _armClear(out, hipsPos) {
+    const T = this.torsoShape; if (!T) return;
+    const R = this.rig, rest = this.rest, C = _ac;
+    const q = (b, dst) => { const i = R.index.get(b); if (i === undefined || !R.present[i]) return dst.identity(); const j = i * 4; return dst.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]); };
+    const Q = C.Q.identity(), P = C.P.copy(hipsPos);
+    Q.multiply(q('hips', C.t4));
+    const frames = {};
+    for (const b of ['spine', 'chest', 'upperChest']) {
+      if (!this.bones[b]) continue;
+      P.add(C.t.copy(rest[b]).applyQuaternion(Q)); Q.multiply(q(b, C.t4));
+      frames[b] = { P: P.clone(), Qi: Q.clone().invert(), Q: Q.clone() };
+    }
+    const top = frames.upperChest || frames.chest || frames.spine; if (!top) return;
+    const unit = 1 / this.scale, k = this.cfg.height / 1.36;
+    const rads = [0.032 * k * unit, 0.026 * k * unit, 0.03 * k * unit]; // elbow, forearm, hand (+ clothing)
+    const floorY = this.handFloor != null ? (this.handFloor - this.root.position.y) * unit : null;
+    for (const side of ['left', 'right']) {
+      const sh = side + 'Shoulder', ua = side + 'UpperArm', la = side + 'LowerArm', hd = side + 'Hand';
+      if (!this.bones[ua] || !this.bones[la] || !this.bones[hd]) continue;
+      const PQ = C.PQ.copy(top.Q), S = C.S.copy(top.P);
+      if (this.bones[sh]) { S.add(C.t.copy(rest[sh]).applyQuaternion(PQ)); PQ.multiply(q(sh, C.t4)); }
+      S.add(C.t.copy(rest[ua]).applyQuaternion(PQ));
+      const iu = R.index.get(ua) * 4;
+      for (let it = 0; it < 3; it++) {
+        const Rua = C.Rua.copy(PQ).multiply(q(ua, C.t4));
+        const E = C.E.copy(S).add(C.t.copy(rest[la]).applyQuaternion(Rua));
+        const Rla = C.Rla.copy(Rua).multiply(q(la, C.t4));
+        const H = C.H.copy(E).add(C.t.copy(rest[hd]).applyQuaternion(Rla));
+        const Rh = C.Rh.copy(Rla).multiply(q(hd, C.t4));
+        const Hc = C.Hc.copy(H).add(C.t.copy(rest[hd]).multiplyScalar(0.4).applyQuaternion(Rh)); // middle of the hand
+        const pts = [E, C.F.copy(E).lerp(H, 0.5), Hc];
+        let worst = 0, from = null, to = null;
+        for (let pi = 0; pi < 3; pi++) {
+          const pt = pts[pi], rad = rads[pi];
+          for (const e of T) {
+            const fr = frames[e.frame]; if (!fr) continue;
+            const l = C.l.copy(pt).sub(fr.P).applyQuaternion(fr.Qi).sub(e.c);
+            const u = C.u.set(l.x / (e.r.x + rad), l.y / (e.r.y + rad), l.z / (e.r.z + rad)); const m = u.length();
+            if (m >= 1) continue;
+            const pen = 1 - m; if (pen <= worst) continue;
+            u.y *= 0.25; // leave the body sideways/forwards, not by swinging the arm up or down
+            if (u.lengthSq() < 1e-6) u.set(side === 'left' ? 1 : -1, 0, 0); u.normalize();
+            worst = pen; from = pt;
+            to = C.to.set(u.x * (e.r.x + rad), u.y * (e.r.y + rad), u.z * (e.r.z + rad)).add(e.c).applyQuaternion(fr.Q).add(fr.P);
+          }
+          if (floorY != null && pi > 0 && pt.y < floorY + rad && (floorY + rad - pt.y) * 3 > worst) {
+            worst = (floorY + rad - pt.y) * 3; from = pt; to = C.to.copy(pt).setY(floorY + rad);
+          }
+        }
+        if (!from) break;
+        const a = C.a.copy(from).sub(S).normalize(), b = C.b.copy(to).sub(S).normalize();
+        const Rw = C.Rw.setFromUnitVectors(a, b);
+        const ang = 2 * Math.acos(Math.min(1, Math.abs(Rw.w))); if (ang > 0.5) Rw.slerp(_qI, 1 - 0.5 / ang); // a few degrees per pass
+        const nq = C.nq.copy(PQ).invert().multiply(Rw).multiply(Rua);
+        out.q[iu] = nq.x; out.q[iu + 1] = nq.y; out.q[iu + 2] = nq.z; out.q[iu + 3] = nq.w;
+      }
+    }
+  }
+
+  /** Straighten the knees by fraction k (mocap idles/runs crouch a lot on short cartoon legs). */
+  _kneeEase(pose, k) {
+    if (!k) return; const R = this.rig;
+    for (const b of ['leftLowerLeg', 'rightLowerLeg']) {
+      const i = R.index.get(b); if (i === undefined) continue; const j = i * 4;
+      _ac.t4.set(pose.q[j], pose.q[j + 1], pose.q[j + 2], pose.q[j + 3]).slerp(_qI, k);
+      pose.q[j] = _ac.t4.x; pose.q[j + 1] = _ac.t4.y; pose.q[j + 2] = _ac.t4.z; pose.q[j + 3] = _ac.t4.w;
+    }
+  }
+
+  /** Pelvis height (model units) that puts the lowest foot/toe/knee exactly on the ground for this pose. */
+  _groundHipsY(pose) {
+    const R = this.rig, rest = this.rest;
+    const q = (b) => { const i = R.index.get(b); if (i === undefined || !R.present[i]) return _ac.t4.identity(); const j = i * 4; return _ac.t4.set(pose.q[j], pose.q[j + 1], pose.q[j + 2], pose.q[j + 3]); };
+    const Qh = _ac.Q.identity().multiply(q('hips'));
+    let need = -Infinity;
+    const kneeR = 0.045 * this.cfg.height / 1.36 / this.scale;
+    for (const side of ['left', 'right']) {
+      const ul = side + 'UpperLeg', ll = side + 'LowerLeg', ft = side + 'Foot', to = side + 'Toes';
+      if (!rest[ul] || !rest[ll] || !rest[ft]) continue;
+      const Q = _ac.PQ.copy(Qh), P = _ac.P.set(0, 0, 0);
+      P.add(_ac.t.copy(rest[ul]).applyQuaternion(Q)); Q.multiply(q(ul));
+      P.add(_ac.t.copy(rest[ll]).applyQuaternion(Q)); Q.multiply(q(ll));
+      need = Math.max(need, kneeR - P.y);                                        // knee on the ground (kneeling)
+      P.add(_ac.t.copy(rest[ft]).applyQuaternion(Q)); Q.multiply(q(ft));
+      const footRest = rest.hips.y + rest[ul].y + rest[ll].y + rest[ft].y;        // ankle height standing
+      need = Math.max(need, footRest - P.y);
+      if (rest[to]) { P.add(_ac.t.copy(rest[to]).applyQuaternion(Q)); need = Math.max(need, footRest + rest[to].y - P.y); }
+    }
+    return need;
+  }
+
+  /** Arms hang closer to (or, positive armOut, further from) the body: rotate the upper arms in the frontal plane. */
+  _armHang(pose, a) {
+    if (!a) return;
+    this._rotBone(pose, 'leftUpperArm', 0, 0, -a); this._rotBone(pose, 'rightUpperArm', 0, 0, a);
+  }
+
+  /** Centre of the head mesh (vertices skinned to the head) relative to the head joint, in rest model units. */
+  _measureHeadCenter() {
+    const hb = this.vrm.humanoid.getRawBoneNode('head'); if (!hb) return null;
+    const box = new THREE.Box3(), v = new THREE.Vector3();
+    this.vrm.scene.traverse((m) => {
+      if (!m.isSkinnedMesh) return; const hi = m.skeleton.bones.indexOf(hb); if (hi < 0) return;
+      const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = g.attributes.position.count;
+      for (let i = 0; i < n; i += 2) {
+        let w = 0; for (let c = 0; c < 4; c++) if (si.getComponent(i, c) === hi) w += sw.getComponent(i, c);
+        if (w > 0.9) { m.getVertexPosition(i, v); m.localToWorld(v); box.expandByPoint(v); }
+      }
+    });
+    if (box.isEmpty()) return null;
+    const c = box.getCenter(new THREE.Vector3()).sub(hb.getWorldPosition(v));
+    c.applyQuaternion(this.vrm.scene.getWorldQuaternion(new THREE.Quaternion()).invert()).divideScalar(this.scale);
+    return c;
+  }
+
+  /**
+   * Posture leveling from real joint positions (root frame), not bone angles: rigs are often built with a curved spine,
+   * so "zero rotation" can still mean leaning back with the head poking forward. A person stacks the upper chest over
+   * the hips (a small lean into a walk, ~15° into a run) and carries the head's centre over the base of the neck,
+   * with the eyes level.
+   */
   _levelHead(out, cfgL, sp, sitW) {
-    const R = this.rig, m0 = this.isVRM0 ? -1 : 1, Q = _qL1.identity();
-    const pitchOf = () => { _vL.set(0, 1, 0).applyQuaternion(Q); return Math.atan2(_vL.z * m0, _vL.y); };
-    const mul = (b) => { const i = R.index.get(b); if (i === undefined || !R.present[i]) return; const j = i * 4; Q.multiply(_qL2.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3])); };
-    for (const b of ['hips', 'spine', 'chest', 'upperChest']) mul(b);
-    const chestP = pitchOf(); mul('neck'); const neckP = pitchOf(); mul('head'); const headP = pitchOf();
-    const walk = Math.min(1, sp / 1.4), run = Math.min(1, Math.max(0, sp - 1.8) / 2.5), k = 1 - Math.min(1, sitW);
-    // torso: a person stands nearly upright, leans a little into a walk and ~15° into a run
+    const R = this.rig, rest = this.rest, m0 = this.isVRM0 ? -1 : 1;
+    const k = 1 - Math.min(1, sitW); if (k <= 0) return;
+    const walk = Math.min(1, sp / 1.4), run = Math.min(1, Math.max(0, sp - 1.8) / 2.5);
+    const q = (b) => { const i = R.index.get(b); if (i === undefined || !R.present[i]) return null; const j = i * 4; return _qL2.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]); };
+    // compose hips → neck joint; returns forward/up of the neck joint relative to the hips and leaves Q = parent of neck
+    const Q = _qL1, P = _vL;
+    const toNeck = () => {
+      Q.identity(); P.set(0, 0, 0); const qh = q('hips'); if (qh) Q.multiply(qh);
+      for (const b of ['spine', 'chest', 'upperChest']) { if (!rest[b]) continue; const qb = q(b); if (!qb) continue; P.add(_vL2.copy(rest[b]).applyQuaternion(Q)); Q.multiply(qb); }
+      P.add(_vL2.copy(rest.neck).applyQuaternion(Q));
+    };
+    // 1) torso: geometric lean of hips → neck base
+    toNeck();
     const torsoT = (cfgL.torso ?? 0.03) + walk * 0.05 + run * (cfgL.runTorso ?? 0.2);
-    const dc = Math.min(0, torsoT - chestP) * k;
-    // neck: at most a little ahead of the torso line; head: eyes level (slightly down when idle, a touch more forward running)
-    const chest2 = chestP + dc, neckMax = Math.max(chest2, 0) + (cfgL.neck ?? 0.1);
-    const dn = Math.min(0, neckMax - (neckP + dc)) * k;
-    const headT = (cfgL.head ?? 0.05) + run * (cfgL.runHead ?? 0.1);
-    const dh = clamp(headT - (headP + dc + dn), -0.5, 0.25) * k;
-    this._levelDbg = [chestP, neckP, headP, dc, dn, dh];
+    const tp = Math.atan2(P.z * m0, P.y);
+    const dc = clamp(torsoT - tp, -0.7, 0.3) * k;
     this._rotBone(out, 'spine', dc * 0.4, 0, 0); this._rotBone(out, 'chest', dc * 0.35, 0, 0); this._rotBone(out, 'upperChest', dc * 0.25, 0, 0);
+    // 2) head: neck angle places the head's centre, head angle keeps the eyes level
+    toNeck(); const neckY = P.y, neckF = P.z * m0;
+    const qn = q('neck'); if (!qn) return; Q.multiply(qn);
+    const N = _vL3.copy(rest.head).applyQuaternion(Q); const qhd = q('head'); if (!qhd) return; Q.multiply(qhd);
+    _vL2.set(0, 1, 0).applyQuaternion(Q); const hp = Math.atan2(_vL2.z * m0, _vL2.y);
+    const headT = (cfgL.head ?? 0.05) + run * (cfgL.runHead ?? 0.1);
+    const dhW = clamp(headT - hp, -0.6, 0.5); // wanted change of the head's world pitch
+    // head-centre offset once the head is at its target pitch (rotation about x by dhW in the forward/up plane)
+    const hc = this.headCenter || _vL2.set(0, 0.1 / this.scale, 0);
+    _vL2.copy(hc).applyQuaternion(Q); const cy = _vL2.y, cf = _vL2.z * m0;
+    const cyT = cy * Math.cos(dhW) - cf * Math.sin(dhW), cfT = cy * Math.sin(dhW) + cf * Math.cos(dhW);
+    // where the head centre should sit: over the neck base, following the torso's lean line
+    const rise = N.y + cyT;
+    const fT = Math.tan(torsoT) * rise + (cfgL.headFwd ?? 0) * this.cfg.height / this.scale;
+    const nf = N.z * m0, L = Math.hypot(N.y, nf) || 1e-4, p0 = Math.atan2(nf, N.y);
+    const dn = clamp(Math.asin(clamp((fT - cfT) / L, -0.95, 0.95)) - p0, -0.7, 0.35) * k;
+    const dh = clamp(dhW - dn, -0.7, 0.5) * k;
+    this._levelDbg = [tp, torsoT, dc, dn, dh, (neckF + nf + cf) * this.scale, fT * this.scale];
     this._rotBone(out, 'neck', dn, 0, 0);
     this._rotBone(out, 'head', dh, 0, 0);
   }
@@ -310,7 +530,7 @@ export class Character {
   _armIK(out, side, spec, w) {
     const R = this.rig, rest = this.rest, sg = side === 'left' ? 1 : -1;
     const q = (b) => { const i = R.index.get(b), j = i * 4; return _ik.q.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]); };
-    const Q = _ik.Q.identity(), P = _ik.P.copy(rest.hips);
+    const Q = _ik.Q.identity(), P = _ik.P.copy(this.bones.hips.position); // (last frame's pelvis: only matters for world targets)
     Q.multiply(q('hips'));
     let chestQ = null; const chestP = _ik.C;
     for (const b of ['spine', 'chest', 'upperChest']) {
@@ -327,7 +547,12 @@ export class Character {
     const halfW = Math.abs(rest[ua].x + (rest[sh]?.x || 0)) || 0.15;
     const torso = chestP.y - rest.hips.y;
     const depth = (this.cfg.chestDepth ?? 0.11 * this.cfg.height / 1.36) / this.scale;
-    const a = spec.at, T = _ik.T.set(a[0] * halfW, a[1] * torso, a[2] * depth).applyQuaternion(chestQ).add(chestP);
+    let T;
+    if (spec.world) { // a point in the world (e.g. a laptop keyboard), if the scene provided one
+      const wt = this.ikTargets?.[spec.world]; if (!wt) return;
+      T = this.vrm.scene.worldToLocal(_ik.T.copy(wt));
+      if (spec.bob) T.y += Math.max(0, Math.sin(this.poseT * spec.bob[1] + spec.bob[2])) * spec.bob[0] / this.scale; // tapping keys
+    } else { const a = spec.at; T = _ik.T.set(a[0] * halfW, a[1] * torso, a[2] * depth).applyQuaternion(chestQ).add(chestP); }
     const pole = _ik.pole;
     if (spec.elbow) { const e = spec.elbow; pole.set(e[0] * halfW, e[1] * torso, e[2] * depth).applyQuaternion(chestQ).add(chestP).sub(S).normalize(); }
     else pole.set(spec.pole[0], spec.pole[1], spec.pole[2]).applyQuaternion(chestQ).normalize();
@@ -393,6 +618,11 @@ export class Character {
     // idle (+ talking / fidgets)
     const base = P.base;
     R.sample(A.idle, t, base);
+    this._armHang(base, this.cfg.armHang); this._kneeEase(base, this.cfg.kneeEase?.[0]);
+    if (this.cfg.stance) { // feet about hip-width apart when standing
+      this._rotBone(base, 'leftUpperLeg', 0, 0, -this.cfg.stance); this._rotBone(base, 'rightUpperLeg', 0, 0, this.cfg.stance);
+      this._rotBone(base, 'leftFoot', 0, 0, this.cfg.stance); this._rotBone(base, 'rightFoot', 0, 0, -this.cfg.stance);
+    }
     const canFidget = this.fidgetsOn && !this.pose && this.speed < 0.05 && this.grounded && !this.talking && A.fidgets.length;
     this.idleTime = canFidget ? this.idleTime + dt : 0;
     if (this.fidget) {
@@ -435,7 +665,7 @@ export class Character {
           const out = v.t > v.dur; this.poseVarW = damp(this.poseVarW, out ? 0 : 1, 4, dt);
           R.sample(v.clip, v.t * (v.rate || 1) + (v.start || 0), P.b, v.loop !== false);
           if (v.proc) this._applyProc(v.proc(v.t), P.b, 1);
-          blendPose(P.a, P.b, this.poseVarW, v.upper ? this.upperMask : null, !v.upper);
+          blendPose(P.a, P.b, this.poseVarW, def.keepArms ? (v.upper ? this.upperNoArmsMask : this.keepArmsMask) : v.upper ? this.upperMask : null, !v.upper);
           if (out && this.poseVarW < 0.02) { const g = def.gap || [7, 16]; this.poseVar = null; this.poseVarW = 0; this.poseVarNext = g[0] + Math.random() * (g[1] - g[0]); }
         }
       }
@@ -451,6 +681,7 @@ export class Character {
       for (const [name, w] of moving) {
         if (w <= 0.001) continue; const c = R.clip(name);
         R.sample(name, ((this.phase + c.lfoot) % 1) * c.dur, P.c);
+        this._armHang(P.c, this.cfg.armHang); this._kneeEase(P.c, this.cfg.kneeEase?.[1]);
         acc += w;
         if (first) { mv.copy(P.c); first = false; } else blendPose(mv, P.c, w / acc);
       }
@@ -503,8 +734,20 @@ export class Character {
     this._rotBone(base, 'neck', this.headPitch * 0.4, this.headYaw * 0.4, 0);
     this._rotBone(base, 'head', this.headPitch * 0.6, this.headYaw * 0.6, 0);
 
-    // heavier builds: keep the arms clear of the belly
-    if (this.cfg.armOut) { this._rotBone(base, 'leftUpperArm', 0, 0, this.cfg.armOut); this._rotBone(base, 'rightUpperArm', 0, 0, -this.cfg.armOut); }
+    const hr = this.rest.hips, H = this.hipsRestY;
+    let hy = base.h[1];
+    if (sitW > 0.001) { // seat the pelvis on the bench / log
+      const target = (this.seatHeight + (this.cfg.seatOff ?? 0.075) * this.cfg.height) / this.legLen - 1;
+      hy = lerp(hy, target, Math.min(1, sitW));
+    }
+    let hipsY = hr.y + hy * H;
+    // feet planted: the pelvis height comes from the legs' own pose (lowest foot/toe/knee on the ground), not the
+    // mocap actor's proportions, so short cartoon legs neither float, sink nor crouch
+    const gw = (this.cfg.groundSnap ? 1 : 0) * (1 - air) * (1 - Math.min(1, sitW)) * (this.grounded ? 1 : 0);
+    if (gw > 0.001) hipsY = lerp(hipsY, this._groundHipsY(base), gw);
+    B.hips.position.set(hr.x + base.h[0] * H, hipsY, hr.z + base.h[2] * H);
+    // no arm through the body (or the table): measured trunk volumes push elbows/hands back out to the surface
+    this._armClear(base, B.hips.position);
 
     // ---------- write bones ----------
     const q = base.q, names = Character.lib.bones;
@@ -512,13 +755,6 @@ export class Character {
       const n = B[names[i]]; if (!n) continue;
       n.quaternion.set(q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3]);
     }
-    const hr = this.rest.hips, H = this.hipsRestY;
-    let hy = base.h[1];
-    if (sitW > 0.001) { // seat the pelvis on the bench / log
-      const target = (this.seatHeight + (this.cfg.seatOff ?? 0.075) * this.cfg.height) / this.legLen - 1;
-      hy = lerp(hy, target, Math.min(1, sitW));
-    }
-    B.hips.position.set(hr.x + base.h[0] * H, hr.y + hy * H, hr.z + base.h[2] * H);
 
     // ---------- face ----------
     const em = this.vrm.expressionManager;
@@ -562,7 +798,10 @@ export class Character {
 
 const _ik = { q: new THREE.Quaternion(), Q: new THREE.Quaternion(), CQ: new THREE.Quaternion(), PQ: new THREE.Quaternion(), Rua: new THREE.Quaternion(), Rla: new THREE.Quaternion(), a: new THREE.Quaternion(), b: new THREE.Quaternion(), c: new THREE.Quaternion(), h: new THREE.Quaternion(), m: new THREE.Matrix4() };
 for (const k of ['P', 'C', 't', 'S', 'T', 'pole', 'd', 'pp', 'E', 'u', 'Hd', 'f', 'x', 'y', 'z']) _ik[k] = new THREE.Vector3();
-const _qL1 = new THREE.Quaternion(), _qL2 = new THREE.Quaternion(), _vL = new THREE.Vector3();
+const _ac = {};
+for (const k of ['Q', 'PQ', 'Rua', 'Rla', 'Rh', 'Rw', 'nq', 't4']) _ac[k] = new THREE.Quaternion();
+for (const k of ['P', 't', 'S', 'E', 'H', 'Hc', 'F', 'l', 'u', 'to', 'a', 'b']) _ac[k] = new THREE.Vector3();
+const _qL1 = new THREE.Quaternion(), _qL2 = new THREE.Quaternion(), _vL = new THREE.Vector3(), _vL2 = new THREE.Vector3(), _vL3 = new THREE.Vector3();
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _qI = new THREE.Quaternion();
 
 // ---------------------------------------------------------------------------------------------
@@ -591,12 +830,20 @@ const POSES = {
   point: { clip: 'Idle_Loop', proc: () => ({ rightUpperArm: [-0.15, 1.35, 0.1], rightLowerArm: [0, 0.05, 0], rightHand: [0, 0, 0] }) },
   wave: { clip: 'Idle_Loop', proc: (t) => ({ rightUpperArm: [0, 0.2, -0.35 + Math.sin(t * 9) * 0.25], rightLowerArm: [0, 0.4, 0], rightHand: [0, 0, 0] }) },
   sit: { clip: 'Sitting_Idle_Loop', sit: true, vary: [{ clip: 'Sitting_Talking_Loop', dur: 5 }] },
-  type: { clip: 'Sitting_Idle_Loop', sit: true, proc: (t) => ({
-    leftUpperArm: [-0.62, -0.32, -1.05], leftLowerArm: [0.2, -1.55, 0], rightUpperArm: [-0.62, 0.32, 1.05], rightLowerArm: [-0.2, 1.55, 0],
-    leftHand: [0, 0, Math.max(0, Math.sin(t * 13)) * 0.14], rightHand: [0, 0, -Math.max(0, Math.sin(t * 11 + 1)) * 0.14], spine: [0.12, 0, 0], head: [0.22, Math.sin(t * 0.6) * 0.08, 0] }),
+  // squaring up to a villain, Ben-style: Omnitrix arm raised across the chest, right hand poised over the dial, body bladed, weight low
+  fightReady: { clip: 'Idle_Loop',
+    ik: { left: { at: [0.05, -0.08, 1.75], elbow: [1.5, -0.4, 0.9], hand: [-1.4, -0.3, 0] }, right: { at: [0.2, 0.2, 1.95], elbow: [-1.4, -0.3, 1.0], hand: [-1.4, -0.3, 0] } },
+    proc: (t) => { const b = Math.sin(t * 6.5) * 0.03; return {
+      hips: [0.06, -0.38, 0], spine: [0.1 + b, 0.18, 0], chest: [0.04, 0.12, 0], neck: [-0.04, 0.05, 0], head: [-0.06, 0.08, 0],
+      leftUpperLeg: [-0.42, 0.3, 0.12], leftLowerLeg: [0.55 + b * 2, 0, 0], leftFoot: [-0.12, 0.25, 0],
+      rightUpperLeg: [0.12, 0.35, -0.16], rightLowerLeg: [0.5 + b * 2, 0, 0], rightFoot: [-0.35, 0.3, 0] }; } },
+  // typing: hands on the laptop keys (world targets set by the scene), head and shoulders still move
+  type: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true,
+    ik: { left: { world: 'left', pole: [0.7, -1, -0.5], hand: [-1.4, -0.5, 0], bob: [0.012, 13, 0] }, right: { world: 'right', pole: [-0.7, -1, -0.5], hand: [-1.4, -0.5, 0], bob: [0.012, 11, 1] } },
+    proc: (t) => ({ spine: [0.1, 0, 0], head: [0.2, Math.sin(t * 0.6) * 0.08, 0] }),
     vary: [{ clip: 'Sitting_Idle_Loop', dur: 4 }, { clip: 'Sitting_Talking_Loop', dur: 4.5 }] },
   // Grandpa Max at the campfire: sitting on a camp stool roasting sausages on a stick, all motion capture.
-  cook: { clip: 'Sitting_Idle_Loop', sit: true, gap: [3, 7], vary: [
+  cook: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true, gap: [3, 7], vary: [
     { clip: 'Sitting_Talking_Loop', dur: 5.5, w: 2 },                                     // chats / hums to himself
     { clip: 'Sitting_Idle_Loop', dur: 5, w: 2, proc: (t) => { const k = Math.sin(Math.min(1, t / 5) * Math.PI); // leans in to check the sausages
       return { spine: [0.22 * k, 0, 0], chest: [0.1 * k, 0, 0], head: [0.18 * k, 0, 0] }; } },
@@ -627,3 +874,4 @@ export const BEN_FIDGETS = [
   { clip: 'Idle_Loop', dur: 3.4, proc: (t) => ({ neck: [0, Math.sin(t * 1.4) * 0.35, 0], head: [-0.05, Math.sin(t * 1.4) * 0.5, 0] }) }, // look around
   { clip: 'Idle_Loop', dur: 2.8, when: (c) => c.hasWatch, proc: POSES.watch.proc }, // check the Omnitrix
 ];
+Character.POSES = POSES; // (inspection/tuning from the console)

@@ -6,7 +6,7 @@ export const lavaUniforms = { uTime: { value: 0 }, uHeat: { value: 1 } };
 
 export function makeHeatblast(vrm) {
   // Rigged Heatblast model (magma-rock body, glowing flame patches, flame crown, Omnitrix badge on the chest)
-  const ch = new Character(vrm, { name: 'Heatblast', height: 1.72, armIK: true, headLevel: {}, seatOff: 0.06 });
+  const ch = new Character(vrm, { name: 'Heatblast', height: 1.72, armIK: true, headLevel: {}, seatOff: 0.06, groundSnap: true, kneeEase: [0.3, 0.15] });
   ch._fireMats = [];
   ch.vrm.scene.traverse((o) => {
     if (!o.isMesh) return;

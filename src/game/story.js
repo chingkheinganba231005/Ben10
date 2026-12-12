@@ -64,10 +64,29 @@ export class Story {
         const hit = new THREE.Raycaster(V(px, H(px, pz) + 2, pz), V(0, -1, 0), 0, 3).intersectObject(tbl, true)[0];
         if (hit) top = Math.max(top, hit.point.y - H(seat.x, seat.z));
       }
-      if (top > 0.2) gwen.seatHeight = top;
+      if (top > 0.2) {
+        // the picnic table is adult height: she sits on a folded sleeping bag so the keyboard isn't at her shoulders
+        if (!this.cushion) {
+          const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d');
+          cx.fillStyle = '#2f5d8a'; cx.fillRect(0, 0, 64, 64); cx.fillStyle = 'rgba(200,60,40,.55)';
+          for (let i = 0; i < 64; i += 16) { cx.fillRect(i, 0, 5, 64); cx.fillRect(0, i, 64, 5); }
+          const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
+          const geo = new THREE.BoxGeometry(0.4, 0.085, 0.34, 4, 1, 4);
+          const pa = geo.attributes.position; // puff it up: soft rounded top
+          for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) / 0.2, z = pa.getZ(i) / 0.17; if (pa.getY(i) > 0) pa.setY(i, pa.getY(i) * (1 - 0.35 * Math.max(x * x, z * z))); }
+          geo.computeVertexNormals();
+          this.cushion = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
+          this.cushion.castShadow = this.cushion.receiveShadow = true; world.scene.add(this.cushion);
+        }
+        this.cushion.position.set(seat.x + back.x * 0.04, H(seat.x, seat.z) + top + 0.04, seat.z + back.z * 0.04);
+        this.cushion.rotation.y = gwen.root.rotation.y;
+        gwen.seatHeight = top + 0.08;
+      }
     }
     const lap = tbl.localToWorld(V(0.44, 0.765, 0.15)); // right in front of her, so the typing lines up
     world.laptop.position.copy(lap); world.laptop.rotation.y = gwen.root.rotation.y + Math.PI;
+    world.laptop.updateMatrixWorld(true); // wrists rest at the front edge of the keyboard
+    gwen.ikTargets = { left: world.laptop.localToWorld(V(-0.07, 0.022, 0.1)), right: world.laptop.localToWorld(V(0.07, 0.022, 0.1)) }; // (the laptop faces her: its +x is her right)
     world.colliders.push({ x: seat.x, z: seat.z, r: 0.35 }, { x: max.root.position.x, z: max.root.position.z, r: 0.35 });
   }
 
@@ -362,7 +381,7 @@ export class Story {
     // walk closer
     const near = pp.clone().addScaledVector(dirIn, 2.0); // outside the reach of the open petals (~1.4 m) near.y = H(near.x, near.z);
     const from = player.pos.clone();
-    await player.walkTo(d, near, 1.5);
+    await player.walkTo(d, near, 1.15);
     // pod opens
     audio.hiss(2.5, 0.3);
     pod.setOpen(1);

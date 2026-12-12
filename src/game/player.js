@@ -48,7 +48,7 @@ export class Player {
   }
 
   /** Cutscene helper: walk (with a proper walk cycle) to a point at `speed` m/s, easing in and out. */
-  async walkTo(director, target, speed = 1.5) {
+  async walkTo(director, target, speed = 1.2) {
     const from = this.pos.clone(), dist = Math.hypot(target.x - from.x, target.z - from.z);
     if (dist < 0.05) return;
     this.yaw = Math.atan2(target.x - from.x, target.z - from.z); this._sync();
@@ -78,7 +78,7 @@ export class Player {
       if (input.pressed('sprint') && input.device === 'pad') this.sprintToggle = !this.sprintToggle;
       if (mag < 0.1) this.sprintToggle = false;
       const sprint = input.held('sprint') || this.sprintToggle;
-      const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 1.65); // GTA-style: a natural walk by default, hold sprint to run
+      const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 1.25); // GTA-style: a natural walk by default, hold sprint to run
       let target = mag < 0.05 ? 0 : mag * maxSp;
       // Turning has angular inertia: fast runners carve wide arcs, and a hard reversal brakes first.
       if (mag > 0.05) {
