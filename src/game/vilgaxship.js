@@ -287,10 +287,10 @@ export async function vilgaxCutscene(story, shipP) {
   enter('space');
   audio.startMusic('mystery');
   const wp = war.position;
-  d.cut(V(wp.x - 560, wp.y + 80, wp.z - 460), V(wp.x, wp.y - 70, wp.z), 40);
+  d.cut(V(wp.x + 520, wp.y + 90, wp.z + 300), V(wp.x, wp.y - 90, wp.z), 40); // looking sunward: the lit limb and dawn line below the wreck
   ui.caption('Meanwhile…', 'High above the Earth', 3600);
   await ui.fade(0, 1400);
-  await d.move(V(wp.x - 470, wp.y + 50, wp.z - 380), V(wp.x, wp.y - 60, wp.z), 4.5, { fov: 36 });
+  await d.move(V(wp.x + 440, wp.y + 60, wp.z + 250), V(wp.x, wp.y - 80, wp.z), 4.5, { fov: 36 });
 
   // ---- inside: the regeneration chamber
   await ui.fade(1, 500);

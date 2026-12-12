@@ -198,13 +198,11 @@ function earthMaterial(maps) {
         vec3 h = normalize(sunDir + v);
         col += pow(max(dot(n, h), 0.0), 70.0) * texture2D(specMap, vUv).r * 1.6 * day * (1.0 - cloud) * vec3(1.0, 0.85, 0.65);
         col = mix(col, vec3(1.0, 0.98, 0.95) * max(d, 0.0) * 2.0, cloud * 0.92);
-        vec2 cell = floor(vUv * vec2(24576.0, 12288.0));
-        float sp = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-        float sp2 = fract(sin(dot(floor(vUv * vec2(6144.0, 3072.0)), vec2(39.3468, 11.135))) * 24634.6345);
-        float cities = smoothstep(0.62, 0.95, sp) * 3.0 + smoothstep(0.5, 0.9, sp2) * 0.3;
-        col += pow(texture2D(nightMap, vUv).rgb, vec3(1.5)) * cities * vec3(1.0, 0.72, 0.38) * 1.6 * (1.0 - day) * (1.0 - cloud * 0.85);
+        // real night-lights map (no procedural speckle: it read as an alien planet at this distance)
+        vec3 nl = texture2D(nightMap, vUv).rgb;
+        col += pow(nl, vec3(1.25)) * vec3(1.0, 0.78, 0.48) * 1.5 * (1.0 - day) * (1.0 - cloud * 0.8);
         col += vec3(0.6, 0.22, 0.05) * exp(-pow((d - 0.02) / 0.025, 2.0)) * 0.1; // thin dawn band along the terminator
-        col += texture2D(dayMap, vUv).rgb * vec3(0.35, 0.45, 0.8) * 0.02 * (1.0 - day); // faint moonlit continents
+        col += texture2D(dayMap, vUv).rgb * vec3(0.35, 0.45, 0.8) * 0.05 * (1.0 - day); // faint moonlit continents
         float fr = pow(1.0 - max(dot(n, v), 0.0), 3.0);
         col += vec3(0.25, 0.5, 1.0) * fr * smoothstep(-0.15, 0.35, d) * 1.2;
         col += vec3(0.002, 0.004, 0.01);
