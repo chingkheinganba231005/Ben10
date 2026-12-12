@@ -367,11 +367,12 @@ export class Character {
     const q = (b, dst) => { const i = R.index.get(b); if (i === undefined || !R.present[i]) return dst.identity(); const j = i * 4; return dst.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]); };
     const Q = C.Q.identity(), P = C.P.copy(hipsPos);
     Q.multiply(q('hips', C.t4));
-    const frames = {};
+    const frames = this._acFrames || (this._acFrames = {}); // (reused every frame: no garbage)
     for (const b of ['spine', 'chest', 'upperChest']) {
       if (!this.bones[b]) continue;
       P.add(C.t.copy(rest[b]).applyQuaternion(Q)); Q.multiply(q(b, C.t4));
-      frames[b] = { P: P.clone(), Qi: Q.clone().invert(), Q: Q.clone() };
+      const f = frames[b] || (frames[b] = { P: new THREE.Vector3(), Q: new THREE.Quaternion(), Qi: new THREE.Quaternion() });
+      f.P.copy(P); f.Q.copy(Q); f.Qi.copy(Q).invert();
     }
     const top = frames.upperChest || frames.chest || frames.spine; if (!top) return;
     const unit = 1 / this.scale, k = this.cfg.height / 1.36;
@@ -453,7 +454,9 @@ export class Character {
   }
 
   /** Arms hang closer to (or, positive armOut, further from) the body: rotate the upper arms in the frontal plane. */
-  _armHang(pose, a) {
+  _armHang(pose, a, moving = false) {
+    const ar = this.cfg.armRoll, r = Array.isArray(ar) ? ar[moving ? 1 : 0] : ar; // turn the elbow's bend plane forwards (a rig's arm twist can differ from the mocap actor's)
+    if (r) { this._rotBone(pose, 'leftUpperArm', r, 0, 0, false); this._rotBone(pose, 'rightUpperArm', r, 0, 0, false); }
     if (!a) return;
     this._rotBone(pose, 'leftUpperArm', 0, 0, -a); this._rotBone(pose, 'rightUpperArm', 0, 0, a);
   }
@@ -600,7 +603,7 @@ export class Character {
     const air = this.airW;
     const W = wMove * (1 - air);
     this.walkW = W; this.runW = wJog * W;
-    const moving = [[A.walk, wMove * (1 - wJog), 1.4], [A.jog, wMove * wJog * (1 - wSprint), 1.0], [A.sprint, wMove * wJog * wSprint, 1.0]];
+    const moving = [[A.walk, wMove * (1 - wJog), this.cfg.walkStride ?? 1.4], [A.jog, wMove * wJog * (1 - wSprint), 1.0], [A.sprint, wMove * wJog * wSprint, 1.0]];
     // shared phase so the feet stay in step while blending between gaits
     let cps = 0, wsum = 0;
     for (const [name, w, mult] of moving) {
@@ -619,6 +622,14 @@ export class Character {
     const base = P.base;
     R.sample(A.idle, t, base);
     this._armHang(base, this.cfg.armHang); this._kneeEase(base, this.cfg.kneeEase?.[0]);
+    if (this.cfg.idleLegs) { // stand square: the mocap idle has one foot forward (reads as a boxing stance)
+      const R2 = this.rig;
+      for (const b of ['leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg', 'leftFoot', 'rightFoot']) {
+        const i = R2.index.get(b); if (i === undefined) continue; const j = i * 4;
+        _ac.t4.set(base.q[j], base.q[j + 1], base.q[j + 2], base.q[j + 3]).slerp(_qI, this.cfg.idleLegs);
+        base.q[j] = _ac.t4.x; base.q[j + 1] = _ac.t4.y; base.q[j + 2] = _ac.t4.z; base.q[j + 3] = _ac.t4.w;
+      }
+    }
     if (this.cfg.stance) { // feet about hip-width apart when standing
       this._rotBone(base, 'leftUpperLeg', 0, 0, -this.cfg.stance); this._rotBone(base, 'rightUpperLeg', 0, 0, this.cfg.stance);
       this._rotBone(base, 'leftFoot', 0, 0, this.cfg.stance); this._rotBone(base, 'rightFoot', 0, 0, -this.cfg.stance);
@@ -681,7 +692,7 @@ export class Character {
       for (const [name, w] of moving) {
         if (w <= 0.001) continue; const c = R.clip(name);
         R.sample(name, ((this.phase + c.lfoot) % 1) * c.dur, P.c);
-        this._armHang(P.c, this.cfg.armHang); this._kneeEase(P.c, this.cfg.kneeEase?.[1]);
+        this._armHang(P.c, this.cfg.armHang, true); this._kneeEase(P.c, this.cfg.kneeEase?.[1]);
         acc += w;
         if (first) { mv.copy(P.c); first = false; } else blendPose(mv, P.c, w / acc);
       }
@@ -777,6 +788,14 @@ export class Character {
       em.setValue('oh', this.talking ? this._mouth * 0.4 * (0.5 + 0.5 * Math.sin(this.talkPhase * 4)) : 0);
     }
     this.vrm.update(dt);
+    // a seat that belongs to this pose (e.g. Max's camp stool) is kept centred under the pelvis
+    const sp2 = this.seatProp;
+    if (sp2 && sitW > 0.5) {
+      this.vrm.humanoid.getRawBoneNode('hips').getWorldPosition(_v1);
+      const k = this._seatInit ? Math.min(1, dt * 3) : 1; this._seatInit = true;
+      const sb = this.cfg.seatBack ?? 0.06, ry = this.root.rotation.y; _v1.x -= Math.sin(ry) * sb; _v1.z -= Math.cos(ry) * sb; // the backside is behind the hip joint
+      sp2.position.x += (_v1.x - sp2.position.x) * k; sp2.position.z += (_v1.z - sp2.position.z) * k;
+    }
     // a held prop (e.g. Max's roasting stick): sits in the hand and points at its target
     const hp = this.heldProp;
     if (hp) {

@@ -52,3 +52,22 @@ export function setSeeThrough(on, cam, look) {
   seeUniforms.uSeeOn.value = on ? 1 : 0;
   if (on) { seeUniforms.uSeeA.value.copy(cam); seeUniforms.uSeeB.value.copy(look); }
 }
+
+/** CPU side: does a vertical cylinder (x, z, radius r, y0..y1) come near the camera's line of sight to its subject? */
+export function seeBlocks(x, z, r, y0, y1) {
+  if (!seeUniforms.uSeeOn.value) return false;
+  const a = seeUniforms.uSeeA.value, b = seeUniforms.uSeeB.value;
+  const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1e-6;
+  let k = ((x - a.x) * dx + (z - a.z) * dz) / L2;
+  if (k > 1) return false;
+  if (k < 0) return Math.hypot(x - a.x, z - a.z) < r + 0.8; // right beside / around the camera
+  const px = a.x + dx * k, pz = a.z + dz * k;
+  if (Math.hypot(x - px, z - pz) > r + 1.0) return false;
+  const y = a.y + (b.y - a.y) * k;
+  return y > y0 - 1.0 && y < y1 + 1.0;
+}
+
+/** A copy of a material that dissolves near the line of sight (only these copies pay for the discard). */
+export function seeCopy(material, patch) {
+  const m = material.clone(); patch?.(m); addSeeThrough(m); return m;
+}

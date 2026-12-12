@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { footprint } from './collide.js';
 import { simplify } from './lod.js';
-import { addSeeThrough } from './seethrough.js';
+import { seeBlocks, seeCopy } from './seethrough.js';
 import { Tree } from '@dgreenheck/ez-tree';
 import { mulberry32, fbm } from '../core/noise.js';
 import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, ROAD_EXT, RV, distToPolyline, BURN_TARGETS } from './layout.js';
@@ -65,7 +65,8 @@ function makeTreeVariant(v, lod) {
   // fake subsurface: brighten back-lit leaves a touch
   addWind(bark, { strength: 0.4 });
   addWind(leaves, { leaves: true, strength: 0.9 });
-  addSeeThrough(bark); addSeeThrough(leaves);
+  // see-through copies, used only for the few trees between the camera and Ben (discard is costly on mobile GPUs)
+  const barkSee = seeCopy(bark, (m) => addWind(m, { strength: 0.4 })), leavesSee = seeCopy(leaves, (m) => addWind(m, { leaves: true, strength: 0.9 }));
   const s = v.scale;
   const bg = t.branchesMesh.geometry.clone(); bg.scale(s, s, s);
   const lg = t.leavesMesh.geometry.clone(); lg.scale(s, s, s);
@@ -80,7 +81,7 @@ function makeTreeVariant(v, lod) {
   // crown extent (for keeping cutscene cameras out of the leaves)
   lg.computeBoundingBox();
   const lb = lg.boundingBox, crownR = Math.max(-lb.min.x, lb.max.x, -lb.min.z, lb.max.z) * 0.8;
-  return { bark, leaves, bg, lg, crownR, crownY0: lb.min.y, crownY1: lb.max.y, trunkR: Math.min(trunkR, 1.6), tris: (bg.index.count + lg.index.count) / 3 };
+  return { bark, leaves, barkSee, leavesSee, bg, lg, crownR, crownY0: lb.min.y, crownY1: lb.max.y, trunkR: Math.min(trunkR, 1.6), tris: (bg.index.count + lg.index.count) / 3 };
 }
 
 /** Distant-tree LOD: a quarter of the bark triangles and every other leaf card, enlarged to keep the canopy full. */
@@ -147,9 +148,11 @@ export class Forest {
         hiB: mk(v.high.bg, v.high.bark, true), hiL: mk(v.high.lg, v.high.leaves, true),
         loB: mk(v.low.bg, v.low.bark, false), loL: mk(v.low.lg, v.low.leaves, false),
         faB: mk(v.far.bg, v.low.bark, false), faL: mk(v.far.lg, v.low.leaves, false),
+        seB: mk(v.high.bg, v.high.barkSee, true), seL: mk(v.high.lg, v.high.leavesSee, true),
       };
     });
     this.nearDist = 42 * Math.sqrt(quality); this.midDist = 68; this.farDist = 135;
+    this.hiList = this.meshes.map(() => []); this._seeSig = -1;
     this._last = new THREE.Vector3(1e9, 0, 0);
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
   }
@@ -159,6 +162,7 @@ export class Forest {
     if (!force && viewPos.distanceToSquared(this._last) < 36) return;
     this._last.copy(viewPos);
     const counts = this.meshes.map(() => ({ hi: 0, lo: 0, fa: 0 }));
+    for (const l of this.hiList) l.length = 0;
     const nd2 = this.nearDist * this.nearDist, md2 = this.midDist ** 2, fd2 = this.farDist ** 2;
     for (const t of this.trees) {
       if (t.hidden) continue;
@@ -170,13 +174,34 @@ export class Forest {
         this._s.setScalar(t.s); this._p.set(t.x, t.y, t.z);
         t.mat = new Float32Array(this._m.compose(this._p, this._q, this._s).elements);
       }
-      if (d2 < nd2) { m.hiB.instanceMatrix.array.set(t.mat, c.hi * 16); m.hiL.instanceMatrix.array.set(t.mat, c.hi * 16); c.hi++; }
+      if (d2 < nd2) { this.hiList[t.v].push(t); c.hi++; }
       else if (d2 < md2) { m.loB.instanceMatrix.array.set(t.mat, c.lo * 16); m.loL.instanceMatrix.array.set(t.mat, c.lo * 16); c.lo++; }
       else { m.faB.instanceMatrix.array.set(t.mat, c.fa * 16); m.faL.instanceMatrix.array.set(t.mat, c.fa * 16); c.fa++; }
     }
     this.meshes.forEach((m, i) => {
-      const n = { hiB: counts[i].hi, hiL: counts[i].hi, loB: counts[i].lo, loL: counts[i].lo, faB: counts[i].fa, faL: counts[i].fa };
+      const n = { loB: counts[i].lo, loL: counts[i].lo, faB: counts[i].fa, faL: counts[i].fa };
       for (const k in n) uploadCount(m[k], n[k]);
+    });
+    this._seeSig = -1; this.updateSee();
+  }
+
+  /** Every frame: near trees that block the view use the dissolving material; the rest stay fully opaque. */
+  updateSee() {
+    let sig = 0;
+    for (const l of this.hiList) for (const t of l) {
+      const v = this.variants[t.v].high;
+      t.see = seeBlocks(t.x, t.z, Math.max(v.trunkR * t.s + 0.4, v.crownR * t.s * 0.6), t.y, t.y + v.crownY1 * t.s);
+      if (t.see) sig = (sig * 31 + t.x * 7 + t.z * 13) % 1e9;
+    }
+    if (sig === this._seeSig) return;
+    this._seeSig = sig;
+    this.meshes.forEach((m, i) => {
+      let h = 0, e = 0; const cap = m.seB.instanceMatrix.count;
+      for (const t of this.hiList[i]) {
+        if (t.see && e < cap) { m.seB.instanceMatrix.array.set(t.mat, e * 16); m.seL.instanceMatrix.array.set(t.mat, e * 16); e++; }
+        else { m.hiB.instanceMatrix.array.set(t.mat, h * 16); m.hiL.instanceMatrix.array.set(t.mat, h * 16); h++; }
+      }
+      uploadCount(m.hiB, h); uploadCount(m.hiL, h); uploadCount(m.seB, e); uploadCount(m.seL, e);
     });
   }
 
@@ -333,15 +358,22 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
       colliders.push(c);
     }
   }
-  for (const m of meshes) for (const mat of [].concat(m.material)) addSeeThrough(mat);
   const parts = meshes.map((m) => {
-    const mk = (geo, cast) => {
-      const im = new THREE.InstancedMesh(geo, m.material, Math.max(1, xforms.length));
+    const mk = (geo, cast, mat = m.material) => {
+      const im = new THREE.InstancedMesh(geo, mat, Math.max(1, xforms.length));
       im.castShadow = cast; im.receiveShadow = true; im.frustumCulled = false; im.count = 0;
       scene.add(im); return im;
     };
-    return { local: m.matrixWorld.clone(), hi: mk(hiRatio < 1 ? simplify(m.geometry, hiRatio, 0.01) : m.geometry, castShadow), lo: mk(simplify(m.geometry, loRatio, 0.05), false) };
+    const hiGeo = hiRatio < 1 ? simplify(m.geometry, hiRatio, 0.01) : m.geometry;
+    const seeMat = Array.isArray(m.material) ? m.material.map((x) => seeCopy(x)) : seeCopy(m.material);
+    return { local: m.matrixWorld.clone(), hi: mk(hiGeo, castShadow), lo: mk(simplify(m.geometry, loRatio, 0.05), false), se: mk(hiGeo, castShadow, seeMat) };
   });
+  // rough footprint radius / height of each instance (for the line-of-sight test)
+  const box = new THREE.Box3();
+  for (const m of meshes) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld)); }
+  const ext = box.getSize(new THREE.Vector3());
+  const sc = xforms.map((x) => new THREE.Vector3().setFromMatrixScale(x).x);
+  const hiIdx = []; const see = new Uint8Array(xforms.length); let seeSig = -1;
   const pos = xforms.map((x) => new THREE.Vector3().setFromMatrixPosition(x));
   const world = xforms.map((x) => parts.map((p) => x.clone().multiply(p.local)));
   const last = new THREE.Vector3(1e9, 0, 0);
@@ -351,15 +383,32 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
     update(view, force = false) {
       if (!force && view.distanceToSquared(last) < 16) return;
       last.copy(view);
-      let hi = 0, lo = 0;
+      let lo = 0; hiIdx.length = 0;
       for (let i = 0; i < pos.length; i++) {
         const d2 = (pos[i].x - view.x) ** 2 + (pos[i].z - view.z) ** 2;
         if (d2 > f2) continue;
-        const useHi = d2 < n2;
-        for (let k = 0; k < parts.length; k++) (useHi ? parts[k].hi : parts[k].lo).instanceMatrix.array.set(world[i][k].elements, (useHi ? hi : lo) * 16);
-        if (useHi) hi++; else lo++;
+        if (d2 < n2) { hiIdx.push(i); continue; }
+        for (let k = 0; k < parts.length; k++) parts[k].lo.instanceMatrix.array.set(world[i][k].elements, lo * 16);
+        lo++;
       }
-      for (const p of parts) { uploadCount(p.hi, hi); uploadCount(p.lo, lo); }
+      for (const p of parts) uploadCount(p.lo, lo);
+      seeSig = -1; this.updateSee();
+    },
+    updateSee() {
+      let sig = 0;
+      for (const i of hiIdx) {
+        const s = sc[i], tall = ext.y * s > 0.6;
+        see[i] = tall && seeBlocks(pos[i].x, pos[i].z, Math.max(ext.x, ext.z) * 0.5 * s, pos[i].y, pos[i].y + ext.y * s) ? 1 : 0;
+        if (see[i]) sig = (sig * 31 + i + 1) % 1e9;
+      }
+      if (sig === seeSig) return;
+      seeSig = sig;
+      let h = 0, e = 0;
+      for (const i of hiIdx) {
+        const tgt = see[i] ? 'se' : 'hi', n = see[i] ? e++ : h++;
+        for (let k = 0; k < parts.length; k++) parts[k][tgt].instanceMatrix.array.set(world[i][k].elements, n * 16);
+      }
+      for (const p of parts) { uploadCount(p.hi, h); uploadCount(p.se, e); }
     },
   };
 }

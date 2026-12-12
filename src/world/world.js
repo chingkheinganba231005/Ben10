@@ -237,6 +237,9 @@ export class World {
     for (const w of this.firewood) if (!w.taken) { w.glint.material.opacity = 0.45 + Math.sin(t * 4 + w.pos.x) * 0.35; w.glint.position.y = w.pos.y + 0.45 + Math.sin(t * 2) * 0.05; }
   }
 
+  /** After the camera has moved: swap trees/rocks that block the view to their dissolving variants. */
+  updateSee() { this.forest.updateSee(); for (const s of this.scatters) s.updateSee(); }
+
   addFire(pos, intensity = 1, scale = 1) {
     const f = { pos: pos.clone(), intensity, scale, kind: 'wild' };
     this.fires.push(f); return f;

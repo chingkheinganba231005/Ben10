@@ -78,7 +78,7 @@ export class Player {
       if (input.pressed('sprint') && input.device === 'pad') this.sprintToggle = !this.sprintToggle;
       if (mag < 0.1) this.sprintToggle = false;
       const sprint = input.held('sprint') || this.sprintToggle;
-      const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 1.25); // GTA-style: a natural walk by default, hold sprint to run
+      const maxSp = hb ? (sprint ? 8.0 : 5.0) : (sprint ? 5.6 : 1.5); // GTA-style: a natural walk by default, hold sprint to run
       let target = mag < 0.05 ? 0 : mag * maxSp;
       // Turning has angular inertia: fast runners carve wide arcs, and a hard reversal brakes first.
       if (mag > 0.05) {

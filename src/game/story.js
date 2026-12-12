@@ -30,7 +30,9 @@ export class Story {
       st.position.set(mx - fx * back, H(mx, mz), mz - fz * back); st.rotation.y = max.root.rotation.y + Math.PI / 2;
       world.scene.add(st); st.updateMatrixWorld(true);
       max.seatHeight = new THREE.Box3().setFromObject(st).max.y - H(mx, mz);
+      st.scale.set(0.6, 0.88, 0.6); // a seat that fits under his backside: the frame stays clear of his knees and thighs
       this.maxStool = st;
+      max.seatProp = st; // the stool stays under his pelvis, wherever the sitting animation puts it
       // the roasting stick: a peeled green branch with two sausages on the end
       const stick = new THREE.Group();
       const wood = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.85 });
@@ -71,16 +73,16 @@ export class Story {
           cx.fillStyle = '#2f5d8a'; cx.fillRect(0, 0, 64, 64); cx.fillStyle = 'rgba(200,60,40,.55)';
           for (let i = 0; i < 64; i += 16) { cx.fillRect(i, 0, 5, 64); cx.fillRect(0, i, 64, 5); }
           const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2);
-          const geo = new THREE.BoxGeometry(0.4, 0.085, 0.34, 4, 1, 4);
+          const geo = new THREE.BoxGeometry(0.3, 0.07, 0.26, 4, 1, 4); geo.translate(0, -0.035, 0); // top face at y=0 (her seat)
           const pa = geo.attributes.position; // puff it up: soft rounded top
-          for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) / 0.2, z = pa.getZ(i) / 0.17; if (pa.getY(i) > 0) pa.setY(i, pa.getY(i) * (1 - 0.35 * Math.max(x * x, z * z))); }
+          for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) / 0.15, z = pa.getZ(i) / 0.13; if (pa.getY(i) > -0.01) pa.setY(i, -0.02 * Math.max(x * x, z * z)); } // soft rounded edges
           geo.computeVertexNormals();
           this.cushion = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 }));
           this.cushion.castShadow = this.cushion.receiveShadow = true; world.scene.add(this.cushion);
         }
-        this.cushion.position.set(seat.x + back.x * 0.04, H(seat.x, seat.z) + top + 0.04, seat.z + back.z * 0.04);
+        this.cushion.position.set(seat.x + back.x * 0.07, H(seat.x, seat.z) + top + 0.115, seat.z + back.z * 0.07); // spans bench top → her seat height
         this.cushion.rotation.y = gwen.root.rotation.y;
-        gwen.seatHeight = top + 0.08;
+        gwen.seatHeight = top + 0.1; gwen.seatProp = this.cushion; // centred under her pelvis
       }
     }
     const lap = tbl.localToWorld(V(0.44, 0.765, 0.15)); // right in front of her, so the typing lines up
@@ -109,12 +111,13 @@ export class Story {
     d.begin();
     ben.setPose('bored');
     const HV = (x, y, z) => V(x, H(x, z) + y, z);
-    d.cut(HV(-2, 44, 5), HV(0.5, 0, 1.5), 50); // high above the clearing, looking down on camp
+    d.cut(HV(-2, 30, 5), HV(0.5, 0, 1.5), 50); // high above the clearing, looking down on camp
+    if (this.fromPrologue) await d.wait(0.7); // let the first (heaviest) frames of the camp render while still black
     ui.fade(0, 2500);
     audio.startMusic('calm');
     if (this.fromPrologue) ui.caption('Later that night', 'Night one · somewhere deep in the woods', 4200);
     else ui.caption('Summer Vacation', 'Night one · somewhere deep in the woods', 4200);
-    await d.move(HV(-6, 4.5, 9.5), HV(1, 1.4, 2), 9, { fov: 45, via: [HV(-3.5, 25, 6.5), HV(-5, 11, 8.5)] });
+    await d.move(HV(-6, 4.5, 9.5), HV(1, 1.4, 2), 8, { fov: 45, via: [HV(-3.5, 18, 6.5), HV(-5, 9, 8.5)] });
     // Grandpa at the fire
     const mp = max.root.position;
     const mf = V(Math.sin(max.root.rotation.y), 0, Math.cos(max.root.rotation.y)), ms = V(mf.z, 0, -mf.x);
