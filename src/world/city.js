@@ -114,6 +114,48 @@ export class City {
     }
     // a skyline closing off the south end of the avenue
     this._place('Downtown_Flatiron_1', 0, -205, { rot: 0 });
+    this._skyline();
+  }
+
+  /** The city beyond the avenue: blocks of buildings behind the facades and along the cross streets, then a
+   *  hazy ring of towers, so no view ever ends at an empty horizon. Merged by material: a few draw calls. */
+  _skyline() {
+    const keys = [...this.bld.keys()].filter((k) => k !== '?' && !/Mall|Flatiron/.test(k));
+    const sky = new THREE.Group();
+    let seed = 3; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const blocked = (x, z, h) => {
+      const hit = (x0, x1, z0, z1) => x + h > x0 && x - h < x1 && z + h > z0 && z - h < z1;
+      return hit(-56, 56, -172, 136)            // the avenue and its own buildings
+        || hit(8, 400, 128, 151)                // north cross street (east)
+        || hit(-400, 400, -190, -167)           // south cross street
+        || hit(-48, 48, 136, 260)               // museum plaza and museum
+        || hit(-26, 26, -245, -190);            // the Flatiron
+    };
+    for (let x = -170; x <= 170; x += 34) for (let z = -290; z <= 290; z += 34) {
+      const cx = x + (rnd() - 0.5) * 6, cz = z + (rnd() - 0.5) * 6;
+      if (blocked(cx, cz, 15)) continue;
+      const e = this.bld.get(keys[(rnd() * keys.length) | 0]);
+      const b = e.box, c = b.getCenter(V(0, 0, 0)), sz = b.getSize(V(0, 0, 0));
+      const k = Math.min(1, 29 / Math.max(sz.x, sz.z)), ky = k * (0.9 + rnd() * 0.7);
+      const grp = new THREE.Group();
+      for (const m of e.meshes) {
+        const o = new THREE.Mesh(m.geometry, m.material);
+        o.matrix.copy(m.matrixWorld); o.matrix.premultiply(new THREE.Matrix4().makeTranslation(-c.x, -b.min.y, -c.z));
+        o.matrix.decompose(o.position, o.quaternion, o.scale); grp.add(o);
+      }
+      grp.scale.set(k, ky, k); grp.rotation.y = ((rnd() * 4) | 0) * Math.PI / 2; grp.position.set(cx, 0, cz);
+      sky.add(grp);
+    }
+    // far ring: plain towers lost in the haze, closing every horizon
+    const towerM = new THREE.MeshStandardMaterial({ color: 0x8d97a3, roughness: 0.9 });
+    const tg = new THREE.BoxGeometry(1, 1, 1); tg.translate(0, 0.5, 0);
+    for (let i = 0; i < 90; i++) {
+      const a = (i / 90) * Math.PI * 2 + rnd() * 0.05, r = 330 + rnd() * 160;
+      const t = new THREE.Mesh(tg, towerM); t.scale.set(18 + rnd() * 30, 35 + rnd() * 110, 18 + rnd() * 30);
+      t.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); t.rotation.y = rnd() * Math.PI; sky.add(t);
+    }
+    sky.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+    this.group.add(mergeByMaterial(sky));
   }
 
   /** Put building `key` on `side` of the avenue starting at z0, front to the street. Returns its world box. */
@@ -512,6 +554,8 @@ export class City {
     world.colliders.push(...this.colliders);
     this._blk = rig.blockers; rig.blockers = this.blockers;
     world.noValley = true;
+    this._sun = world.sky.uniforms.uSunDir.value.clone();
+    world.sky.uniforms.uSunDir.value.set(0.42, 0.74, 0.52).normalize();   // late-morning sun, well above the roofs
     world.setDay(1);
     world.fog.density = 0.0045; world.fog.color.set(0xb9c7d2);
     world.fireLight.intensity = 0; world.porchLight.intensity = 0; world.lanternLight.intensity = 0;

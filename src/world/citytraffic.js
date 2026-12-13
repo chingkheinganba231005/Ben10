@@ -7,10 +7,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const TYPES = {   // model, length (m), cruise speed (m/s)
   sedan: { len: 5.5, v: 11 }, taxi: { len: 5.3, v: 12 }, police: { len: 5.3, v: 12 }, bus: { len: 12, v: 8.5 },
 };
-const NORTH = 138.5, SOUTH = -180, FAR = 120; // cross-street centrelines, how far out of sight cars spawn
+const NORTH = 138.5, SOUTH = -180, FAR = 165; // cross-street centrelines, how far out of sight cars spawn
 
 /** Load a car, scale it to `len` along its long axis, sit it on the ground, centre it, nose toward +z. */
 function normalise(scene, len) {
+  // drop studio ground/shadow planes some models ship with (they'd skew the size and draw a square under the car)
+  const junk = []; scene.traverse((o) => { if (o.isMesh && /ground|dome|shadow|plane/i.test(o.name)) junk.push(o); });
+  for (const o of junk) o.parent.remove(o);
   scene.updateMatrixWorld(true);
   const b = new THREE.Box3().setFromObject(scene), s = b.getSize(new THREE.Vector3());
   const k = len / Math.max(s.x, s.z);
@@ -24,7 +27,7 @@ function normalise(scene, len) {
 }
 
 export class Traffic {
-  constructor(city) { this.city = city; this.cars = []; this.mode = 'off'; this.flip = ['taxi', 'police']; // those two models are built nose to -z
+  constructor(city) { this.city = city; this.cars = []; this.mode = 'off'; this.flip = ['sedan', 'bus']; // these models are built nose to -z
     this.group = new THREE.Group(); city.group.add(this.group); }
 
   async load() {
@@ -32,10 +35,12 @@ export class Traffic {
     const models = {};
     await Promise.all(Object.keys(TYPES).map(async (k) => {
       const gl = await loader.loadAsync(`./assets/city/cars/${k}.glb`);
-      gl.scene.traverse((o) => { if (o.isMesh) { o.material.envMapIntensity = 0.8; } });
+      gl.scene.traverse((o) => { if (o.isMesh) { const m = o.material; m.envMapIntensity = 0.35; if (!/glass|window|light/i.test(m.name)) { m.roughness = Math.max(m.roughness ?? 0.5, 0.45); m.metalness = Math.min(m.metalness ?? 0, 0.3); if (m.clearcoat) m.clearcoat *= 0.3; } } });
       models[k] = normalise(gl.scene, TYPES[k].len);
     }));
-    if (this.flip) for (const k of this.flip) models[k].children[0].rotation.y += Math.PI;
+    if (this.flip) for (const k of this.flip) { models[k].children[0].rotation.y += Math.PI; models[k].updateMatrixWorld(true); }
+    // the taxi's yellow paint is very saturated: tone it down so it doesn't blaze in the sun
+    models.taxi.traverse((o) => { if (o.isMesh && !/glass|light/i.test(o.material.name)) o.material.color.multiplyScalar(0.82); });
     // the fleet: per lane, cars spaced along the route
     const lanes = [
       { id: 'nb', x: -2.2, dir: 1, fleet: ['sedan', 'taxi', 'sedan', 'police', 'taxi', 'sedan'] },
@@ -76,8 +81,8 @@ export class Traffic {
       const ln = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, 0.12), new THREE.MeshBasicMaterial({ color: 0xd8b23a, transparent: true, opacity: 0.8, depthWrite: false }));
       ln.rotation.x = -Math.PI / 2; ln.position.set((x0 + x1) / 2, 0.165, (z0 + z1) / 2); this.city.group.add(ln);
     };
-    street(8, 130, NORTH - 5, NORTH + 7);
-    street(-130, -8, SOUTH - 4, SOUTH + 7.5); street(8, 130, SOUTH - 4, SOUTH + 7.5);
+    street(8, 200, NORTH - 5, NORTH + 7);
+    street(-200, -8, SOUTH - 4, SOUTH + 7.5); street(8, 200, SOUTH - 4, SOUTH + 7.5);
     { const a = new THREE.Mesh(new THREE.PlaneGeometry(16, 14), road); a.rotation.x = -Math.PI / 2; a.position.set(0, 0.003, SOUTH + 3); a.receiveShadow = true; this.city.group.add(a); }
     this.group.visible = false;
     return this;

@@ -71,3 +71,7 @@ Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid s
 - [three.js](https://threejs.org) — MIT
 - [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) — MIT
 - [Vite](https://vitejs.dev) — MIT
+
+## City (Chapter 3) — models supplied by the project owner
+- Vehicles: 2001 Crown Victoria taxi, 1971 Oldsmobile Cutlass Supreme sedan, police car, city bus (`public/assets/city/cars/`, decimated and de-rigged for the web).
+- Street trees: `public/assets/city/street_trees.glb`.
