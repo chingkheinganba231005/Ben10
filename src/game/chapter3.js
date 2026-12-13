@@ -89,7 +89,7 @@ async function setupCity(story, S) {
   const g = story.g, { world, player, gwen, max } = g, H = story.H;
   S.city.enter(); g.city = S.city;
   if (!S.rv) {
-    S.rv = world.rv.clone(); S.rv.position.set(-5.2, 0, Z(-150)); S.rv.rotation.set(0, 0, 0); world.scene.add(S.rv);
+    S.rv = world.rv.clone(); S.rv.visible = true; S.rv.position.set(-5.2, 0, Z(-150)); S.rv.rotation.set(0, 0, 0); world.scene.add(S.rv);
     world.colliders.push({ x: -5.2, z: Z(-150), ux: 0, uz: 1, hx: 4.6, hz: 1.35, top: 3.5 });
     world.colliders.push({ x: -5.2, z: Z(-150), ux: 1, uz: 0, hx: 1.35, hz: 4.6, top: 3.5 });
   }
@@ -125,7 +125,7 @@ async function arrive(story, S) {
   d.cut(V(4, 2.2, Z(-132)), V(fire.front, 6, fire.z), 46);
   await d.wait(1.6);
   // the father and son, trapped in the doorway behind burning rubble
-  d.cut(V(fire.front - 7, 1.8, fire.z - 2.5), V(fire.front - 0.6, 1.1, fire.z), 40);
+  d.cut(V(fire.front - 5.5, 4.2, fire.z - 7.5), V(fire.front - 1.0, 1.0, fire.z + 0.2), 42);
   S.kid.setPose('wave');
   await d.say('Boy', "HELP! My dad's leg is stuck! Somebody help us!", S.kid);
   d.cut(V(-1.2, 1.45, Z(-147)), player.pos.clone().setY(player.pos.y + 1.2), 40);
@@ -192,6 +192,7 @@ async function fireRescue(story, S, fx) {
         ui.objective(`Heatblast: absorb the flames around the doorway (${3 - left}/3)`); next();
       }
     }
+    if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 6) { left = 0; g.cheatT = 0; }
     if (left <= 0) return { done: true };
     return { prompt: near ? ['interact', 'Hold to absorb the flames'] : null };
   });
@@ -332,6 +333,7 @@ async function mmart(story, S, fx) {
     story.omniTime = Math.max(30, story.omniTime - dt); ui.omni(true, story.omniTime / 120, 'GREY MATTER');
     ui.setMarker(frog.stun > 0 ? frog.root.position.clone().setY(1.2) : null);
     if (!busy && hits < 3) { cool -= dt; if (cool <= 0) frogHop(); }
+    if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 8) { hits = 3; g.cheatT = 0; }
     if (hits >= 3 && !busy) done = true;
     if (done) return { done: true };
     const near = frog.stun > 0 && Math.hypot(player.pos.x - frog.root.position.x, player.pos.z - frog.root.position.z) < 2.6;
@@ -488,6 +490,7 @@ async function museum(story, S, fx) {
     const hp3 = trex.bones.hips.getWorldPosition(V(0, 0, 0)); S.rexCol.x = hp3.x; S.rexCol.z = hp3.z;
     ui.setMarker(headPos().add(V(0, 1.2, 0)));
     if (!busy && hp > 0) { cool -= dt; if (cool <= 0) trexAI(); }
+    if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 8) { hp = 0; g.cheatT = 0; }
     if (hp <= 0 && !busy) return { done: true };
     return { prompt: phase++ < 200 ? ['attack', 'Punch   ·   jump and land on it'] : null };
   });
@@ -583,6 +586,7 @@ async function birdChase(story, S, fx) {
       }
       if (b.life <= 0) { world.scene.remove(b.m); blobs.splice(i, 1); }
     }
+    if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 8) { hits = 4; g.cheatT = 0; }
     if (hits >= 4) return { done: true };
     return { prompt: ['attack', 'Spit slime'] };
   });
