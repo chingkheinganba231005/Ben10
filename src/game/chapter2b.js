@@ -251,7 +251,7 @@ export async function transformTo(story, name) {
     await d.wait(1.0);
     await d.say('Diamondhead', "Whoa. I'm made of crystal! Rock-hard AND good-looking.", a);
     a.setPose(null);
-  } else if (name === 'heatblast') {
+  } else if (name === 'heatblast' && !story.transformLines?.heatblast) {
     a.setPose('hero'); audio.play('flameRoar', { volume: 0.7 });
     await d.wait(0.8);
     await d.say('Heatblast', "Remember me? Time to turn these tin cans into toasters!", a);

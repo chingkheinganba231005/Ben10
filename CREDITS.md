@@ -21,7 +21,6 @@ This is an **unofficial, non-commercial fan project**. *Ben 10*, its characters 
 | `frog.glb` (from `frog_hw_detailing.glb`) | Animo's mutant frog | ["Frog [HW: Detailing]" by TAIDJU](https://sketchfab.com/3d-models/frog-hw-detailing-073eba3e236f4ca79e85899215d39e4a) on Sketchfab, supplied by the project owner | CC-BY-4.0. Slimmed, re-coloured at runtime |
 | `animated_eagle.glb` | Animo's mutant bird | ["animated EAGLE" by Asim3d](https://sketchfab.com/3d-models/animated-eagle-8fb150270adb45aa9653e857f3fa351b) on Sketchfab, supplied by the project owner | CC-BY-4.0 |
 | `city/downtown.glb` | Washington street buildings | ["Downtown Buildings Set - Low Poly model" by Daniel Zhabotinsky](https://sketchfab.com/3d-models/downtown-buildings-set-low-poly-model-7378e7fb9c914c39880d9913a6f4e1d6) on Sketchfab, supplied by the project owner | CC-BY-4.0 |
-| `city/museum.glb` | The museum hall interior | ["Hintze Hall" by artfletch](https://sketchfab.com/3d-models/hintze-hall-45f5e56887f44075bbf283977c99541f) on Sketchfab, supplied by the project owner | CC-BY-4.0. Reduced from 2M to 240k triangles |
 | `earth.glb` (not used in game: its 1024 px maps are smaller than the Earth textures already in use) | — | ["Earth" by AirStudios](https://sketchfab.com/3d-models/earth-5f9c35be31a047928eace8b415a8ee3a) on Sketchfab, supplied by the project owner | CC-BY-4.0 |
 | `ben_10_heatblast.glb` (not used in game) | — | ["Ben 10 Heatblast" by alnmathew](https://sketchfab.com/3d-models/ben-10-heatblast-5c58d812347a4ee09f9ee2b8bc42518b) on Sketchfab | CC-BY-4.0 |
 

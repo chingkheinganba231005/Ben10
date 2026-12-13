@@ -211,6 +211,7 @@ async function load() {
   game.extra = []; // characters spawned by tests / one-off scenes, updated every frame
   game.spawnStinkfly = async () => { const m = await import('./characters/stinkfly.js'); const c = await m.loadStinkfly(assets); scene.add(c.root); game.extra.push(c); return c; };
   game.spawnTRex = async (o) => { const m = await import('./characters/trex.js'); const c = await m.loadTRex(assets, o); scene.add(c.root); game.extra.push(c); return c; };
+  game.spawnCreature = async (kind) => { const m = await import('./characters/creatures.js'); const c = kind === 'bird' ? await m.loadBird(assets) : await m.loadFrog(assets); scene.add(c.root); game.extra.push(c); return c; };
   game.spawnAlien = async (name) => { const m = await import('./characters/aliens.js'); const c = await m.loadAlien(assets, name); scene.add(c.root); game.extra.push(c); return c; };
   game.debugCh2c = async (part) => { const m = await import('./game/chapter2c.js'); game.story.state = 'ch2b'; game.world.setDay(1); const fx = { debris: new (await import('./game/chapter2b.js')).Debris(game.world.scene, game.world.terrain) }; game.updaters.add((dt) => fx.debris.update(dt)); game.story._fx = fx; await m.preload(game); if (part === 'bullies') { await (await import('./game/chapter2b.js')).loadAliens(game); game.player.setForm('xlr8'); game.story.omniTime = 120; await m.bullies(game.story, fx); } else if (part === 'hero') await m.heroChoice(game.story, []); else await m.chapter2c(game.story); };
   game.debugCh2b = async (from) => { const m = await import('./game/chapter2b.js'); game.story.state = 'chapter2'; await m.chapter2b(game.story, from); };
@@ -310,7 +311,7 @@ function frame(ts = 0) {
   // ambience: crickets at night / birds in the morning, the crackle of the campfire when you're near it
   if (game.started && audio.ready) {
     if (!game.ambOn) { game.ambOn = true; audio.loop('crickets', 0); audio.loop('campfire', 0); audio.loop('birds', 0); }
-    const fire = world.fires[0], dF = camera.position.distanceTo(fire.pos), day = world.day || 0;
+    const fire = world.fires[0] || { pos: camera.position, intensity: 0 }, dF = camera.position.distanceTo(fire.pos), day = world.day || 0;
     audio.setLoopVolume('crickets', inSpace ? 0 : 0.55 * (1 - day), 1.5);
     audio.setLoopVolume('birds', inSpace ? 0 : 0.6 * day, 1.5);
     audio.setLoopVolume('campfire', inSpace ? 0 : Math.min(1, fire.intensity) * 0.9 * Math.max(0, 1 - dF / 16) ** 1.5, 0.4);

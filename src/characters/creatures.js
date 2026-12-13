@@ -31,9 +31,6 @@ export class MutantFrog {
     this.body.add(m); this.model = m;
     this.height = sz.y * k; this.length = length;
     this.seat = V(0, this.height * 0.98, -length * 0.08); // where a rider sits (local)
-    // glowing red mutant eyes
-    const eyeM = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 0.25, 0.15) });
-    for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(length * 0.035, 12, 8), eyeM); e.position.set(s * length * 0.17, this.height * 0.86, length * 0.36); this.body.add(e); }
     // tongue: a tube re-shaped every frame between the mouth and its target
     this.tongueMat = new THREE.MeshStandardMaterial({ color: 0xc9506a, roughness: 0.35 });
     this.tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 1, 8, 1, false), this.tongueMat);
@@ -109,13 +106,10 @@ export class MutantBird {
     this.span = span; this.speed = 0; this.t = 0;
     this.feet = null;
     m.traverse((o) => { if (o.isBone && /Foot|Toe|Leg/i.test(o.name) && !this.feet) this.feet = o; });
-    // which way does the model face? measure from the head bone vs the pelvis
-    let head = null, pelvis = null;
-    m.traverse((o) => { if (o.isBone && /Head/i.test(o.name) && !head) head = o; if (o.isBone && /Pelvis|Spine/i.test(o.name) && !pelvis) pelvis = o; });
-    if (head && pelvis) {
-      const d = head.getWorldPosition(V(0, 0, 0)).sub(pelvis.getWorldPosition(V(0, 0, 0)));
-      m.rotation.y = -Math.atan2(d.x, d.z); // turn the head to +Z
-    }
+    // the model faces -Z and sits off its origin: turn it round and centre it on the root
+    m.rotation.y = Math.PI; m.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(m), cc = bb.getCenter(V(0, 0, 0));
+    m.position.set(-cc.x, -cc.y, -cc.z);
     this.flap = 1;
   }
   get position() { return this.root.position; }

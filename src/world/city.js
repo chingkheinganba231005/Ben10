@@ -28,17 +28,16 @@ export class City {
 
   async build() {
     const { assets } = this.g;
-    const [gl, asp, pav, mar, hall] = await Promise.all([
+    const [gl, asp, pav, mar] = await Promise.all([
       new GLTFLoader(assets.manager).loadAsync('./assets/city/downtown.glb'),
       assets.pbrFull('asphalt'), assets.pbrFull('pavement'), assets.pbrFull('marble'),
-      new GLTFLoader(assets.manager).loadAsync('./assets/city/museum.glb'),
     ]);
     const G = this.group; G.position.set(0, 0, CITY_Z);
     this._ground(asp, pav);
     this._buildings(gl.scene);
     this._museumFront(mar);
     this._props();
-    this._interior(hall.scene, mar);
+    this._interior(mar, pav);
     G.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; } });
     G.visible = false; this.g.scene.add(G);
     G.updateMatrixWorld(true);
@@ -217,27 +216,136 @@ export class City {
     if (apt) this.spots.fire = { front: apt.front, z: apt.z + CITY_Z, hz: apt.hz, h: apt.h };
   }
 
-  // ------------------------------------------------------------------ the scanned hall, placed far off as the interior
-  _interior(hall, mar) {
-    hall.updateMatrixWorld(true);
-    const b = new THREE.Box3().setFromObject(hall);
-    hall.traverse((o) => {
-      if (!o.isMesh) return;
-      o.castShadow = false; o.receiveShadow = false;
-      const m = o.material; if (m.emissiveMap) { m.emissiveIntensity = 0.9; }
-    });
-    // the scan's main floor is at y ≈ 1.25; drop it so the floor sits at 0
-    const FLOOR = 1.25;
-    const grp = new THREE.Group(); grp.add(hall);
-    grp.position.set(MUSEUM_IN.x, -FLOOR, MUSEUM_IN.z - CITY_Z); this.group.add(grp);
-    this.hall = { grp, box: b };
-    // walk only in the central nave (x ±8.5, z -27…12 in scan space); the arcades, the end walls, the stair well
-    // and the central display case are solid
-    const O = MUSEUM_IN, add = (x0, x1, z0, z1, top = 30) => this.colliders.push({ x: O.x + (x0 + x1) / 2, z: O.z + (z0 + z1) / 2, ux: 1, uz: 0, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, top });
-    add(-20, -8.6, -35, 25); add(8.4, 20, -35, 25); add(-9, 9, -36, -27.2); add(-9, 9, 12.2, 25);
-    add(1.2, 3.6, -25.2, -18.6, 3);
-    this.floorAt = () => 0;
-    this.nave = { x0: O.x - 8, x1: O.x + 8, z0: O.z - 26.5, z1: O.z + 11.5 };
+  // ------------------------------------------------------------------ the museum's great hall (built, placed far off)
+  // A two-storey Romanesque hall: marble floor with inlaid borders, arcades of columns and round arches carrying
+  // a gallery, a grand staircase up to the back landing, and a glass-and-iron vaulted skylight.
+  _interior(mar, pav) {
+    const O = MUSEUM_IN, g = new THREE.Group(); g.position.set(O.x, 0, O.z - CITY_Z); this.group.add(g);
+    const W = 12, Z0 = -33, Z1 = 18, GAL = 6.5, TOP = 14;   // half-width, back/front wall, gallery floor, cornice
+    const tex = (t, rx, ry) => { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(rx, ry); c.needsUpdate = true; return c; };
+    const stone = (rx, ry, color, rough = 0.7) => new THREE.MeshStandardMaterial({ map: tex(mar.d, rx, ry), normalMap: tex(mar.n, rx, ry), color, roughness: rough });
+    const wallM = stone(6, 3, 0xcdb48e, 0.85), colM = stone(1, 3, 0xb99a72, 0.6), trimM = stone(4, 1, 0x9c7f5c, 0.7), darkM = stone(2, 2, 0x6f5a44, 0.6);
+    const add = (geo, m, x, y, z, ry = 0, cast = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = cast; o.receiveShadow = true; g.add(o); return o; };
+    const box = (w, h, d, m, x, y, z) => add(new THREE.BoxGeometry(w, h, d), m, x, y, z);
+    // floor: polished marble tiles with a darker inlaid grid
+    const fc = document.createElement('canvas'); fc.width = fc.height = 512; const fx = fc.getContext('2d');
+    fx.fillStyle = '#e9e2d3'; fx.fillRect(0, 0, 512, 512);
+    fx.fillStyle = '#8a6e52'; fx.fillRect(0, 0, 512, 14); fx.fillRect(0, 0, 14, 512);
+    fx.fillStyle = '#b79c78'; fx.beginPath(); fx.moveTo(256, 120); fx.lineTo(392, 256); fx.lineTo(256, 392); fx.lineTo(120, 256); fx.fill();
+    const inlay = new THREE.CanvasTexture(fc); inlay.colorSpace = THREE.SRGBColorSpace; inlay.wrapS = inlay.wrapT = THREE.RepeatWrapping; inlay.repeat.set(W * 2 / 3, (Z1 - Z0) / 3); inlay.anisotropy = 8;
+    const floorM = new THREE.MeshStandardMaterial({ map: inlay, normalMap: tex(mar.n, 8, 16), roughness: 0.22, metalness: 0.0 });
+    const floor = add(new THREE.PlaneGeometry(W * 2, Z1 - Z0), floorM, 0, 0, (Z0 + Z1) / 2, 0, false); floor.rotation.x = -Math.PI / 2;
+    // outer walls, with tall blind arches and windows
+    box(0.8, TOP + 1, Z1 - Z0, wallM, -W - 0.4, (TOP + 1) / 2, (Z0 + Z1) / 2);
+    box(0.8, TOP + 1, Z1 - Z0, wallM, W + 0.4, (TOP + 1) / 2, (Z0 + Z1) / 2);
+    box(W * 2 + 1.6, TOP + 1, 0.8, wallM, 0, (TOP + 1) / 2, Z0 - 0.4);
+    box(W * 2 + 1.6, TOP + 1, 0.8, wallM, 0, (TOP + 1) / 2, Z1 + 0.4);
+    const glow = new THREE.MeshStandardMaterial({ color: 0xbfd0e0, emissive: 0x9fb4c8, emissiveIntensity: 0.55, roughness: 0.2 });
+    const archShape = (w, h, r) => { const sh = new THREE.Shape(); sh.moveTo(-w / 2, 0); sh.lineTo(w / 2, 0); sh.lineTo(w / 2, h - w / 2); sh.absarc(0, h - w / 2, w / 2, 0, Math.PI, false); sh.closePath(); return sh; };
+    const winGeo = new THREE.ShapeGeometry(archShape(1.6, 4.2));
+    for (const sx of [-1, 1]) for (let z = Z0 + 4; z < Z1 - 2; z += 5) {
+      const w = add(winGeo, glow, sx * (W - 0.02), GAL + 1.6, z, sx > 0 ? -Math.PI / 2 : Math.PI / 2, false);
+    }
+    // the great arched window over the staircase
+    add(new THREE.ShapeGeometry(archShape(7, 9)), glow, 0, GAL + 0.8, Z0 + 0.02, 0, false);
+    // doors at the entrance
+    const wood = new THREE.MeshStandardMaterial({ color: 0x4a2e1c, roughness: 0.55 });
+    add(new THREE.ShapeGeometry(archShape(4.4, 6.5)), wood, 0, 0, Z1 - 0.02, Math.PI, false);
+    box(5.4, 0.5, 0.5, trimM, 0, 6.6, Z1 - 0.2);
+    // arcades: columns (base, shaft, capital), round arches, the gallery, its balustrade, upper columns
+    const bay = 5, zs = []; for (let z = Z0 + 5.5; z <= Z1 - 3; z += bay) zs.push(z);
+    const shaft = new THREE.CylinderGeometry(0.42, 0.46, GAL - 2.5 - 0.9, 20), base = new THREE.BoxGeometry(1.25, 0.5, 1.25), cap = new THREE.CylinderGeometry(0.72, 0.46, 0.5, 4, 1);
+    const ushaft = new THREE.CylinderGeometry(0.3, 0.32, 4.6, 16);
+    const spandrel = new THREE.ExtrudeGeometry((() => { const sh = new THREE.Shape(); const hw = bay / 2, r = bay / 2 - 0.55; sh.moveTo(-hw, 0); sh.lineTo(-r, 0); sh.absarc(0, 0, r, Math.PI, 0, true); sh.lineTo(hw, 0); sh.lineTo(hw, 2.5); sh.lineTo(-hw, 2.5); sh.closePath(); return sh; })(), { depth: 0.9, bevelEnabled: false });
+    spandrel.translate(0, 0, -0.45);
+    const uspan = new THREE.ExtrudeGeometry((() => { const sh = new THREE.Shape(); const hw = bay / 4, r = bay / 4 - 0.38; sh.moveTo(-hw, 0); sh.lineTo(-r, 0); sh.absarc(0, 0, r, Math.PI, 0, true); sh.lineTo(hw, 0); sh.lineTo(hw, 1.9); sh.lineTo(-hw, 1.9); sh.closePath(); return sh; })(), { depth: 0.6, bevelEnabled: false });
+    uspan.translate(0, 0, -0.3);
+    const AX = 8.5, spring = GAL - 2.5;
+    for (const sx of [-1, 1]) {
+      for (const z of zs) {
+        box(1.25, 0.5, 1.25, darkM, sx * AX, 0.25, z);
+        add(shaft, colM, sx * AX, 0.5 + (spring - 0.9) / 2, z);
+        add(cap, trimM, sx * AX, spring - 0.15, z, Math.PI / 4);
+        this.colliders.push({ x: O.x + sx * AX, z: O.z + z, r: 0.62, top: 20 });
+      }
+      for (let i = 0; i < zs.length - 1; i++) {
+        const z = (zs[i] + zs[i + 1]) / 2;
+        add(spandrel, wallM, sx * AX, spring, z, Math.PI / 2);
+      }
+      // gallery slab, its moulded edge, the balustrade
+      box(W - AX + 0.6, 0.45, Z1 - Z0, trimM, sx * (AX + W) / 2, GAL - 0.22, (Z0 + Z1) / 2);
+      box(0.5, 0.25, Z1 - Z0, darkM, sx * (AX - 0.3), GAL - 0.1, (Z0 + Z1) / 2);
+      box(0.22, 0.14, Z1 - Z0, trimM, sx * (AX - 0.3), GAL + 1.0, (Z0 + Z1) / 2);
+      const bal = new THREE.CylinderGeometry(0.06, 0.08, 0.9, 6);
+      const balusters = new THREE.InstancedMesh(bal, trimM, Math.floor((Z1 - Z0) / 0.35));
+      const mtx = new THREE.Matrix4();
+      for (let i = 0; i < balusters.count; i++) { mtx.makeTranslation(sx * (AX - 0.3), GAL + 0.5, Z0 + 0.2 + i * 0.35); balusters.setMatrixAt(i, mtx); }
+      balusters.castShadow = true; g.add(balusters);
+      // upper arcade: twice as many slimmer columns and arches up to the cornice
+      for (let z = zs[0]; z <= zs[zs.length - 1] + 0.01; z += bay / 2) add(ushaft, colM, sx * AX, GAL + 0.3 + 2.3, z);
+      for (let z = zs[0] + bay / 4; z < zs[zs.length - 1]; z += bay / 2) add(uspan, wallM, sx * AX, GAL + 4.9, z, Math.PI / 2);
+      box(1.4, 0.7, Z1 - Z0, trimM, sx * AX, TOP - 0.4, (Z0 + Z1) / 2); // cornice
+      // the ceiling over the gallery
+      box(W - AX + 0.8, 0.3, Z1 - Z0, wallM, sx * (AX + W) / 2, TOP - 0.1, (Z0 + Z1) / 2);
+      this.colliders.push({ x: O.x + sx * (W + 1), z: O.z + (Z0 + Z1) / 2, ux: 1, uz: 0, hx: 1.2, hz: (Z1 - Z0) / 2, top: 30 });
+    }
+    // vaulted skylight: iron ribs and glass, the glass lets the sun through
+    const ribM = new THREE.MeshStandardMaterial({ color: 0x3b3a36, roughness: 0.5, metalness: 0.6 });
+    const glassM = new THREE.MeshStandardMaterial({ color: 0xd8e6f0, emissive: 0x8fa7bd, emissiveIntensity: 0.35, transparent: true, opacity: 0.45, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false });
+    const vault = add(new THREE.CylinderGeometry(AX, AX, Z1 - Z0, 28, 1, true, -Math.PI / 2, Math.PI), glassM, 0, TOP, (Z0 + Z1) / 2, 0, false);
+    vault.rotation.x = Math.PI / 2; vault.rotation.z = Math.PI / 2; vault.renderOrder = 2;
+    const rib = new THREE.TorusGeometry(AX - 0.05, 0.12, 6, 32, Math.PI);
+    for (let z = Z0 + 1; z <= Z1 - 1; z += 2.5) add(rib, ribM, 0, TOP, z);
+    for (let a = 0.35; a < Math.PI; a += 0.5) { const purlin = add(new THREE.BoxGeometry(0.12, 0.12, Z1 - Z0), ribM, Math.cos(a) * (AX - 0.05), TOP + Math.sin(a) * (AX - 0.05), (Z0 + Z1) / 2); }
+    // end gables above the cornice
+    for (const z of [Z0 - 0.4, Z1 + 0.4]) { const gab = add(new THREE.CylinderGeometry(W + 1, W + 1, 0.8, 32, 1, false, -Math.PI / 2, Math.PI), wallM, 0, TOP, z); gab.rotation.x = Math.PI / 2; }
+    // grand staircase up to the back landing
+    const steps = 26, rise = GAL / steps, run = 0.31, sz0 = -22;
+    for (let i = 0; i < steps; i++) box(8, rise * (i + 1), run + 0.02, i % 2 ? wallM : colM, 0, rise * (i + 1) / 2, sz0 - run * (i + 0.5));
+    const sEnd = sz0 - run * steps;
+    box(W * 2, GAL, sEnd - Z0, wallM, 0, GAL / 2, (sEnd + Z0) / 2); // landing
+    for (const sx of [-1, 1]) {
+      // stringer walls with a sloped handrail
+      const len = Math.hypot(run * steps, GAL);
+      const rail = box(0.3, 0.25, len, trimM, sx * 4.15, GAL / 2 + 0.95, sz0 - run * steps / 2); rail.rotation.x = Math.atan2(GAL, run * steps);
+      box(0.4, GAL, run * steps, wallM, sx * 4.2, GAL / 2, sz0 - run * steps / 2);
+      add(new THREE.CylinderGeometry(0.25, 0.3, 1.3, 12), colM, sx * 4.2, 0.65, sz0 + 0.2); // newel posts
+      add(new THREE.SphereGeometry(0.28, 12, 8), trimM, sx * 4.2, 1.45, sz0 + 0.2);
+      // under the gallery beside the stairs: solid
+      this.colliders.push({ x: O.x + sx * 6.4, z: O.z + (sz0 + Z0) / 2, ux: 1, uz: 0, hx: 2.2, hz: (sz0 - Z0) / 2, top: GAL });
+    }
+    this.colliders.push({ x: O.x, z: O.z + Z1 + 0.6, ux: 1, uz: 0, hx: W, hz: 0.8, top: 30 }, { x: O.x, z: O.z + Z0 - 0.6, ux: 1, uz: 0, hx: W, hz: 0.8, top: 30 });
+    // exhibits: glass cases on plinths along the arcades, and the Verities banner over the landing
+    const caseM = new THREE.MeshStandardMaterial({ color: 0xcfe0e8, transparent: true, opacity: 0.25, roughness: 0.05, depthWrite: false });
+    const boneM = new THREE.MeshStandardMaterial({ color: 0xd9cdb0, roughness: 0.8 });
+    for (const [x, z] of [[-6.2, -12], [6.2, -6], [-6.2, 3], [6.2, 9]]) {
+      box(1.6, 0.9, 1.0, darkM, x, 0.45, z);
+      add(new THREE.BoxGeometry(1.5, 0.9, 0.9), caseM, x, 1.35, z, 0, false);
+      const skull = add(new THREE.SphereGeometry(0.22, 12, 8), boneM, x, 1.12, z); skull.scale.set(1.4, 0.8, 0.9);
+      this.colliders.push({ x: O.x + x, z: O.z + z, ux: 1, uz: 0, hx: 0.85, hz: 0.55, top: 1.8 });
+    }
+    const bc = document.createElement('canvas'); bc.width = 512; bc.height = 1024; const bx = bc.getContext('2d');
+    const grad = bx.createLinearGradient(0, 0, 0, 1024); grad.addColorStop(0, '#5a1414'); grad.addColorStop(1, '#2e0808'); bx.fillStyle = grad; bx.fillRect(0, 0, 512, 1024);
+    bx.strokeStyle = '#d9b45a'; bx.lineWidth = 12; bx.strokeRect(24, 24, 464, 976);
+    bx.fillStyle = '#e9c873'; bx.textAlign = 'center'; bx.font = 'bold 92px Georgia, serif'; bx.fillText('THE', 256, 330); bx.fillText('VERITIES', 256, 450);
+    bx.font = 'italic 44px Georgia, serif'; bx.fillText('Excellence', 256, 600); bx.fillText('in Science', 256, 660);
+    const bt = new THREE.CanvasTexture(bc); bt.colorSpace = THREE.SRGBColorSpace;
+    for (const sx of [-1, 1]) add(new THREE.PlaneGeometry(2.4, 4.8), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.9, side: THREE.DoubleSide }), sx * 5.5, GAL + 4.3, Z0 + 0.3, 0, false);
+    // warm lamps along the galleries (no shadows: cheap)
+    for (const [x, z] of [[-6, -18], [6, -18], [-6, 6], [6, 6]]) {
+      const L = new THREE.PointLight(0xffc88a, 18, 22, 1.6); L.position.set(x, GAL - 0.8, z); g.add(L);
+      add(new THREE.SphereGeometry(0.25, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.7, 1.1) }), x, GAL - 0.8, z, 0, false);
+    }
+    this.hallLights = g.children.filter((o) => o.isLight);
+    // stairs climb; the landing is 6.5 m up
+    this.floorAt = (x, z) => {
+      const lx = x - O.x, lz = z - O.z;
+      if (Math.abs(lx) < 4 && lz < sz0 && lz > sEnd) return Math.min(GAL, Math.ceil((sz0 - lz) / run) * rise);
+      if (lz <= sEnd && Math.abs(lx) < W) return GAL;
+      return 0;
+    };
+    this.nave = { x0: O.x - 7.5, x1: O.x + 7.5, z0: O.z + sz0 + 1, z1: O.z + Z1 - 2 };
+    this.hall = { grp: g };
   }
 
   /** Ground height in world coordinates (sidewalks, plaza, museum steps); null outside the city. */
@@ -274,7 +382,7 @@ export class City {
     world.setDay(1);
     world.fog.density = 0.0045; world.fog.color.set(0xb9c7d2);
     world.fireLight.intensity = 0; world.porchLight.intensity = 0; world.lanternLight.intensity = 0;
-    this._fireLight = world.fireLight; world.fires.length = 0;
+    for (const f of world.fires) f.intensity = 0; // the campfire and the forest fires go out (the city adds its own)
   }
 }
 

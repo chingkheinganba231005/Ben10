@@ -20,7 +20,11 @@ export class TRex {
       o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
       const mat = o.material = o.material.clone();
       if (mutant && /material|eye/i.test(mat.name)) { mat.color.setRGB(1, 0.15, 0.08); mat.emissive = new THREE.Color(1, 0.08, 0.04); mat.emissiveIntensity = 2.2; }
-      else if (mutant) { mat.color.multiply(new THREE.Color(0.42, 0.66, 0.36)); mat.roughness = 0.75; } // Animo's sickly green
+      else if (mutant) { mat.color.multiply(new THREE.Color(0.42, 0.66, 0.36)); } // Animo's sickly green
+      if (!/material|eye/i.test(mat.name)) { // skin is matte: no metal, no clear-coat glare in the sun
+        mat.metalness = 0; mat.metalnessMap = null; mat.roughness = 0.95; mat.roughnessMap = null; mat.envMapIntensity = 0.35;
+        if ('clearcoat' in mat) { mat.clearcoat = 0; mat.sheen = 0; mat.specularIntensity = 0.25; }
+      }
     });
     m.updateMatrixWorld(true);
     this.bone = {};

@@ -65,11 +65,13 @@ export async function chapter3(story, from = null) {
   const fx = { debris: new Debris(g.world.scene, g.world.terrain) };
   g.updaters.add((dt) => fx.debris.update(dt));
   story.transformLines = {
+    heatblast: { sound: 'flameRoar', text: ["Fire's no problem when you ARE the fire. Hang on in there!"] },
     greymatter: { pose: 'shock', text: ["Wait. Why is everything so BIG?", "Oh, come ON. I asked for big and the watch made me, like, five inches tall!"] },
     fourarms: { pose: 'hero', sound: 'roar', rate: 0.75, text: ["Four arms. Four fists. NOW we're talking!"] },
     stinkfly: { sound: 'whoosh', rate: 0.7, text: ["A bug?! Okay — a bug with WINGS. Hang on, Gwen!"] },
   };
   story.timeoutLines = {
+    heatblast: "Back to plain old Ben. Still counts as a rescue, right?",
     greymatter: "Back to normal size. I'll never complain about being short again. …Probably.",
     fourarms: "Aw, man — timed out. Right when I was winning!",
     stinkfly: "Grounded again. Gwen — you okay?",
@@ -93,9 +95,9 @@ async function setupCity(story, S) {
     world.colliders.push({ x: -5.2, z: Z(-150), ux: 0, uz: 1, hx: 4.6, hz: 1.35, top: 3.5 });
     world.colliders.push({ x: -5.2, z: Z(-150), ux: 1, uz: 0, hx: 1.35, hz: 4.6, top: 3.5 });
   }
-  player.setForm('ben'); player.placeAt(-2.8, Z(-146), 0);
+  player.setForm('ben'); player.placeAt(-2.8, Z(-146), Math.PI);
   for (const c of [gwen, max]) { c.setPose(null); c.sitW = 0; c.seatProp = null; c.heldProp = null; c.lookAt(null); }
-  place(gwen, -2.6, -150, 0.2, H); place(max, -1.6, -148.5, -0.1, H);
+  place(gwen, -0.6, -149.0, -0.5, H); place(max, -2.4, -149.3, 0.2, H);
 }
 
 // ------------------------------------------------------------------ 1. arrival
@@ -114,7 +116,7 @@ async function arrive(story, S) {
   await d.wait(6.2);
   ui.hideCaption();
   const ben = player.char;
-  d.cut(V(-1.2, 1.55, Z(-143.5)), V(-2.4, 1.3, Z(-148.5)), 42);
+  d.cut(V(-3.5, 1.6, Z(-143.6)), V(-1.5, 1.25, Z(-149.2)), 44);
   ben.setExpression('bored', 0.6);
   await d.say('Ben', "Monuments, museums, more monuments. Grandpa, this is the most boring city on the planet.", ben);
   face(max, player.pos);
@@ -128,7 +130,7 @@ async function arrive(story, S) {
   d.cut(V(fire.front - 5.5, 4.2, fire.z - 7.5), V(fire.front - 1.0, 1.0, fire.z + 0.2), 42);
   S.kid.setPose('wave');
   await d.say('Boy', "HELP! My dad's leg is stuck! Somebody help us!", S.kid);
-  d.cut(V(-1.2, 1.45, Z(-147)), player.pos.clone().setY(player.pos.y + 1.2), 40);
+  d.cut(V(-1.6, 1.7, Z(-150.6)), V(-2.8, 1.15, Z(-146)), 40);
   await d.say('Grandpa Max', "The fire trucks are still blocks away. Kids, stay back — I'll—", max);
   ben.setPose('watch');
   await d.say('Ben', "No time, Grandpa. This is a job for a guy who's fireproof!", ben);
@@ -147,7 +149,7 @@ function lightFire(story, S, on) {
   // rubble ring around the doorway (the player puts these out)
   S.ring = [-2.2, 0, 2.2].map((dz, i) => {
     const p = V(fx - 2.4 + Math.abs(dz) * 0.35, 0.3, fire.z + dz);
-    const f = world.addFire(p, 1.4, 1.2); f.smoky = true; S.fires.push(f);
+    const f = world.addFire(p, 1.2, 1.0); S.fires.push(f);
     return { f, pos: p, alive: true };
   });
   // windows above: smoke and flame
@@ -257,7 +259,7 @@ async function mmart(story, S, fx) {
   place(gwen, mm.x + 9.5, mm.z - CITY_Z - 5.6, -Math.PI / 2, H); place(max, mm.x + 10.6, mm.z - CITY_Z - 3.2, -Math.PI / 2, H);
   frog.root.visible = false; animo.root.visible = false;
   d.begin();
-  d.cut(V(mm.x + 15, 2.0, mm.z - 9), V(mm.x, 4, mm.z), 46);
+  d.cut(V(mm.x + 12.8, 1.6, mm.z - 8.4), V(mm.x + 2, 2.4, mm.z - 0.6), 48);
   await d.say('Gwen', "Can we at least grab snacks before the next museum?", gwen);
   // the crash
   audio.play('explosion', { volume: 0.8, rate: 0.7 }); rig.shake(0.8); g.input.rumble(1, 600);
@@ -265,7 +267,7 @@ async function mmart(story, S, fx) {
   for (let i = 0; i < 12; i++) particles.smokePuff(V(mm.x - 3.5, 1 + Math.random() * 3, mm.z + (Math.random() - 0.5) * 6), 2.2, 0.3, 0.5);
   fx.debris.spawn(V(mm.x - 3.4, 2.5, mm.z), 30, new THREE.MeshStandardMaterial({ color: 0x9fb3bd, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.6 }), 0.16, 8);
   frog.root.position.set(mm.x - 6, H(mm.x - 6, mm.z), mm.z); frog.root.rotation.y = Math.PI / 2; frog.root.visible = true;
-  animo.root.visible = true; animo.setPose('sit');
+  animo.root.visible = true; animo.setPose(null);
   const ride = () => { animo.root.position.copy(frog.root.localToWorld(frog.seat.clone())); animo.root.rotation.y = frog.root.rotation.y; };
   S.ride = ride; g.updaters.add(ride);
   await frog.hopTo(V(mm.x + 1, H(mm.x + 1, mm.z), mm.z), 1.0, 3.5);
@@ -278,7 +280,7 @@ async function mmart(story, S, fx) {
   d.cut(animo.root.position.clone().add(V(3.2, 0.9, 1.6)), animo.root.position.clone().add(V(0, 1.4, 0)), 38);
   await d.say('Dr. Animo', "Behold! A humble amphibian, perfected by my Transmodulator!", animo);
   await d.say('Dr. Animo', "The Verities committee called my work 'unworthy'. Tonight, Washington will learn what it means to mock Dr. Animo!", animo);
-  d.cut(V(mm.x + 12, 1.6, mm.z - 6), player.pos.clone().setY(player.pos.y + 1.2), 42);
+  d.cut(V(mm.x + 5.5, 1.7, mm.z - 6.5), V(mm.x + 10.4, 1.45, mm.z - 3.6), 40);
   await d.say('Grandpa Max', "The zoo break-in… it was him. Everybody, get back!", max);
   await d.say('Ben', "Giant frog? I need something BIG. Really, really big.", ben(g));
   d.end();
@@ -395,9 +397,10 @@ async function museum(story, S, fx) {
   player.placeAt(O.x + 1, O.z + 8, Math.PI);
   place(gwen, O.x - 0.6, O.z - CITY_Z + 9, Math.PI, H); place(max, O.x + 2.4, O.z - CITY_Z + 9.6, Math.PI, H);
   animo.root.visible = true; animo.setPose(null); animo.root.position.set(O.x + 3, 0, O.z - 9); animo.root.rotation.y = -2.3;
-  d.cut(V(O.x + 4, 1.6, O.z + 12), V(O.x - 1, 3.5, O.z - 10), 52);
+  d.cut(V(O.x + 4, 1.6, O.z + 14), V(O.x - 1, 3.5, O.z - 10), 52);
   ui.fade(0, 900);
   await d.wait(1.0);
+  d.cut(V(O.x + 3.2, 1.6, O.z + 5.4), V(O.x - 0.2, 1.3, O.z + 9.2), 42);
   await d.say('Gwen', "The ceremony hall's empty. Everybody must already be upstairs.", gwen);
   d.cut(V(O.x + 6, 1.8, O.z - 3), animo.root.position.clone().setY(1.7), 40);
   animo.setPose('point');
@@ -412,7 +415,7 @@ async function museum(story, S, fx) {
   trex.roar(); audio.play('roar', { volume: 1, rate: 0.55 }); rig.shake(0.9); g.input.rumble(1, 900);
   await d.wait(2.4);
   animo.setPose(null);
-  d.cut(V(O.x - 1, 1.4, O.z + 6), V(O.x - 1, 1.5, O.z + 9.5), 44);
+  d.cut(V(O.x + 1.4, 1.5, O.z + 6.4), V(O.x + 0.9, 1.3, O.z + 9.3), 44);
   gwen.setPose('shock');
   await d.say('Gwen', "It's ALIVE! Ben, do something!", gwen);
   gwen.setPose(null);
@@ -421,7 +424,7 @@ async function museum(story, S, fx) {
   npcWalk(story, gwen, V(O.x - 7.2, 0, O.z + 10.5), 2.6); npcWalk(story, max, V(O.x - 7.0, 0, O.z + 8.6), 2.2);
   // Animo climbs onto the beast's back
   const back = () => { const p = trex.bones.hips.getWorldPosition(V(0, 0, 0)); animo.root.position.set(p.x, p.y + 0.4, p.z); animo.root.rotation.y = trex.root.rotation.y; };
-  animo.setPose('sit'); g.updaters.add(back); S.back = back;
+  animo.setPose(null); g.updaters.add(back); S.back = back;
   ui.objective('Use the Omnitrix');
   await every(story, () => (input.pressed('omni') ? { done: true } : { prompt: ['omni', 'Press the Omnitrix dial'] }));
   await transformTo(story, 'fourarms');
@@ -515,7 +518,7 @@ async function museum(story, S, fx) {
   bird.root.visible = true; bird.flap = 1.4;
   const gw = gwen.root.position.clone();
   const p0 = V(O.x, 18, O.z - 20), p1 = gw.clone().add(V(0, 2.4, 0)), p2 = V(O.x + 2, 22, O.z + 4);
-  d.cut(V(O.x - 1, 2.2, O.z + 2), gw.clone().setY(3), 56);
+  d.cut(gw.clone().add(V(4.2, 1.5, -4.8)), gw.clone().setY(3.2), 60);
   gwen.setPose('shock'); audio.play('roar', { volume: 0.7, rate: 1.7 });
   await d.tween(1.6, (k) => { bird.root.position.lerpVectors(p0, p1, k); bird.root.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z); });
   S.carry = () => { const t = bird.talons(V(0, 0, 0)); gwen.root.position.set(t.x, t.y - 1.45, t.z); gwen.root.rotation.y = bird.root.rotation.y; };
@@ -541,14 +544,20 @@ async function birdChase(story, S, fx) {
   }
   world.setDay(0.45); world.fog.density = 0.005;
   // out on the museum steps
-  player.setForm('ben'); player.placeAt(0, Z(176), Math.PI);
+  player.setForm('ben'); player.placeAt(0, Z(163), Math.PI);
   ui.objective('Use the Omnitrix');
   bird.root.visible = true;
-  const C = V(0, 30, Z(60)); let ang = 0;
-  const fly = (dt) => { ang += dt * 0.32; bird.root.position.set(C.x + Math.sin(ang) * 26, C.y + Math.sin(ang * 2.1) * 4, C.z + Math.cos(ang) * 40); bird.root.rotation.y = ang + Math.PI / 2; };
+  // it circles above the avenue (kept between the buildings, so the chase stays in the open)
+  const C = V(0, 26, Z(70)); let ang = 0;
+  const fly = (dt) => {
+    ang += dt * 0.22;
+    const x = Math.sin(ang) * 5.5, z = Math.cos(ang) * 60;
+    bird.root.rotation.y = Math.atan2(Math.cos(ang) * 5.5, -Math.sin(ang) * 60);
+    bird.root.position.set(C.x + x, C.y + Math.sin(ang * 2.1) * 4, C.z + z);
+  };
   S.fly = fly; g.updaters.add(fly);
   // Animo rides the bird
-  animo.root.visible = true; animo.setPose('sit');
+  animo.root.visible = true; animo.setPose(null);
   const ride = () => { animo.root.position.copy(bird.root.position).add(V(0, 0.3, 0)); animo.root.rotation.y = bird.root.rotation.y; };
   S.ride2 = ride; g.updaters.add(ride);
   await every(story, () => (input.pressed('omni') ? { done: true } : { prompt: ['omni', 'Press the Omnitrix dial'] }));
@@ -596,7 +605,7 @@ async function birdChase(story, S, fx) {
   d.begin({ skippable: false });
   g.updaters.delete(S.carry); g.updaters.delete(S.fly);
   const drop = gwen.root.position.clone();
-  d.cut(drop.clone().add(V(6, 3, 6)), drop.clone().add(V(0, 1, 0)), 50);
+  d.cut(drop.clone().add(V(-Math.sign(drop.x || 1) * 5, -2.5, 7)), drop.clone().add(V(0, 0.8, 0)), 52);
   await d.say('Gwen', "AAAAH!", gwen, { auto: 900 });
   const catchAt = drop.clone().add(V(0, -12, 0));
   player.pos.copy(catchAt).add(V(4, -1, 3)); player._sync();
@@ -606,7 +615,7 @@ async function birdChase(story, S, fx) {
   ]);
   S.held = () => { gwen.root.position.copy(player.pos).add(V(0, -0.9, 0)); gwen.root.rotation.y = player.yaw; };
   g.updaters.add(S.held);
-  d.cut(player.pos.clone().add(V(3, 1, 3)), player.pos.clone().setY(player.pos.y - 0.2), 44);
+  d.cut(player.pos.clone().add(V(-Math.sign(player.pos.x || 1) * 3.2, -1.2, 3.4)), player.pos.clone().setY(player.pos.y - 0.4), 46);
   await d.say('Stinkfly', "Gotcha! Uh… sorry about the smell.", player.char);
   await d.say('Gwen', "You saved me. I am NOT saying thank you to a giant bug. …Thank you.", gwen);
   // Animo, slimed: the bird crash-lands him on the museum steps
@@ -620,9 +629,11 @@ async function birdChase(story, S, fx) {
   g.updaters.delete(S.held);
   player.placeAt(0, Z(166), 0); gwen.setPose(null); place(gwen, -1.4, 165.4, 0, H);
   place(max, 2.0, 164.5, 0.3, H);
-  d.cut(V(-3, 3.2, Z(162)), V(2, 2, Z(171)), 48);
+  d.cut(V(0.6, 1.7, Z(167.2)), V(4, 1.55, Z(172)), 40);
   await d.say('Dr. Animo', "No… my Transmodulator is clogged with — with SLIME! Do you have any idea what you've done?!", animo);
+  d.cut(V(4.8, 1.8, Z(174)), V(2, 1.5, Z(164.5)), 40);
   await d.say('Grandpa Max', "Saved the city from a mad scientist, by the look of it. The police are on their way, Doctor.", max);
+  d.cut(V(0.9, 1.9, Z(167.8)), V(4, 1.7, Z(172)), 34);
   await d.say('Dr. Animo', "Mark my words — the world will recognise my genius! I DESERVED that award!", animo);
   // sirens: red and blue light washing over the steps
   const red = new THREE.PointLight(0xff2a2a, 0, 30, 1.5), blue = new THREE.PointLight(0x2a5aff, 0, 30, 1.5);
