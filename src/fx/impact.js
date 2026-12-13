@@ -18,7 +18,7 @@ export function impact(g, pos, { color = [1, 0.85, 0.55], size = 1.6, stop = 0.0
   flash.position.copy(pos); flash.scale.setScalar(size * 0.4); flash.renderOrder = 10; scene.add(flash);
   let rm = null;
   if (ring) {
-    rm = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    rm = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
     rm.position.copy(pos); rm.lookAt(_v.copy(g.camera.position)); rm.scale.setScalar(size * 0.2); rm.renderOrder = 10; scene.add(rm);
   }
   if (sparks) g.particles.burst(pos, sparks, color.map((c) => c * 3), 7 * size / 1.6, 0.45, 0.06, 6);
@@ -29,7 +29,7 @@ export function impact(g, pos, { color = [1, 0.85, 0.55], size = 1.6, stop = 0.0
   const up = (dt) => {
     t += dt; const k = t / 0.28;
     flash.scale.setScalar(size * (0.4 + k * 1.1)); flash.material.opacity = Math.max(0, 1 - k * k);
-    if (rm) { rm.scale.setScalar(size * (0.2 + k * 1.6)); rm.material.opacity = Math.max(0, 0.9 * (1 - k)); }
+    if (rm) { rm.scale.setScalar(size * (0.15 + k * 0.75)); rm.material.opacity = Math.max(0, 0.45 * (1 - k) * (1 - k)); }
     if (k >= 1) {
       g.updaters.delete(up);
       flash.removeFromParent(); flash.material.dispose();

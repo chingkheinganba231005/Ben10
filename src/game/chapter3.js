@@ -212,12 +212,12 @@ async function fireRescue(story, S, fx) {
       // he turns to the fire, arms out; the flames stream in a spiral into his palms
       player.yaw = Math.atan2(near.pos.x - player.pos.x, near.pos.z - player.pos.z); player._sync();
       const hands = player.char.boneWorld('rightHand', V(0, 0, 0)).add(player.char.boneWorld('leftHand', V(0, 0, 0))).multiplyScalar(0.5);
-      if (Math.random() < dt * 40) particles.energy(near.pos.clone().setY(1), [3, 1.2, 0.3], 3, 0.6, 2);
+      if (Math.random() < dt * 12) particles.energy(near.pos.clone().setY(1), [2, 0.8, 0.2], 2, 0.4, 2);
       S.absT = (S.absT || 0) + dt;
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < 2; i++) {
         const k = Math.random(), sw = Math.sin(k * Math.PI) * 0.6, a = S.absT * 9 + k * 12;
         const p = near.pos.clone().setY(near.pos.y + 0.8).lerp(hands, k * k).add(V(Math.cos(a) * sw, Math.sin(a) * sw * 0.6, Math.sin(a) * sw));
-        particles.flame(p, 0.75 - k * 0.35, 0.12);
+        particles.flame(p, 0.38 - k * 0.2, 0.12);
       }
       if (Math.random() < dt * 10) particles.burst(hands, 2, [3, 1.4, 0.4], 1.2, 0.25, 0.06, 0);
       S.fireLight.position.lerp(hands, 0.05);
@@ -565,7 +565,8 @@ async function museum(story, S, fx) {
       await d.tween(0.75, (k) => { trex.windup = k; turnTo(player.pos, 0.08); }, 'out');
       trex.windup = 0; trex.snap(); audio.play('whoosh', { volume: 0.6, rate: 0.7 });
       const from = tr.position.clone(), fwd = V(Math.sin(tr.rotation.y), 0, Math.cos(tr.rotation.y));
-      const to = clampArena(from.clone().addScaledVector(fwd, Math.min(3, Math.max(0, dist - 4))));
+      const headOff = flat(headPos(), tr.position);
+      const to = clampArena(from.clone().addScaledVector(fwd, Math.min(3, Math.max(0, dist - headOff - 1.5))));
       await d.tween(0.3, (k) => { tr.position.x = from.x + (to.x - from.x) * k; tr.position.z = from.z + (to.z - from.z) * k; }, 'in');
       const hp2 = headPos();
       if (flat(hp2, player.pos) < 3.2 && player.grounded !== false) hurtPlayer(tr.position, "Hey! Watch the teeth!");
@@ -582,7 +583,7 @@ async function museum(story, S, fx) {
     } else {
       // CHARGE a few metres, then snap
       if (Math.random() < 0.35) { trex.roar(); audio.play('roar', { volume: 0.8, rate: 0.6 }); rig.shake(0.4); await sleep(1500); }
-      const yaw = Math.atan2(p.x - tr.position.x, p.z - tr.position.z), go = Math.min(8, Math.max(0, dist - 4.5));
+      const yaw = Math.atan2(p.x - tr.position.x, p.z - tr.position.z), go = Math.min(8, Math.max(0, dist - flat(headPos(), tr.position) - 1.6));
       const from = tr.position.clone(), to = clampArena(from.clone().add(V(Math.sin(yaw) * go, 0, Math.cos(yaw) * go)));
       const y0 = tr.rotation.y;
       await d.tween(Math.max(0.6, go / 4.5), (k) => {
@@ -608,13 +609,22 @@ async function museum(story, S, fx) {
     audio.play('whoosh', { volume: heavy ? 0.6 : 0.4, rate: heavy ? 0.7 : 1.1 + Math.random() * 0.2 });
     // lock on: turn to face the beast if it's in reach
     const tgt = down ? tr.position : headPos();
-    if (flat(tgt, player.pos) < 6) { player.yaw = Math.atan2(tgt.x - player.pos.x, tgt.z - player.pos.z); player._sync(); }
+    const dT = flat(tgt, player.pos);
+    if (dT < 6) {
+      player.yaw = Math.atan2(tgt.x - player.pos.x, tgt.z - player.pos.z); player._sync();
+      // step in behind the punch so the fist actually lands on the snout (a boxer's lunge), never into the body
+      const want = down ? 2.4 : 1.55, go = Math.min(2.2, Math.max(0, dT - want)), ux = Math.sin(player.yaw), uz = Math.cos(player.yaw);
+      let t = 0; const lungeT = heavy ? 0.24 : 0.14;
+      const up = (dt) => { const k0 = Math.min(1, t / lungeT); t += dt; const k1 = Math.min(1, t / lungeT); const s2 = go * (ease(k1) - ease(k0)); player.pos.x += ux * s2; player.pos.z += uz * s2; if (k1 >= 1) g.updaters.delete(up); };
+      const ease = (k) => 1 - (1 - k) * (1 - k);
+      g.updaters.add(up);
+    }
     setTimeout(() => {
       const h = headPos(), body = trex.bones.hips.getWorldPosition(V(0, 0, 0));
       const dH = flat(h, player.pos), dB = flat(body, player.pos);
       if (dH < 4.4 || dB < 4.8) {
         const fist = player.pos.clone().add(V(Math.sin(player.yaw) * 1.6, player.spec.cam * 0.85, Math.cos(player.yaw) * 1.6));
-        const at = (dH < dB ? h : body).clone().lerp(fist, 0.45);
+        const at = (dH < dB ? h : body).clone().lerp(fist, 0.25);
         hit(heavy ? 14 : 6, at, heavy);
       }
     }, heavy ? 260 : 150);
