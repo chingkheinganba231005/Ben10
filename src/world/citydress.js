@@ -27,7 +27,7 @@ export function instanceModel(model, list, { shadow = true } = {}) {
 
 export async function dressCity(city) {
   const { assets } = city.g, G = city.group, CZ = city.group.position.z;
-  const [tree, bench, bin, planter, hydrant, barrier, covered] = await Promise.all(
+  const [trunk, bench, bin, planter, hydrant, barrier, covered] = await Promise.all(
     ['tree_small_02', 'modular_street_seating', 'metal_trash_can', 'planter_box_01', 'fire_hydrant', 'concrete_road_barrier', 'covered_car'].map((n) => assets.model(n)));
   const col = (x, z, r, top) => city.colliders.push({ x, z: z + CZ, r, top });
   const box = (x, z, hx, hz, top, ux = 1, uz = 0) => city.colliders.push({ x, z: z + CZ, ux, uz, hx, hz, top });
@@ -39,6 +39,10 @@ export async function dressCity(city) {
   const CROSS = [-62, 28, 112];                                  // crosswalk z's
   const nearCross = (z, d = 7) => CROSS.some((c) => Math.abs(z - c) < d);
 
+  // ---- street trees: the real trunk and branches, and a canopy of leaf-cluster cards placed where the original
+  // model's 30 000 leaves grew (canopy.json: clump centre + leaf count), normals bent outward for soft foliage light
+  const canopy = await (await fetch('./assets/models/tree_small_02/canopy.json')).json();
+  const tree = new THREE.Group(); tree.add(trunk.clone()); tree.add(canopyMesh(canopy)); tree.updateMatrixWorld(true);
   // ---- street trees in square soil pits with iron grates
   const trees = [], pits = [];
   for (const side of [-1, 1]) for (let z = -152; z <= 132; z += 15) {
@@ -133,4 +137,51 @@ export async function dressCity(city) {
   cordon.add(instanceModel(barrier, bar));
   cordon.add(instanceModel(covered, [[5.8, 0, (mall?.z ?? 0) + 4, 0.12, 1], [-5.8, 0, (apt?.z ?? 40) - 20, Math.PI - 0.08, 1]]));
   G.add(cordon); city.cordon = cordon;
+}
+
+/** Leaf-cluster texture: a few hundred small pointed leaves in mixed greens on transparent ground. */
+function leafTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d');
+  const greens = ['#36401a', '#48643d', '#536f45', '#7e893d', '#3c5528', '#5f7a3a', '#2f4422'];
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 420; i++) {
+    // denser toward the middle so the card's edge breaks up into single leaves
+    const a = rnd() * Math.PI * 2, r = Math.pow(rnd(), 0.75) * 230, px = 256 + Math.cos(a) * r, py = 256 + Math.sin(a) * r;
+    const L = 16 + rnd() * 20, W = L * (0.38 + rnd() * 0.12), rot = rnd() * Math.PI * 2;
+    x.save(); x.translate(px, py); x.rotate(rot);
+    x.fillStyle = greens[(rnd() * greens.length) | 0];
+    x.beginPath(); x.moveTo(-L / 2, 0); x.quadraticCurveTo(0, -W, L / 2, 0); x.quadraticCurveTo(0, W, -L / 2, 0); x.fill();
+    x.strokeStyle = 'rgba(20,30,10,0.45)'; x.lineWidth = 1; x.beginPath(); x.moveTo(-L / 2, 0); x.lineTo(L / 2, 0); x.stroke();
+    x.fillStyle = 'rgba(255,255,200,0.08)'; x.beginPath(); x.ellipse(-L * 0.1, -W * 0.25, L * 0.25, W * 0.18, 0, 0, Math.PI * 2); x.fill();
+    x.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+/** One merged mesh of crossed leaf cards, one clump per canopy.json entry. */
+function canopyMesh(clumps) {
+  const pos = [], nor = [], uv = [], idx = [];
+  const ctr = new THREE.Vector3(); for (const c of clumps) ctr.add(new THREE.Vector3(c[0], c[1], c[2])); ctr.multiplyScalar(1 / clumps.length);
+  let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const [cx, cy, cz, cnt] of clumps) {
+    const size = 0.95 + 0.45 * Math.min(1, cnt / 250);
+    for (let k = 0; k < 3; k++) {
+      e.set((rnd() - 0.5) * 1.2, rnd() * Math.PI, (rnd() - 0.5) * 1.2); q.setFromEuler(e);
+      const base = pos.length / 3;
+      for (const [u, w] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        v.set(u * size / 2, w * size / 2, 0).applyQuaternion(q).add(new THREE.Vector3(cx, cy, cz));
+        pos.push(v.x, v.y, v.z);
+        n.copy(v).sub(ctr).setY((v.y - ctr.y) * 0.6 + 0.4).normalize(); nor.push(n.x, n.y, n.z);
+        uv.push((u + 1) / 2, (w + 1) / 2);
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(idx);
+  const mat = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85 });
+  const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true;
+  return m;
 }

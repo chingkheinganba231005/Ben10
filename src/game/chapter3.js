@@ -116,6 +116,7 @@ async function arrive(story, S) {
   d.begin();
   audio.stopMusic();
   const fire = S.city.spots.fire;
+  S.city.traffic?.setMode('flow');
   lightFire(story, S, true);
   d.cut(V(-30, 55, Z(-230)), V(0, 8, Z(-60)), 55);
   ui.fade(0, 1500);
@@ -177,6 +178,7 @@ function lightFire(story, S, on) {
 async function fireRescue(story, S, fx) {
   const g = story.g, { director: d, ui, player, input, audio, particles, rig, world, gwen, max } = g;
   const fire = S.city.spots.fire;
+  S.city.traffic?.setMode('halt');            // the fire stops the street: drivers pull up and watch
   lightFire(story, S, true);
   ui.objective('Use the Omnitrix'); ui.setMarker(null);
   await every(story, () => (input.pressed('omni') ? { done: true } : { prompt: ['omni', 'Press the Omnitrix dial'] }));
@@ -261,6 +263,7 @@ async function mmart(story, S, fx) {
   const g = story.g, { director: d, ui, player, input, audio, particles, rig, world, gwen, max } = g, H = story.H;
   const mm = S.city.spots.mmart, frog = S.frog, animo = S.animo;
   lightFire(story, S, false);
+  S.city.traffic?.setMode('halt'); if (S.city.cordon) S.city.cordon.visible = true;   // police have closed the block
   if (S.fireLight) S.fireLight.intensity = 0;
   // everyone outside the M-Mart
   player.setForm('ben'); player.placeAt(mm.x + 9, mm.z - 4, -Math.PI / 2);
@@ -555,6 +558,7 @@ async function museum(story, S, fx) {
 async function birdChase(story, S, fx) {
   const g = story.g, { director: d, ui, player, input, audio, particles, rig, world, gwen, max } = g, H = story.H;
   const bird = S.bird, animo = S.animo;
+  S.city.traffic?.setMode('flow'); if (S.city.cordon) S.city.cordon.visible = false;
   if (!S.carry) { // started here (debug)
     S.carry = () => { const t = bird.talons(V(0, 0, 0)); gwen.root.position.set(t.x, t.y - 1.45, t.z); gwen.root.rotation.y = bird.root.rotation.y; };
     g.updaters.add(S.carry); gwen.root.visible = true; gwen.setPose('shock');

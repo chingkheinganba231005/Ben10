@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeByMaterial } from './lod.js';
 import { dressCity } from './citydress.js';
+import { Traffic } from './citytraffic.js';
 
 export const CITY_Z = 3000;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -39,6 +40,7 @@ export class City {
     this._museumFront(mar);
     this._props();
     await dressCity(this);
+    try { this.traffic = await new Traffic(this).load(); } catch (e) { console.warn('traffic', e); }
     this._interior(mar, pav);
     try { // the landing's bust (marble, Poly Haven), scaled up to statue size
       const bust = (await this.g.assets.model('marble_bust_01')).clone(); const b = this.bustSpot;
@@ -60,7 +62,7 @@ export class City {
     };
     const L = 340;
     const road = new THREE.Mesh(new THREE.PlaneGeometry(ROAD * 2, L), mat(asp, 4, 85, 0xb8b8b8));
-    road.rotation.x = -Math.PI / 2; road.position.set(0, 0, 0); this.group.add(road);
+    road.rotation.x = -Math.PI / 2; road.position.set(0, 0, 0); this.group.add(road); this.roadMat = road.material;
     // painted lane lines: double yellow centre, dashed white lanes
     const lineMat = new THREE.MeshBasicMaterial({ color: 0xd8b23a, transparent: true, opacity: 0.85, depthWrite: false });
     for (const x of [-0.12, 0.12]) { const l = new THREE.Mesh(new THREE.PlaneGeometry(0.12, L), lineMat); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.012, 0); this.group.add(l); }
@@ -514,7 +516,8 @@ export class City {
     world.fog.density = 0.0045; world.fog.color.set(0xb9c7d2);
     world.fireLight.intensity = 0; world.porchLight.intensity = 0; world.lanternLight.intensity = 0;
     for (const f of world.fires) f.intensity = 0; // the campfire and the forest fires go out (the city adds its own)
-    if (this.tickSignals && !this._sigU) { this._sigU = (dt) => this.tickSignals(dt); this.g.updaters.add(this._sigU); }
+    if (this.tickSignals && !this._sigU) { this._sigU = (dt) => { this.tickSignals(dt); if (this.group.visible) this.traffic?.update(dt); }; this.g.updaters.add(this._sigU); }
+    this.traffic?.setMode('flow');
   }
 }
 
