@@ -1,7 +1,7 @@
-# Ben 10 — *And Then There Were 10* (fan game, scene 1)
+# Ben 10 — *And Then There Were 10* and *Washington B.C.* (fan game, chapters 1–3)
 
 An unofficial, non-commercial open-world fan retelling of the original *Ben 10* story, built in the browser with three.js.
-Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textured forest at night, with a painterly colour grade. Characters move with motion-capture animation.
+Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textured world with a painterly colour grade, from a night-time forest to a full city street and a museum hall. Characters move with motion-capture animation, and the story follows the show's first episodes: three chapters are playable so far.
 
 **▶ Play it in your browser: https://chingkheinganba231005.github.io/Ben10/** (desktop, iPad / phone, or Xbox controller)
 
@@ -20,17 +20,30 @@ Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textur
 
 *Captured in-game, no editing.*
 
-> This is the first **vertical slice**, meant to be reviewed before story and mechanics are built out one piece at a time.
+> A work in progress, built and reviewed one piece at a time. The screenshots and clips above are from chapter 1; chapters 2 and 3 are described below.
 
-## What's in scene 1
-0. **Prologue** (hold Esc / Start / tap-and-hold to skip it). A cold open in orbit above Earth: a small courier ship runs from a huge warship, launches a pod towards the night side of the planet and is destroyed; the pod burns down through the atmosphere. Then the title card, and the Rust Bucket's night drive to the campsite with opening credits.
+## What's playable
+
+### Chapter 1: the crash (*And Then There Were 10*)
+0. **Prologue** (hold Esc / Start / tap the Skip button to skip it). A cold open in orbit above Earth: a small courier ship runs from a huge warship, launches a pod towards the night side of the planet and is destroyed; the pod burns down through the atmosphere. Then the title card, and the Rust Bucket's night drive to the campsite with opening credits.
 1. **Intro cutscene.** The camp later that night: Grandpa Max roasts sausages on a stick by the fire, Gwen blogs, and Ben sulks.
 2. **Firewood.** Gather 3 bundles around the clearing. You can also talk to Gwen and Max.
 3. **Forest trail.** Walk the trail until green flashes light up the sky and something crashes in the woods.
 4. **Crash site.** A smoking crater with an alien pod. The pod opens and the Omnitrix jumps onto Ben's wrist.
-5. **Transformation.** Press the dial for a hologram, a green flash, and **Heatblast**.
-6. **Powers.** Aim with the reticle, throw fireballs and hover on flames. Set the fallen logs alight, and the forest catches fire.
-7. **Timeout.** The Omnitrix beeps red, Ben changes back, and it's *To be continued…* After that, free roam.
+5. **Transformation.** Press the dial for a hologram, a slap-down on the watch, a green flash, and **Heatblast**: aim with the reticle, throw fireballs, hover on flames and set the logs alight.
+
+### Chapter 2: the watch
+- **Vilgax's ship and the Mechadroids.** A cutscene on the warship, where Vilgax recovers and sends his drones to Earth to retrieve the Omnitrix.
+- **The next morning.** Grandpa Max warns Ben to leave the watch alone. Ben sneaks off and tests it as **Wildmutt** (smash rocks, with aim assist), **Diamondhead** (crystal shards) and **XLR8** (a ring race through the forest). Each alien has its own hologram and transformation shot.
+- **Cash and J.T.** XLR8 circles the bullies in a blue trail, in a cutscene (nothing hard to do on a touch screen).
+- **The drone fight.** Ben fights the Mechadroids with homing fireballs, then decides to use the watch to help people. Gwen and Max arrive.
+
+### Chapter 3: Washington B.C.
+- **The fire.** A burning apartment block on a full city street with traffic, traffic lights, trees and a skyline. As Heatblast you absorb the flames around the doorway to rescue a father and son (tap once on touch, no holding).
+- **Dr. Animo at the M-Mart.** Animo rides a mutant frog. As **Grey Matter** you dodge its leaps and zap the glowing nerve under its belly when it lands stunned (3 hits; boss bar).
+- **The museum.** Animo wakes a fossil T-rex. As **Four Arms** you fight it: jab, cross, jab, haymaker combos, jump-slams, a knockdown at two-thirds and one-third health, and a boss bar. It bites, sweeps its tail and charges.
+- **The rooftop chase.** The mutant bird takes Gwen. As **Stinkfly** you fly over the avenue and slime the bird until it lets go.
+- **Ending.** Animo is stopped outside the museum, with police sirens and a closing conversation.
 
 ## Controls
 | | Keyboard / mouse | Xbox controller | Touch (iPad / phone) |
@@ -38,20 +51,20 @@ Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textur
 | Move (walk) | WASD / arrows | Left stick | Left thumb (floating joystick) |
 | Camera | Mouse (click to lock) | Right stick | Drag anywhere outside the joystick |
 | Run | Hold Shift | Click left stick (toggle) | Sprint button (toggle) |
-| Jump / hover | Space (hold to hover as Heatblast) | A | Swipe up |
+| Jump / hover / fly | Space (hold to hover as Heatblast, to climb as Stinkfly) | A | Jump button |
 | Interact | E | X | Tap the screen |
 | Omnitrix | F | Y | Omnitrix dial (appears once Ben has the watch) |
-| Fireball | Left click / Q (aims at the reticle) | RT / RB (aims at the reticle) | Tap where you want it to go |
+| Attack (fireball, punch, zap, slime) | Left click / Q (aims at the reticle) | RT / RB | Tap where you want to aim or strike |
 | Advance dialog | Enter / Space / click | A | Tap |
-| Skip cutscene | Hold Esc | Hold Start | Tap & hold |
+| Skip cutscene | Hold Esc | Hold Start | Skip button |
 
-On touch screens only the joystick and the sprint button are shown; everything else is a tap or a swipe. Use the Fullscreen button on the title screen. On iPhone, use *Share → Add to Home Screen* to get true fullscreen through the web-app manifest.
+On touch screens only the joystick, sprint and jump buttons are shown (plus the Omnitrix dial once Ben has the watch, and a Skip button during cutscenes); there is nothing you have to hold. Everything else is a tap. Use the Fullscreen button on the title screen. On iPhone, use *Share → Add to Home Screen* to get true fullscreen through the web-app manifest.
 
 ### Voices
 Dialogue is spoken with your device's built-in text-to-speech voices, a different voice for each character. It's a stand-in until there's real voice acting; turn it off with **Voices** on the title screen.
 
 ### Graphics settings
-The title screen has a **Graphics** button (Performance / Balanced / Quality; tablets and phones start on Balanced) and an **FPS meter** toggle. Add `?gfx=performance` or `?fps` to the URL to set them directly. The resolution adapts within the preset's limits when the frame rate drops.
+The title screen has a **Graphics** button (Performance / Balanced / Quality; tablets and phones start on Balanced; on tablets Quality uses cheaper shadows and anti-aliasing) and an **FPS meter** toggle. Add `?gfx=performance` or `?fps` to the URL to set them directly. The resolution adapts within the preset's limits when the frame rate drops. The FPS meter also shows CPU time and triangles per frame.
 
 ## Run locally
 ```bash
@@ -67,16 +80,20 @@ npm run build      # production build in dist/
 ```
 src/
   core/        input (kb/mouse, gamepad, touch), audio (recorded SFX + streamed music), asset loading, noise
-  world/       terrain (heightmap + splat-blended PBR ground + crater), sky, forest/grass, RV, pod, layout
-  characters/  VRM character (recolouring, mocap animation layers, face), anim (retargeted clip runtime), Omnitrix, Heatblast
-  fx/          particle pools (fire, smoke, embers)
-  game/        player controller, camera rig, cutscene director, prologue (space battle + drive), story/missions, HUD
+  world/       terrain (heightmap + splat-blended PBR ground + crater), sky, forest/grass, RV, pod, layout;
+               the city (avenue, museum hall, street props, moving traffic and traffic lights)
+  characters/  VRM character (recolouring, mocap animation layers, face, finger bones), anim (retargeted clip runtime),
+               Omnitrix, the aliens (Heatblast, Wildmutt, Diamondhead, XLR8, Grey Matter, Four Arms, Stinkfly),
+               Dr. Animo, the mutant frog and bird, the T-rex
+  fx/          particle pools (fire, smoke, embers), hit impacts, speed trails
+  game/        player controller, camera rig, cutscene director, prologue (space battle + drive),
+               story and missions (chapter 1 in story.js, chapter 2 in chapter2*.js, chapter 3 in chapter3.js), Vilgax's ship, HUD
 public/assets/ models, textures, HDRI, VRM characters, animations, sounds (see CREDITS.md)
 tools/        retarget.py — converts the Quaternius animation library to public/assets/anim/
 ```
 
 ### Character models and rigging
-Ben, Gwen and Grandpa Max are static OBJ models that `tools/rig/` turns into animated VRM characters (Blender 4 + Python):
+Ben, Gwen, Grandpa Max and most of the aliens are static models that `tools/rig/` turns into animated VRM characters (Blender 4 + Python):
 
 ```bash
 # 1. find the joints from the mesh (writes a JSON + a check plot); T = T-pose, A = A-pose
@@ -90,5 +107,9 @@ python3 tools/rig/tovrm.py out.glb public/assets/characters/name.vrm "Name"
 ```
 
 Any `.vrm` (for example one made in the free **VRoid Studio**) can also be dropped into `public/assets/characters/`; the file names and per-character settings are in `src/main.js`.
+
+## Notes
+- **Fan project.** Ben 10 belongs to Cartoon Network. This is an unofficial, non-commercial fan game; the dialogue is original and paraphrased, not copied from the show.
+- **Known limits:** characters' fingers are simple (bones, not detailed hands); Heatblast and some aliens are lower-detail models; voices are device text-to-speech until real voice acting exists; performance on tablets is still being tuned.
 
 See [CREDITS.md](CREDITS.md) for every asset and its license.
