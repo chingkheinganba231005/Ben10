@@ -722,6 +722,7 @@ async function birdChase(story, S, fx) {
   const target = { pos: bird.root.position, aimH: 0, alive: true };
   player.aimTargets = [target];
   const slimeMat = new THREE.MeshStandardMaterial({ color: 0x9adf3a, emissive: 0x3a6a10, roughness: 0.3 });
+  const gooMat = new THREE.MeshStandardMaterial({ color: 0x7fbf2a, emissive: 0x1a3a06, roughness: 0.2, metalness: 0 }); // stuck slime: wet, not glowing
   const blobs = [];
   player.onAttack = (form, rig2, tap) => {
     if (form !== 'stinkfly') return;
@@ -741,10 +742,12 @@ async function birdChase(story, S, fx) {
       if (Math.random() < 0.5) particles.burst(b.m.position, 1, [0.7, 1.6, 0.25], 0.5, 0.3, 0.05, 2);
       if (b.m.position.distanceTo(bird.root.position) < 3.2) {
         hits++; b.life = 0;
-        splat(g, b.m.position.clone(), 2.0);
+        // the hit lands ON the bird: snap the splat and the goo to its body, on the side the shot came from
+        const bc = bird.root.position.clone().add(V(0, 0.2, 0)), side = b.m.position.clone().sub(bc).setLength(0.75), onBody = bc.clone().add(side);
+        splat(g, onBody, 1.5);
         audio.play('roar', { volume: 0.6, rate: 1.9 }); audio.play('rockBreak', { volume: 0.3, rate: 2.2 });
         // the goo sticks: a dripping blob on the bird for a few seconds, and the bird reels
-        { const goo = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), slimeMat); bird.root.add(goo); goo.position.copy(bird.root.worldToLocal(b.m.position.clone())).multiplyScalar(0.7);
+        { const goo = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), gooMat); bird.root.add(goo); goo.position.copy(bird.root.worldToLocal(onBody.clone()));
           let gt = 0; const drip = (dt2) => { gt += dt2; goo.scale.set(1 + gt * 0.1, Math.max(0.05, 1 - gt * 0.2) * (1 + gt * 0.35), 1 + gt * 0.1); if (Math.random() < dt2 * 4) particles.burst(goo.getWorldPosition(V(0, 0, 0)), 1, [0.7, 1.6, 0.25], 0.3, 0.8, 0.07, 6); if (gt > 5) { g.updaters.delete(drip); goo.removeFromParent(); } }; g.updaters.add(drip); }
         bird.reel = 1;
         bird.flap = 2.2; setTimeout(() => { bird.flap = 1; }, 900);
