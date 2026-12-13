@@ -24,13 +24,20 @@ export class MutantFrog {
       o.castShadow = true; o.receiveShadow = true;
     });
     m.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(m), sz = box.getSize(V(0, 0, 0)), c = box.getCenter(V(0, 0, 0));
+    // measure only what's shown (the hidden wind-up key and gears stuck out and lifted the frog off the ground)
+    const box = new THREE.Box3(), bb = new THREE.Box3();
+    m.traverse((o) => { if (o.isMesh && o.visible) { o.geometry.computeBoundingBox(); box.union(bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
+    const sz = box.getSize(V(0, 0, 0)), c = box.getCenter(V(0, 0, 0));
     const k = length / sz.z;
     m.scale.setScalar(k); m.rotation.y = Math.PI; // the model faces -Z
     m.position.set(c.x * k, -box.min.y * k, c.z * k);
     this.body.add(m); this.model = m;
     this.height = sz.y * k; this.length = length;
-    this.seat = V(0, this.height * 0.98, -length * 0.08); // where a rider sits (local)
+    // where a rider stands (local): the top of the back, found by dropping a ray onto the skin
+    this.root.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(V(0, this.height * 3, -length * 0.1), V(0, -1, 0));
+    const hitBack = ray.intersectObject(m, true).find((h) => h.object.visible);
+    this.seat = V(0, hitBack ? hitBack.point.y - 0.04 : this.height * 0.8, -length * 0.1);
     // tongue: a tube re-shaped every frame between the mouth and its target
     this.tongueMat = new THREE.MeshStandardMaterial({ color: 0xc9506a, roughness: 0.35 });
     this.tongue = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 1, 8, 1, false), this.tongueMat);
@@ -70,6 +77,10 @@ export class MutantFrog {
     sq *= this.squash;
     this.body.scale.set(1 / Math.sqrt(sq), sq, 1 / Math.sqrt(sq));
     if (this.stun > 0) { this.stun -= dt; this.body.rotation.z = Math.sin(t * 9) * 0.06; } else this.body.rotation.z = damp(this.body.rotation.z, 0, 6, dt);
+    if (this.hitT > 0) { // zapped: a convulsion, legs kicking, rearing up
+      this.hitT -= dt; const k = Math.max(0, this.hitT / 0.6);
+      this.body.rotation.z = Math.sin(t * 42) * 0.16 * k; this.body.rotation.x = -0.35 * Math.sin(Math.PI * (1 - k));
+    } else if (!this.hop) this.body.rotation.x = damp(this.body.rotation.x, 0, 8, dt);
     // tongue
     if (this.lick) {
       const L = this.lick; L.t += dt;
@@ -123,6 +134,10 @@ export class MutantBird {
     this.t += dt;
     if (this.act) this.act.timeScale = this.flap;
     this.mixer.update(dt);
+    // hit by slime: the bird reels — a roll and a jolt that settle
+    this.reel = Math.max(0, (this.reel || 0) - dt * 1.6);
+    this.model.rotation.z = Math.sin(this.t * 18) * 0.35 * this.reel;
+    this.model.rotation.x = -0.25 * this.reel;
   }
 }
 

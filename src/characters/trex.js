@@ -43,6 +43,10 @@ export class TRex {
   get position() { return this.root.position; }
   roar() { this.roarT = 0; }
   snap() { this.snapT = 0; }
+  /** Rocked by a blow from side s (+1 its left, -1 its right), strength k (1 = a punch, 2 = a haymaker). */
+  flinch(s = 1, k = 1) { this.flinchV = (this.flinchV || 0) + 0.32 * k; this.flinchS = s; }
+  /** 0..1: head pulled back, jaw opening (the tell before a bite); set by the fight. */
+  set windup(v) { this._wind = v; }
   setExpression() {} clearExpression() {} say() {} lookAt() {} setPose() {} playAction(n) { if (n === 'roar') this.roar(); else this.snap(); }
 
   _r(name, ...rots) { // rots: [axis, angle] pairs applied in order on top of the rest pose
@@ -62,6 +66,8 @@ export class TRex {
     if (this.roarT >= 0) { this.roarT += dt; const u = this.roarT / 2.6; roar = u < 0.25 ? u / 0.25 : u < 0.8 ? 1 : Math.max(0, 1 - (u - 0.8) / 0.2); if (u >= 1) this.roarT = -1; }
     if (this.snapT >= 0) { this.snapT += dt; const u = this.snapT / 0.7; snap = Math.sin(Math.PI * Math.min(1, u)); if (u >= 1) this.snapT = -1; }
     const breathe = Math.sin(t * 1.3) * 0.02;
+    // a punch rocks the head and neck away, springing back
+    this.flinchV = (this.flinchV || 0) * Math.exp(-dt * 6); const fl = this.flinchV * (this.flinchS || 1), wind = this._wind || 0;
     // legs: thigh swings, shin folds on the recovery, foot stays flat-ish
     for (const [s, off] of [['L', 0], ['R', Math.PI]]) {
       const c = Math.sin(ph + off), lift = Math.max(0, Math.cos(ph + off));
@@ -74,11 +80,11 @@ export class TRex {
     const bob = (Math.abs(Math.sin(ph)) - 0.5) * 0.06 * w;
     if (this.bone.hips) this.bone.hips.position.copy(this.hipsRest).addScaledVector(_up, bob / this.scale);
     this._r('hips', 'roll', Math.sin(ph) * 0.05 * w, 'yaw', Math.sin(ph) * 0.06 * w, 'pitch', -roar * 0.12);
-    this._r('spine', 'pitch', breathe - roar * 0.15 + snap * 0.12, 'yaw', -Math.sin(ph) * 0.04 * w);
+    this._r('spine', 'pitch', breathe - roar * 0.15 + snap * 0.12 - wind * 0.08, 'yaw', -Math.sin(ph) * 0.04 * w + fl * 0.25, 'roll', fl * 0.12);
     // neck & head: counter the body so the head stays level, rear up for the roar, lunge for the snap
-    this._r('neck', 'pitch', -roar * 0.35 + snap * 0.25 + Math.sin(ph * 2) * 0.03 * w, 'yaw', Math.sin(t * 0.4) * 0.12 * (1 - w) * (1 - roar));
-    this._r('head', 'pitch', -roar * 0.3 + snap * 0.15 - Math.sin(ph * 2) * 0.03 * w, 'roll', Math.sin(t * 0.7) * 0.03 + roar * Math.sin(t * 22) * 0.04);
-    this._r('jaw', 'pitch', 0.05 + roar * 0.55 + snap * 0.4 + Math.max(0, Math.sin(t * 0.5)) * 0.04);
+    this._r('neck', 'pitch', -roar * 0.35 + snap * 0.25 - wind * 0.45 + Math.sin(ph * 2) * 0.03 * w, 'yaw', Math.sin(t * 0.4) * 0.12 * (1 - w) * (1 - roar) + fl * 0.6, 'roll', fl * 0.3);
+    this._r('head', 'pitch', -roar * 0.3 + snap * 0.15 - wind * 0.25 - Math.sin(ph * 2) * 0.03 * w, 'roll', Math.sin(t * 0.7) * 0.03 + roar * Math.sin(t * 22) * 0.04 + fl * 0.5, 'yaw', fl * 0.4);
+    this._r('jaw', 'pitch', 0.05 + roar * 0.55 + snap * 0.4 + wind * 0.5 + Math.abs(fl) * 0.3 + Math.max(0, Math.sin(t * 0.5)) * 0.04);
     // tail: a slow S swinging against the hips, lifting a little at speed
     for (let i = 0; i < 4; i++) this._r('tail' + i, 'yaw', Math.sin(ph - i * 0.8) * 0.08 * w + Math.sin(t * 0.8 - i * 0.6) * 0.07 * (1 - w) + roar * Math.sin(t * 3 - i) * 0.05, 'pitch', -0.03 * w * i);
     // the tiny arms twitch

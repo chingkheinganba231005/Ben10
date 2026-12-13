@@ -281,6 +281,7 @@ function frame(ts = 0) {
   // test hooks: game.paused freezes time; game.step advances exactly one fixed step while paused (frame-by-frame capture)
   let dt = Math.min(clock.getDelta(), DT_MAX);
   if (game?.paused) { dt = game.step || 0; game.step = 0; }
+  if (game?.hitStop > 0) { game.hitStop -= dt; dt *= 0.06; } // a blow landing: a few frames of near-freeze
   t += dt;
   input.update(dt);
   if (!game) { renderer.render(scene, camera); return; }
@@ -294,7 +295,7 @@ function frame(ts = 0) {
   game.offWorld?.update(dt, camera); // a scene away from the forest (Vilgax's ship)
   const inSpace = game.prologue?.active === 'space' || !!game.offWorld;
   if (game.started) story.update(dt);
-  player.controls = !director.active;
+  player.controls = !director.active && !player.rooted; // rooted: busy on the spot (e.g. drawing in fire)
   player.update(dt, director.active ? null : input, rig, t);
 
   for (const c of [gwen, max]) c.update(dt, camera);

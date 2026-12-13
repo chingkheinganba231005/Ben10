@@ -91,6 +91,25 @@ export class UI {
 
   setMarker(v3) { this.markerTarget = v3; if (!v3) this.el.marker.classList.add('hidden'); }
 
+  /** Boss health bar at the top of the screen (frac 0..1); boss(null) hides it. A pale "chip" trails the damage. */
+  boss(name, frac = 1, sub = '') {
+    let b = this._boss;
+    if (!b) {
+      b = this._boss = document.createElement('div'); b.id = 'bossBar';
+      b.innerHTML = '<div class="bname"></div><div class="btrack"><div class="bchip"></div><div class="bfill"></div></div><div class="bsub"></div>';
+      this.el.hud.appendChild(b);
+    }
+    if (!name) { b.classList.add('hidden'); return; }
+    b.classList.remove('hidden');
+    b.querySelector('.bname').textContent = name;
+    b.querySelector('.bsub').textContent = sub;
+    const f = Math.max(0, Math.min(1, frac)) * 100;
+    if (this._bossF !== undefined && f < this._bossF) { b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); }
+    this._bossF = f;
+    b.querySelector('.bfill').style.width = f + '%';
+    clearTimeout(this._chipT); this._chipT = setTimeout(() => { b.querySelector('.bchip').style.width = f + '%'; }, 450);
+  }
+
   omni(visible, frac = 1, label = 'HEATBLAST') {
     this.el.omniHud.classList.toggle('hidden', !visible);
     if (!visible) return;

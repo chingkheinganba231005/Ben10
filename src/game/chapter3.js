@@ -10,6 +10,7 @@ import { loadCity, CITY_Z, MUSEUM_IN } from '../world/city.js';
 import { every, transformTo, timeoutBack, Debris, clearCut, LABEL } from './chapter2b.js';
 import { npcWalk } from './chapter2.js';
 import { boom } from './chapter2c.js';
+import { impact, splat } from '../fx/impact.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const Z = (lz) => CITY_Z + lz;
@@ -76,7 +77,7 @@ export async function chapter3(story, from = null) {
     g.ui.caption('CHAPTER 3', 'Loading Washington B.C.…', 0);
   }
   const S = await pending;
-  if (!ready) g.ui.hideCaption();
+  if (!ready) { g.ui.hideCaption(); if (from) g.ui.fade(0, 600); } // (jumping straight to a later part: no arrival fade-in)
   story.state = 'ch3'; story.ch3 = S;
   const fx = { debris: new Debris(g.world.scene, g.world.terrain) };
   g.updaters.add((dt) => fx.debris.update(dt));
@@ -203,11 +204,22 @@ async function fireRescue(story, S, fx) {
     let near = null;
     for (const r of S.ring) if (r.alive && Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z) < 3.0) near = r;
     if (near && input.pressed('interact') && input.device === 'touch') S.absorbing = near;   // touch: tap once, it keeps drawing
-    if (near && (input.held('interact') || S.absorbing === near)) {
+    const drawing = near && (input.held('interact') || S.absorbing === near);
+    if (drawing !== S.drawing) { S.drawing = drawing; player.char.setPose(drawing ? 'absorb' : null); player.rooted = drawing; }
+    if (drawing) {
       near.f.intensity = Math.max(0, near.f.intensity - dt * 0.7);
-      // the flames stream into Heatblast
+      // he turns to the fire, arms out; the flames stream in a spiral into his palms
+      player.yaw = Math.atan2(near.pos.x - player.pos.x, near.pos.z - player.pos.z); player._sync();
+      const hands = player.char.boneWorld('rightHand', V(0, 0, 0)).add(player.char.boneWorld('leftHand', V(0, 0, 0))).multiplyScalar(0.5);
       if (Math.random() < dt * 40) particles.energy(near.pos.clone().setY(1), [3, 1.2, 0.3], 3, 0.6, 2);
-      for (let i = 0; i < 2; i++) particles.flame(near.pos.clone().lerp(player.pos.clone().setY(player.pos.y + 1.2), Math.random()), 0.6, 0.15);
+      S.absT = (S.absT || 0) + dt;
+      for (let i = 0; i < 4; i++) {
+        const k = Math.random(), sw = Math.sin(k * Math.PI) * 0.6, a = S.absT * 9 + k * 12;
+        const p = near.pos.clone().setY(near.pos.y + 0.8).lerp(hands, k * k).add(V(Math.cos(a) * sw, Math.sin(a) * sw * 0.6, Math.sin(a) * sw));
+        particles.flame(p, 0.75 - k * 0.35, 0.12);
+      }
+      if (Math.random() < dt * 10) particles.burst(hands, 2, [3, 1.4, 0.4], 1.2, 0.25, 0.06, 0);
+      S.fireLight.position.lerp(hands, 0.05);
       if (Math.random() < dt * 3) audio.play('flameBurst', { volume: 0.25, rate: 1.3 });
       if (near.f.intensity <= 0.02) {
         near.alive = false; near.f.intensity = 0; left--;
@@ -220,6 +232,7 @@ async function fireRescue(story, S, fx) {
     return { prompt: near && S.absorbing !== near ? ['interact', input.device === 'touch' ? 'Tap to absorb the flames' : 'Hold to absorb the flames'] : null };
   });
   ui.setMarker(null); ui.objective(null);
+  if (S.drawing) { S.drawing = false; player.char.setPose(null); player.rooted = false; }
   // lift the beam and lead them out
   d.begin({ skippable: false });
   const pp = player.pos.clone();
@@ -289,7 +302,7 @@ async function mmart(story, S, fx) {
   for (let i = 0; i < 12; i++) particles.smokePuff(V(mm.x - 3.5, 1 + Math.random() * 3, mm.z + (Math.random() - 0.5) * 6), 2.2, 0.3, 0.5);
   fx.debris.spawn(V(mm.x - 3.4, 2.5, mm.z), 30, new THREE.MeshStandardMaterial({ color: 0x9fb3bd, roughness: 0.1, metalness: 0.3, transparent: true, opacity: 0.6 }), 0.16, 8);
   frog.root.position.set(mm.x - 6, H(mm.x - 6, mm.z), mm.z); frog.root.rotation.y = Math.PI / 2; frog.root.visible = true;
-  animo.root.visible = true; animo.setPose(null);
+  animo.root.visible = true; animo.setPose('ride');
   const ride = () => { animo.root.position.copy(frog.root.localToWorld(frog.seat.clone())); animo.root.rotation.y = frog.root.rotation.y; };
   S.ride = ride; g.updaters.add(ride);
   await frog.hopTo(V(mm.x + 1, H(mm.x + 1, mm.z), mm.z), 1.0, 3.5);
@@ -310,18 +323,28 @@ async function mmart(story, S, fx) {
   ui.objective('Use the Omnitrix');
   await every(story, () => (input.pressed('omni') ? { done: true } : { prompt: ['omni', 'Press the Omnitrix dial'] }));
   await transformTo(story, 'greymatter');
-  // the fight: the frog leaps at him; when it lands it sits stunned for a moment — get underneath and go for the nerve
-  ui.objective('Grey Matter: when the frog lands, get underneath it and hit its nerve cluster (0/3)');
+  // the fight: the frog leaps at him; when it lands it sits stunned for a few seconds — a glowing spot under its belly
+  // shows the nerve cluster. Get under it and strike: Grey Matter springs up and zaps it. Three strikes.
+  ui.objective('Grey Matter: wait for the frog to land, then strike the glowing nerve under its belly');
   setTimeout(() => ui.toast('Grey Matter is tiny — but a genius'), 400);
   await d.say('Grey Matter', "Fascinating. Rana catesbeiana, grossly enlarged. The sciatic nerve cluster should be right… under… there.", player.char, { auto: 3200 });
-  let hits = 0, cool = 1.2, busy = false, done = false;
+  const NEEDED = 3; let hits = 0, cool = 1.2, busy = false, done = false, nag = 0, clock = 0;
+  const STUN = 3.6, REACH = 3.4;
+  ui.boss('MUTANT FROG', 1, 'Wait for it to land…');
+  // the weak spot: a pulsing glow under the belly, and a ring on the ground showing how close to get
+  const glowTex = (await import('./space.js')).glowTexture();
+  const nerve = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: new THREE.Color(0.6, 2.4, 3.2), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  nerve.visible = false; world.scene.add(nerve);
+  const zone = new THREE.Mesh(new THREE.RingGeometry(REACH - 0.25, REACH, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2, 2.6), transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+  zone.rotation.x = -Math.PI / 2; zone.visible = false; world.scene.add(zone);
+  const belly = () => frog.root.localToWorld(V(0, frog.height * 0.22, frog.length * 0.05));
   const frogHop = async () => {
     busy = true;
     const p = player.pos, f = frog.root.position;
     const dir = V(p.x - f.x, 0, p.z - f.z), dist = dir.length(); dir.normalize();
     const land = f.clone().addScaledVector(dir, Math.min(9, Math.max(2, dist - 0.6)));
     land.x = THREE.MathUtils.clamp(land.x, -11, 11); land.y = H(land.x, land.z);
-    if (Math.random() < 0.35 && dist < 9) { // the tongue
+    if (Math.random() < 0.3 && dist < 9) { // the tongue
       frog.root.rotation.y = Math.atan2(dir.x, dir.z);
       frog.lickAt(() => player.pos.clone().setY(player.pos.y + 0.25), 0.8);
       audio.play('whoosh', { volume: 0.4, rate: 1.6 });
@@ -329,40 +352,66 @@ async function mmart(story, S, fx) {
       if (player.pos.distanceTo(frog.root.localToWorld(frog.mouth.clone())) < 7 && Math.random() < 0.6) knock(story, frog.root.position, "Ew — tongue! Close one!");
       await sleep(700);
     } else {
+      ui.boss('MUTANT FROG', 1 - hits / NEEDED, 'Wait for it to land…');
       audio.play('whoosh', { volume: 0.4, rate: 0.6 });
       await frog.hopTo(land, 0.9, 3.0);
       audio.play('rockBreak', { volume: 0.55, rate: 0.5 }); rig.shake(0.45);
       for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; particles.smokePuff(land.clone().add(V(Math.cos(a) * 2.2, 0.2, Math.sin(a) * 2.2)), 1.2, 0.5, 0.3); }
       if (Math.hypot(player.pos.x - land.x, player.pos.z - land.z) < 1.2) knock(story, land, "Whoa! Nearly got squished!");
-      frog.stun = 2.6;
-      await sleep(2600);
+      frog.stun = STUN;
+      ui.boss('MUTANT FROG', 1 - hits / NEEDED, 'STUNNED — GET UNDER IT AND STRIKE!');
+      const t0 = clock; while (clock - t0 < STUN && frog.stun > 0) await sleep(50);
+      frog.stun = 0;
     }
-    busy = false; cool = 0.6 + Math.random() * 0.8;
+    busy = false; cool = 0.5 + Math.random() * 0.7;
   };
   player.onAttack = (form) => {
-    if (form !== 'greymatter') return;
-    player.attackCooldown = 0.6;
-    player.char.playAction('throw', 0.4);
-    const f = frog.root.position;
-    if (frog.stun > 0 && Math.hypot(player.pos.x - f.x, player.pos.z - f.z) < 2.6) {
-      hits++; frog.stun = 0; frog.squash = 0.55;
-      audio.play('roar', { volume: 0.5, rate: 1.8 }); rig.shake(0.35);
-      particles.burst(f.clone().setY(0.6), 30, [2.5, 2.6, 1.2], 5, 0.6, 0.06, 4);
-      ui.objective(`Grey Matter: when the frog lands, get underneath it and hit its nerve cluster (${hits}/3)`);
-      const quips = ["Bullseye! Er… nerve-eye.", "Basic biology, people!", "And THAT is why you study!"];
-      story.bark('Grey Matter', quips[hits - 1], player.char);
+    if (form !== 'greymatter' || done) return;
+    player.attackCooldown = 0.5;
+    const f = frog.root.position, dist = Math.hypot(player.pos.x - f.x, player.pos.z - f.z);
+    if (dist < 7) { player.yaw = Math.atan2(f.x - player.pos.x, f.z - player.pos.z); player._sync(); }
+    if (frog.stun > 0 && dist < REACH) {
+      // spring up into the belly and zap the nerve
+      hits++; frog.stun = 0;
+      player.char.playAction('zap', 0.45); player.vy = 6.5; player.grounded = false;
+      const at = belly();
+      setTimeout(() => {
+        impact(g, at, { color: [0.6, 1.6, 2.2], size: 2.2, stop: 0.1, shake: 0.5 });
+        g.particles.energy?.(at, [0.6, 2.2, 3], 14, 0.6, 3);
+        audio.play('roar', { volume: 0.6, rate: 1.9 }); audio.beep?.(1400, 0.06, 0.12, 'square');
+        frog.squash = 0.5; frog.stun = 0; frog.hitT = 0.6; // convulse
+        ui.boss('MUTANT FROG', 1 - hits / NEEDED, hits < NEEDED ? 'Wait for it to land…' : '');
+        ui.objective(`Grey Matter: strike the nerve cluster (${hits}/${NEEDED})`);
+        story.bark('Grey Matter', ["Bullseye! Er… nerve-eye.", "Basic biology, people!", "And THAT is why you study!"][hits - 1], player.char);
+      }, 200);
+    } else if (dist < 5.5) {
+      // too early (or not under it): a feeble bonk, and a hint
+      player.char.playAction('jab', 0.35);
+      setTimeout(() => impact(g, frog.root.localToWorld(V(0, frog.height * 0.4, frog.length * 0.3)), { color: [0.7, 0.7, 0.7], size: 0.6, stop: 0, shake: 0.08, ring: false, sparks: 8, rumble: 0.2 }), 140);
+      if (clock - nag > 3) { nag = clock; story.bark('Grey Matter', frog.stun > 0 ? 'Closer — I need to be right under it!' : "Its hide is too thick. I have to wait until it lands!", player.char); }
     }
   };
   await every(story, (dt) => {
+    clock += dt;
     story.omniTime = Math.max(30, story.omniTime - dt); ui.omni(true, story.omniTime / 120, 'GREY MATTER');
-    ui.setMarker(frog.stun > 0 ? frog.root.position.clone().setY(1.2) : null);
-    if (!busy && hits < 3) { cool -= dt; if (cool <= 0) frogHop(); }
-    if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 8) { hits = 3; g.cheatT = 0; }
-    if (hits >= 3 && !busy) done = true;
+    const stunned = frog.stun > 0;
+    nerve.visible = zone.visible = stunned;
+    if (stunned) {
+      const pulse = 0.5 + 0.5 * Math.sin(clock * 9);
+      nerve.position.copy(belly()); nerve.scale.setScalar(0.9 + pulse * 0.6); nerve.material.opacity = 0.6 + pulse * 0.4;
+      zone.position.set(frog.root.position.x, frog.root.position.y + 0.06, frog.root.position.z); zone.material.opacity = 0.25 + pulse * 0.35;
+      if (Math.random() < dt * 8) particles.burst(frog.root.position.clone().setY(frog.root.position.y + frog.height * 1.05), 1, [2.2, 2.2, 0.6], 0.6, 0.5, 0.06, -0.5); // dizzy sparkles
+    }
+    ui.setMarker(stunned ? belly().setY(frog.root.position.y + frog.height + 0.6) : null);
+    if (!busy && hits < NEEDED) { cool -= dt; if (cool <= 0) frogHop(); }
+    if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 8) { hits = NEEDED; g.cheatT = 0; }
+    if (hits >= NEEDED && !busy) done = true;
     if (done) return { done: true };
-    const near = frog.stun > 0 && Math.hypot(player.pos.x - frog.root.position.x, player.pos.z - frog.root.position.z) < 2.6;
-    return { prompt: near ? ['attack', 'Hit the nerve cluster'] : null };
+    const near = stunned && Math.hypot(player.pos.x - frog.root.position.x, player.pos.z - frog.root.position.z) < REACH;
+    const touch = g.input.device === 'touch';
+    return { prompt: near ? ['attack', touch ? 'Tap to zap the nerve!' : 'Zap the nerve!'] : stunned ? ['attack', 'Run under the frog!'] : null };
   });
+  nerve.removeFromParent(); zone.removeFromParent(); ui.boss(null);
   player.onAttack = null; ui.setMarker(null); ui.objective(null);
   // the frog collapses and shrinks back; Animo flees
   d.begin({ skippable: false });
@@ -455,79 +504,140 @@ async function museum(story, S, fx) {
   npcWalk(story, gwen, V(O.x - 7.2, 0, O.z + 10.5), 2.6); npcWalk(story, max, V(O.x - 7.0, 0, O.z + 8.6), 2.2);
   // Animo climbs onto the beast's back
   const back = () => { const p = trex.bones.hips.getWorldPosition(V(0, 0, 0)); animo.root.position.set(p.x, p.y + 0.4, p.z); animo.root.rotation.y = trex.root.rotation.y; };
-  animo.setPose(null); g.updaters.add(back); S.back = back;
+  animo.setPose('ride'); g.updaters.add(back); S.back = back;
   ui.objective('Use the Omnitrix');
   await every(story, () => (input.pressed('omni') ? { done: true } : { prompt: ['omni', 'Press the Omnitrix dial'] }));
   await transformTo(story, 'fourarms');
-  // the fight
-  let hp = 6, busy = false, cool = 1.5, phase = 0;
-  ui.objective(`Four Arms: knock out the T-rex (${6 - hp}/6)`);
+  // ---- the fight: a brawl. Punch combos (the fourth blow is a haymaker), jump-slams, a health bar; at two-thirds and
+  // one-third health the T-rex is knocked off its feet, lies stunned (punches do extra damage) and gets back up.
+  // It fights back with a telegraphed bite (head pulls back, jaw opens), a tail sweep and a short charge.
+  const MAXHP = 100; let hp = MAXHP, busy = false, cool = 1.6, phase = 0, down = 0, downs = 0, combo = 0, lastPunch = -9, clock = 0;
+  const tr = trex.root;
+  ui.objective('Four Arms: take down the T-rex');
+  ui.boss('T-REX', 1);
   const headPos = () => trex.bones.head.getWorldPosition(V(0, 0, 0));
+  const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+  const clampArena = (v) => { v.x = THREE.MathUtils.clamp(v.x, O.x - 5, O.x + 5); v.z = THREE.MathUtils.clamp(v.z, O.z - 22, O.z + 8); return v; };
+  const turnTo = (p, k = 1) => { const y = Math.atan2(p.x - tr.position.x, p.z - tr.position.z), y0 = tr.rotation.y; tr.rotation.y = y0 + Math.atan2(Math.sin(y - y0), Math.cos(y - y0)) * k; };
+  const knockDown = async () => { // off its feet, on its side
+    busy = true; down = 1; downs++;
+    const side = Math.sign(Math.sin(player.yaw - tr.rotation.y)) || 1;
+    audio.play('roar', { volume: 0.9, rate: 0.5 });
+    await d.tween(0.7, (k) => { tr.rotation.z = side * k * k * 1.35; tr.position.y = Math.sin(k * Math.PI) * 0.5; }, 'in');
+    rig.shake(1.0); g.input.rumble(1, 500); audio.play('explosion', { volume: 0.55, rate: 0.5 });
+    for (let i = 0; i < 16; i++) particles.smokePuff(tr.position.clone().add(V((Math.random() - 0.5) * 7, 0.3, (Math.random() - 0.5) * 5)), 2, 0.35, 0.45);
+    story.bark('Four Arms', downs === 1 ? "TIMBER! …That's what you say for dinosaurs, right?" : "Stay DOWN!", player.char);
+    ui.boss('T-REX', hp / MAXHP, "IT'S DOWN — POUND IT!");
+    const t0 = clock; while (clock - t0 < 3.4 && hp > 0) await sleep(50);
+    if (hp <= 0) return; // the last blow landed while it was down
+    ui.boss('T-REX', hp / MAXHP, '');
+    trex.roar(); audio.play('roar', { volume: 0.9, rate: 0.6 });
+    await d.tween(1.1, (k) => { tr.rotation.z = side * (1 - k) * 1.35; tr.position.y = Math.sin(k * Math.PI) * 0.3; }, 'inOut');
+    tr.rotation.z = 0; tr.position.y = 0; rig.shake(0.5);
+    down = 0; busy = false; cool = 0.6;
+  };
+  const hurtPlayer = (from, line) => { knock(story, from, line); player.char.playAction('knockback', 0.7); player.attackCooldown = 0.7; combo = 0; };
+  const hit = (dmg, at, heavy) => {
+    if (hp <= 0) return;
+    const before = hp; hp = Math.max(0, hp - dmg * (down ? 1.5 : 1));
+    const side = Math.sign(Math.sin(player.yaw - tr.rotation.y + Math.PI / 2)) || 1;
+    trex.flinch(side, heavy ? 2 : 1);
+    impact(g, at, { color: [1, 0.86, 0.6], size: heavy ? 2.6 : 1.6, stop: heavy ? 0.12 : 0.06, shake: heavy ? 0.7 : 0.35, rumble: heavy ? 1 : 0.55 });
+    audio.play('rockBreak', { volume: heavy ? 1 : 0.7, rate: heavy ? 0.55 : 0.75 + Math.random() * 0.15 });
+    if (!down) { // stagger back
+      const back = V(tr.position.x - player.pos.x, 0, tr.position.z - player.pos.z).normalize().multiplyScalar(heavy ? 2.2 : 0.7);
+      const from = tr.position.clone(), to = clampArena(from.clone().add(back));
+      d.tween(heavy ? 0.45 : 0.25, (k) => { tr.position.x = from.x + (to.x - from.x) * k; tr.position.z = from.z + (to.z - from.z) * k; }, 'out');
+    }
+    ui.boss('T-REX', hp / MAXHP, down ? "IT'S DOWN — POUND IT!" : '');
+    if (!down && hp > 0 && ((before > 66 && hp <= 66) || (before > 33 && hp <= 33))) knockDown();
+    if (heavy && Math.random() < 0.5 && hp > 0) story.bark('Four Arms', ['Four fists beat two tiny arms!', "Who's extinct now?", 'Bad dino!', 'Sit! Stay!'][Math.floor(Math.random() * 4)], player.char);
+  };
   const trexAI = async () => {
     busy = true;
-    const p = player.pos, t = trex.root.position;
-    const yaw = Math.atan2(p.x - t.x, p.z - t.z);
-    if (Math.random() < 0.25) { trex.roar(); audio.play('roar', { volume: 0.8, rate: 0.6 }); rig.shake(0.4); await sleep(1800); }
-    // turn and charge a few metres
-    const from = t.clone(), dist = Math.hypot(p.x - t.x, p.z - t.z), go = Math.min(8, Math.max(0, dist - 4.5));
-    const to = from.clone().add(V(Math.sin(yaw) * go, 0, Math.cos(yaw) * go));
-    to.x = THREE.MathUtils.clamp(to.x, O.x - 5, O.x + 5); to.z = THREE.MathUtils.clamp(to.z, O.z - 22, O.z + 8);
-    const y0 = trex.root.rotation.y;
-    await d.tween(Math.max(0.6, go / 4), (k) => {
-      trex.root.rotation.y = y0 + Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)) * Math.min(1, k * 2);
-      trex.root.position.lerpVectors(from, to, k); trex.speed = go > 0.5 ? 4 : 0;
-    }, 'inOut');
-    trex.speed = 0;
-    // snap
-    trex.snap(); audio.play('rockBreak', { volume: 0.35, rate: 1.5 });
-    await sleep(350);
-    const hp2 = headPos();
-    if (Math.hypot(hp2.x - player.pos.x, hp2.z - player.pos.z) < 3.2) knock(story, trex.root.position, "Hey! Watch the teeth!");
-    await sleep(900);
-    busy = false; cool = 0.8 + Math.random() * 1.0;
-  };
-  const hit = (strength) => {
-    hp--; trex.playAction('roar');
-    const h = headPos();
-    particles.burst(h, 40, [2.8, 2.4, 1.6], 6, 0.6, 0.08, 4);
-    audio.play('rockBreak', { volume: 0.9, rate: 0.7 }); rig.shake(0.5 * strength); g.input.rumble(0.9, 300);
-    // stagger back
-    const back = V(trex.root.position.x - player.pos.x, 0, trex.root.position.z - player.pos.z).normalize().multiplyScalar(1.6 * strength);
-    const from = trex.root.position.clone(), to = from.clone().add(back);
-    to.x = THREE.MathUtils.clamp(to.x, O.x - 5, O.x + 5); to.z = THREE.MathUtils.clamp(to.z, O.z - 22, O.z + 8);
-    d.tween(0.4, (k) => trex.root.position.lerpVectors(from, to, k), 'out');
-    ui.objective(`Four Arms: knock out the T-rex (${6 - hp}/6)`);
-    const quips = ["Bad dino!", "Four fists beat two tiny arms!", "Who's extinct now?", "Sit! Stay!", "One more!"];
-    if (hp > 0) story.bark('Four Arms', quips[5 - hp] || '', player.char);
+    const p = player.pos, dist = flat(p, tr.position);
+    const r = Math.random();
+    if (dist < 7.5 && r < 0.55) {
+      // BITE: the tell — head pulls back, jaw opens, a low growl — then the lunge
+      turnTo(p);
+      audio.play('roar', { volume: 0.45, rate: 0.9 });
+      await d.tween(0.75, (k) => { trex.windup = k; turnTo(player.pos, 0.08); }, 'out');
+      trex.windup = 0; trex.snap(); audio.play('whoosh', { volume: 0.6, rate: 0.7 });
+      const from = tr.position.clone(), fwd = V(Math.sin(tr.rotation.y), 0, Math.cos(tr.rotation.y));
+      const to = clampArena(from.clone().addScaledVector(fwd, Math.min(3, Math.max(0, dist - 4))));
+      await d.tween(0.3, (k) => { tr.position.x = from.x + (to.x - from.x) * k; tr.position.z = from.z + (to.z - from.z) * k; }, 'in');
+      const hp2 = headPos();
+      if (flat(hp2, player.pos) < 3.2 && player.grounded !== false) hurtPlayer(tr.position, "Hey! Watch the teeth!");
+      await sleep(700);
+    } else if (dist < 7 && r < 0.85) {
+      // TAIL SWEEP: a full spin; jump it or get clear
+      audio.play('whoosh', { volume: 0.7, rate: 0.5 });
+      const y0 = tr.rotation.y, dir = Math.random() < 0.5 ? 1 : -1; let hitDone = false;
+      await d.tween(1.0, (k) => {
+        tr.rotation.y = y0 + dir * k * Math.PI * 2;
+        if (!hitDone && k > 0.35 && k < 0.8 && flat(player.pos, tr.position) < 6.5 && player.pos.y - H(player.pos.x, player.pos.z) < 0.8) { hitDone = true; hurtPlayer(tr.position, 'Oof! Tail!'); }
+      }, 'inOut');
+      await sleep(500);
+    } else {
+      // CHARGE a few metres, then snap
+      if (Math.random() < 0.35) { trex.roar(); audio.play('roar', { volume: 0.8, rate: 0.6 }); rig.shake(0.4); await sleep(1500); }
+      const yaw = Math.atan2(p.x - tr.position.x, p.z - tr.position.z), go = Math.min(8, Math.max(0, dist - 4.5));
+      const from = tr.position.clone(), to = clampArena(from.clone().add(V(Math.sin(yaw) * go, 0, Math.cos(yaw) * go)));
+      const y0 = tr.rotation.y;
+      await d.tween(Math.max(0.6, go / 4.5), (k) => {
+        tr.rotation.y = y0 + Math.atan2(Math.sin(yaw - y0), Math.cos(yaw - y0)) * Math.min(1, k * 2);
+        tr.position.x = from.x + (to.x - from.x) * k; tr.position.z = from.z + (to.z - from.z) * k; trex.speed = go > 0.5 ? 4.5 : 0;
+      }, 'inOut');
+      trex.speed = 0; trex.snap(); audio.play('rockBreak', { volume: 0.35, rate: 1.5 });
+      await sleep(350);
+      if (flat(headPos(), player.pos) < 3.2) hurtPlayer(tr.position, 'Whoa — heavy!');
+      await sleep(700);
+    }
+    if (!down) busy = false;
+    cool = 0.7 + Math.random() * 0.9;
   };
   player.onAttack = (form) => {
-    if (form !== 'fourarms') return;
-    player.attackCooldown = 0.55;
-    player.char.playAction('throw', 0.45);
-    audio.play('whoosh', { volume: 0.4, rate: 0.9 });
-    const h = headPos(), body = trex.root.position;
+    if (form !== 'fourarms' || hp <= 0) return;
+    // combo: jab, cross, jab, then a two-handed haymaker; a pause resets it
+    if (clock - lastPunch > 0.9) combo = 0;
+    lastPunch = clock;
+    const n = combo++ % 4, heavy = n === 3;
+    player.attackCooldown = heavy ? 0.6 : 0.3;
+    player.char.playAction(heavy ? 'haymaker' : n % 2 ? 'cross' : 'jab', heavy ? 0.6 : 0.38);
+    audio.play('whoosh', { volume: heavy ? 0.6 : 0.4, rate: heavy ? 0.7 : 1.1 + Math.random() * 0.2 });
+    // lock on: turn to face the beast if it's in reach
+    const tgt = down ? tr.position : headPos();
+    if (flat(tgt, player.pos) < 6) { player.yaw = Math.atan2(tgt.x - player.pos.x, tgt.z - player.pos.z); player._sync(); }
     setTimeout(() => {
-      const dH = Math.hypot(h.x - player.pos.x, h.z - player.pos.z), dB = Math.hypot(body.x - player.pos.x, body.z - player.pos.z);
-      if ((dH < 4.2 || dB < 4.6) && hp > 0) hit(1);
-    }, 220);
+      const h = headPos(), body = trex.bones.hips.getWorldPosition(V(0, 0, 0));
+      const dH = flat(h, player.pos), dB = flat(body, player.pos);
+      if (dH < 4.4 || dB < 4.8) {
+        const fist = player.pos.clone().add(V(Math.sin(player.yaw) * 1.6, player.spec.cam * 0.85, Math.cos(player.yaw) * 1.6));
+        const at = (dH < dB ? h : body).clone().lerp(fist, 0.45);
+        hit(heavy ? 14 : 6, at, heavy);
+      }
+    }, heavy ? 260 : 150);
   };
   player.onLand = (form, vy) => {
     if (form !== 'fourarms' || vy < 7) return;
     rig.shake(0.6); audio.play('rockBreak', { volume: 0.7, rate: 0.5 });
     for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; particles.smokePuff(player.pos.clone().add(V(Math.cos(a) * 1.8, 0.2, Math.sin(a) * 1.8)), 1.2, 0.5, 0.3); }
-    if (Math.hypot(trex.root.position.x - player.pos.x, trex.root.position.z - player.pos.z) < 5.5 && hp > 0) hit(1.5);
+    if (flat(tr.position, player.pos) < 5.5) hit(12, player.pos.clone().setY(player.pos.y + 0.5), true);
   };
   world.colliders.push(S.rexCol = { x: 0, z: 0, r: 1.6, top: 4 });
   await every(story, (dt) => {
+    clock += dt;
     story.omniTime = Math.max(30, story.omniTime - dt); ui.omni(true, story.omniTime / 120, 'FOUR ARMS');
-    // the T-rex's body is solid
-    const hp3 = trex.bones.hips.getWorldPosition(V(0, 0, 0)); S.rexCol.x = hp3.x; S.rexCol.z = hp3.z;
-    ui.setMarker(headPos().add(V(0, 1.2, 0)));
+    const hp3 = trex.bones.hips.getWorldPosition(V(0, 0, 0)); S.rexCol.x = hp3.x; S.rexCol.z = hp3.z; // the body is solid
+    ui.setMarker(null);
     if (!busy && hp > 0) { cool -= dt; if (cool <= 0) trexAI(); }
-    if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 8) { hp = 0; g.cheatT = 0; }
-    if (hp <= 0 && !busy) return { done: true };
-    return { prompt: phase++ < 200 ? ['attack', 'Punch   ·   jump and land on it'] : null };
+    if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 1.2) { g.cheatT = 0; hit(9, headPos(), Math.random() < 0.3); }
+    if (hp <= 0) return { done: true };
+    const tip = phase++ < 260 ? (g.input.device === 'touch' ? 'Tap to punch — keep tapping for a combo · jump and land on it' : 'Punch — keep punching for a combo · jump and land on it') : down ? "It's down — pound it!" : null;
+    return { prompt: tip ? ['attack', tip] : null };
   });
+  ui.boss(null);
+  trex.windup = 0; tr.rotation.z = 0; tr.position.y = 0;
   player.onAttack = null; player.onLand = null; ui.setMarker(null); ui.objective(null);
   world.colliders.splice(world.colliders.indexOf(S.rexCol), 1);
   // the T-rex topples; Animo jumps clear and whistles for his bird
@@ -589,7 +699,7 @@ async function birdChase(story, S, fx) {
   };
   S.fly = fly; g.updaters.add(fly);
   // Animo rides the bird
-  animo.root.visible = true; animo.setPose(null);
+  animo.root.visible = true; animo.setPose('ride');
   const ride = () => { animo.root.position.copy(bird.root.position).add(V(0, 0.3, 0)); animo.root.rotation.y = bird.root.rotation.y; };
   S.ride2 = ride; g.updaters.add(ride);
   await every(story, () => (input.pressed('omni') ? { done: true } : { prompt: ['omni', 'Press the Omnitrix dial'] }));
@@ -620,8 +730,12 @@ async function birdChase(story, S, fx) {
       if (Math.random() < 0.5) particles.burst(b.m.position, 1, [0.7, 1.6, 0.25], 0.5, 0.3, 0.05, 2);
       if (b.m.position.distanceTo(bird.root.position) < 3.2) {
         hits++; b.life = 0;
-        particles.burst(b.m.position, 40, [0.8, 2, 0.3], 6, 0.7, 0.08, 3);
-        audio.play('roar', { volume: 0.6, rate: 1.9 }); rig.shake(0.25);
+        splat(g, b.m.position.clone(), 2.0);
+        audio.play('roar', { volume: 0.6, rate: 1.9 }); audio.play('rockBreak', { volume: 0.3, rate: 2.2 });
+        // the goo sticks: a dripping blob on the bird for a few seconds, and the bird reels
+        { const goo = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), slimeMat); bird.root.add(goo); goo.position.copy(bird.root.worldToLocal(b.m.position.clone())).multiplyScalar(0.7);
+          let gt = 0; const drip = (dt2) => { gt += dt2; goo.scale.set(1 + gt * 0.1, Math.max(0.05, 1 - gt * 0.2) * (1 + gt * 0.35), 1 + gt * 0.1); if (Math.random() < dt2 * 4) particles.burst(goo.getWorldPosition(V(0, 0, 0)), 1, [0.7, 1.6, 0.25], 0.3, 0.8, 0.07, 6); if (gt > 5) { g.updaters.delete(drip); goo.removeFromParent(); } }; g.updaters.add(drip); }
+        bird.reel = 1;
         bird.flap = 2.2; setTimeout(() => { bird.flap = 1; }, 900);
         ui.objective(`Stinkfly: slime the bird (${hits}/4)   ·   ${g.input.device === 'touch' ? 'tap Jump to climb' : 'hold jump to climb'}`);
       }

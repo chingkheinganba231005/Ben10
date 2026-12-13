@@ -1096,7 +1096,15 @@ const POSES = {
   // seated, mid-conversation
   campTalk: { clip: 'Sitting_Talking_Loop', sit: true, keepArms: true, ik: { right: STICK_IK, left: KNEE_IK }, gap: [2, 5], vary: [{ clip: 'Sitting_Idle_Loop', dur: 2.5 }, { clip: 'Sitting_Talking_Loop', start: 3.1, dur: 3.5 }] },
   hero: { clip: 'Spell_Simple_Idle_Loop' },
+  // drawing fire in: both arms out towards the flames, palms open, leaning back against the pull, trembling
+  absorb: { clip: 'Idle_Loop', proc: (t) => { const q = Math.sin(t * 31) * 0.025 + Math.sin(t * 17) * 0.02; return {
+    spine: [-0.1 + q, 0, 0], chest: [-0.06, 0, 0], head: [0.12, 0, 0],
+    rightUpperArm: [-0.1 + q, 1.2, 0.3], rightLowerArm: [0, 0.25, 0], rightHand: [0, 0, -0.5],
+    leftUpperArm: [-0.1 - q, -1.2, -0.3], leftLowerArm: [0, -0.25, 0], leftHand: [0, 0, 0.5],
+    leftUpperLeg: [-0.15, 0, 0.05], rightUpperLeg: [0.1, 0, -0.05], rightLowerLeg: [0.2, 0, 0] }; } },
   kneel: { clip: 'Fixing_Kneeling', rate: 0.6 },
+  // riding a mutant's back: crouched low for balance, one arm out
+  ride: { clip: 'Crouch_Idle_Loop', proc: (t) => ({ spine: [0.15, Math.sin(t * 0.8) * 0.1, 0], head: [-0.25, 0, 0] }) },
 };
 
 // One-shot actions (duration is given by playAction).
@@ -1105,6 +1113,11 @@ const ACTIONS = {
   flinch: { clip: 'Hit_Chest', fadeIn: 0.04 },
   land: { clip: 'Jump_Land', start: 0.15, legs: false, weight: 0.85 },
   nod: { clip: 'Yes', start: 0.4, upper: true },
+  jab: { clip: 'Punch_Jab', upper: true, fadeIn: 0.03, fadeOut: 0.12 },
+  cross: { clip: 'Punch_Cross', upper: true, fadeIn: 0.03, fadeOut: 0.14 },
+  haymaker: { clip: 'Punch_Cross', fadeIn: 0.04, fadeOut: 0.2, legs: false },
+  knockback: { clip: 'Hit_Knockback', fadeIn: 0.04, fadeOut: 0.25 },
+  zap: { clip: 'Spell_Simple_Shoot', upper: true, fadeIn: 0.04, fadeOut: 0.12 },
 };
 
 // GTA-style idle fidgets for Ben when the player leaves him standing still.

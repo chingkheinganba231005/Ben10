@@ -63,7 +63,9 @@ export class Stinkfly {
     this.body.rotation.set(this.tilt, 0, this.bank, 'YXZ');
     this.body.position.y = (Math.sin(t * 7) * 0.06 + Math.sin(t * 2.3) * 0.05) * fly + (this.grounded ? 0 : 0);
     // wings: a fast beat (a blur in the bloom) with a slower sweep
-    const beat = Math.sin(t * 46) * (0.55 + 0.25 * fast) * fly + 0.35 * fly;
+    // (a readable beat: at 46 rad/s it aliased into a frozen or jittering wing at tablet frame rates)
+    const wph = (this.wph = (this.wph || 0) + dt * (15 + 6 * fast + spit * 4));
+    const beat = (Math.sin(wph) * 0.85 + Math.sin(wph * 2) * 0.12) * (0.75 + 0.25 * fast) * fly + 0.3 * fly;
     const sweep = -0.25 * fast + Math.sin(t * 3) * 0.08;
     this._rot2('wing_L', 'fwd', beat, 'up', sweep);
     this._rot2('wing_R', 'fwd', -beat, 'up', -sweep);
