@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeByMaterial } from './lod.js';
+import { dressCity } from './citydress.js';
 
 export const CITY_Z = 3000;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -37,6 +38,7 @@ export class City {
     this._buildings(gl.scene);
     this._museumFront(mar);
     this._props();
+    await dressCity(this);
     this._interior(mar, pav);
     G.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; } });
     G.visible = false; this.g.scene.add(G);
@@ -198,13 +200,6 @@ export class City {
     }
     lamps.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     this.group.add(mergeByMaterial(lamps));
-    // fire hydrants
-    const red = new THREE.MeshStandardMaterial({ color: 0xa8231c, roughness: 0.5 });
-    for (const [x, z] of [[9.2, -40], [-9.2, 20], [9.2, 75]]) {
-      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.75, 10), red); h.position.set(x, 0.52, z); h.castShadow = true; this.group.add(h);
-      const t = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), red); t.position.set(x, 0.9, z); this.group.add(t);
-      this.colliders.push({ x, z: z + CITY_Z, r: 0.25, top: 0.9 });
-    }
     // M-Mart sign over the mall's front
     const mall = this.placed?.Downtown_Mall_1;
     if (mall) {
@@ -383,6 +378,7 @@ export class City {
     world.fog.density = 0.0045; world.fog.color.set(0xb9c7d2);
     world.fireLight.intensity = 0; world.porchLight.intensity = 0; world.lanternLight.intensity = 0;
     for (const f of world.fires) f.intensity = 0; // the campfire and the forest fires go out (the city adds its own)
+    if (this.tickSignals && !this._sigU) { this._sigU = (dt) => this.tickSignals(dt); this.g.updaters.add(this._sigU); }
   }
 }
 

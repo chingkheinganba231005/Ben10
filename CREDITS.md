@@ -27,7 +27,7 @@ This is an **unofficial, non-commercial fan project**. *Ben 10*, its characters 
 Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid samples used earlier (`AvatarSample_D.vrm`, `Base_Male.vrm`) are no longer part of the game.
 
 ## Environment (3D models, textures, HDRI) — all CC0 from [Poly Haven](https://polyhaven.com)
-- Models: `stone_fire_pit`, `wooden_picnic_table`, `folding_wooden_stool`, `wooden_lantern_01`, `metal_jerrycan`, `tree_stump_01`, `rock_moss_set_01`, `rock_moss_set_02`, `fern_02`, `shrub_03`, `dry_branches_medium_01`, `dead_tree_trunk`
+- Models: `stone_fire_pit`, `wooden_picnic_table`, `folding_wooden_stool`, `wooden_lantern_01`, `metal_jerrycan`, `tree_stump_01`, `rock_moss_set_01`, `rock_moss_set_02`, `fern_02`, `shrub_03`, `dry_branches_medium_01`, `dead_tree_trunk`, `tree_small_02`, `modular_street_seating`, `metal_trash_can`, `planter_box_01`, `fire_hydrant`, `concrete_road_barrier`, `covered_car` (decimated for the web)
 - Textures: `forest_ground_04`, `forest_leaves_04`, `dirt_floor`, `burned_ground_01`, `pine_bark`, `asphalt_02`, `concrete_pavement_02`, `marble_01`
 - HDRI: `moonlit_golf`
 

@@ -400,7 +400,10 @@ async function museum(story, S, fx) {
   d.cut(V(O.x + 4, 1.6, O.z + 14), V(O.x - 1, 3.5, O.z - 10), 52);
   ui.fade(0, 900);
   await d.wait(1.0);
-  d.cut(V(O.x + 3.2, 1.6, O.z + 5.4), V(O.x - 0.2, 1.3, O.z + 9.2), 42);
+  { // three-shot from the entrance side, looking into the lit hall (not at the dark doors)
+    const c = player.pos.clone().add(gwen.root.position).add(max.root.position).multiplyScalar(1 / 3);
+    d.cut(c.clone().add(V(1.6, 1.55, 5.2)), c.clone().add(V(0, 1.15, 0)), 50);
+  }
   await d.say('Gwen', "The ceremony hall's empty. Everybody must already be upstairs.", gwen);
   d.cut(V(O.x + 6, 1.8, O.z - 3), animo.root.position.clone().setY(1.7), 40);
   animo.setPose('point');
@@ -518,7 +521,7 @@ async function museum(story, S, fx) {
   bird.root.visible = true; bird.flap = 1.4;
   const gw = gwen.root.position.clone();
   const p0 = V(O.x, 18, O.z - 20), p1 = gw.clone().add(V(0, 2.4, 0)), p2 = V(O.x + 2, 22, O.z + 4);
-  d.cut(gw.clone().add(V(4.2, 1.5, -4.8)), gw.clone().setY(3.2), 60);
+  d.cut(gw.clone().add(V(7, 3.2, -2.5)), gw.clone().setY(2.6), 55);
   gwen.setPose('shock'); audio.play('roar', { volume: 0.7, rate: 1.7 });
   await d.tween(1.6, (k) => { bird.root.position.lerpVectors(p0, p1, k); bird.root.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z); });
   S.carry = () => { const t = bird.talons(V(0, 0, 0)); gwen.root.position.set(t.x, t.y - 1.45, t.z); gwen.root.rotation.y = bird.root.rotation.y; };
@@ -615,7 +618,7 @@ async function birdChase(story, S, fx) {
   ]);
   S.held = () => { gwen.root.position.copy(player.pos).add(V(0, -0.9, 0)); gwen.root.rotation.y = player.yaw; };
   g.updaters.add(S.held);
-  d.cut(player.pos.clone().add(V(-Math.sign(player.pos.x || 1) * 3.2, -1.2, 3.4)), player.pos.clone().setY(player.pos.y - 0.4), 46);
+  d.cut(player.pos.clone().add(V(-Math.sign(player.pos.x || 1) * 1.2, -1.0, 4.8)), player.pos.clone().setY(player.pos.y - 0.4), 46); // looks down the avenue, sky behind
   await d.say('Stinkfly', "Gotcha! Uh… sorry about the smell.", player.char);
   await d.say('Gwen', "You saved me. I am NOT saying thank you to a giant bug. …Thank you.", gwen);
   // Animo, slimed: the bird crash-lands him on the museum steps
