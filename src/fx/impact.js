@@ -13,9 +13,9 @@ const _v = new THREE.Vector3();
 export function impact(g, pos, { color = [1, 0.85, 0.55], size = 1.6, stop = 0.07, shake = 0.4, ring = true, sparks = 26, rumble = 0.6 } = {}) {
   const scene = g.world.scene;
   _tex ||= glowTexture();
-  const col = new THREE.Color(color[0], color[1], color[2]).multiplyScalar(3);
+  const col = new THREE.Color(color[0], color[1], color[2]).multiplyScalar(1.8);
   const flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: _tex, color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
-  flash.position.copy(pos); flash.scale.setScalar(size * 0.4); flash.renderOrder = 10; scene.add(flash);
+  flash.position.copy(pos); flash.scale.setScalar(size * 0.25); flash.renderOrder = 10; scene.add(flash);
   let rm = null;
   if (ring) {
     rm = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
@@ -28,7 +28,7 @@ export function impact(g, pos, { color = [1, 0.85, 0.55], size = 1.6, stop = 0.0
   let t = 0;
   const up = (dt) => {
     t += dt; const k = t / 0.28;
-    flash.scale.setScalar(size * (0.4 + k * 1.1)); flash.material.opacity = Math.max(0, 1 - k * k);
+    flash.scale.setScalar(size * (0.25 + k * 0.55)); flash.material.opacity = Math.max(0, 0.85 * (1 - k) * (1 - k));
     if (rm) { rm.scale.setScalar(size * (0.15 + k * 0.75)); rm.material.opacity = Math.max(0, 0.45 * (1 - k) * (1 - k)); }
     if (k >= 1) {
       g.updaters.delete(up);

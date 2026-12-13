@@ -151,7 +151,7 @@ async function arrive(story, S) {
   d.cut(V(fire.front - 5.5, 4.2, fire.z - 7.5), V(fire.front - 1.0, 1.0, fire.z + 0.2), 42);
   S.kid.setPose('wave');
   await d.say('Boy', "HELP! My dad's leg is stuck! Somebody help us!", S.kid);
-  d.cut(V(-1.6, 1.7, Z(-150.6)), V(-2.8, 1.15, Z(-146)), 40);
+  d.cut(V(0.2, 1.65, Z(-152.5)), V(-2.8, 1.25, Z(-146)), 38);   // from the street side: the Rust Bucket stays behind Ben, never in front of the lens
   await d.say('Grandpa Max', "The fire trucks are still blocks away. Kids, stay back — I'll—", max);
   ben.setPose('watch');
   await d.say('Ben', "No time, Grandpa. This is a job for a guy who's fireproof!", ben);
