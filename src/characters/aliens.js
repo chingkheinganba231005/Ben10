@@ -7,6 +7,7 @@ export const ALIENS = {
   xlr8: { file: 'xlr8.vrm', cfg: { name: 'XLR8', height: 1.95, fullHeight: true, armIK: false, groundSnap: true, kneeEase: [0.3, 0.15], walkStride: 1.5 } },
   diamondhead: { file: 'diamondhead.vrm', cfg: { name: 'Diamondhead', height: 2.45, fullHeight: true, armIK: false, groundSnap: true, kneeEase: [0.3, 0.15], walkStride: 1.2 } },
   fourarms: { file: 'fourarms.vrm', cfg: { name: 'Four Arms', height: 3.2, fullHeight: true, armIK: false, groundSnap: true, kneeEase: [0.3, 0.15], walkStride: 1.1 } },
+  greymatter: { file: 'greymatter.vrm', cfg: { name: 'Grey Matter', height: 0.5, fullHeight: true, armIK: false, groundSnap: true, kneeEase: [0.3, 0.15], walkStride: 0.5 } },
   wildmutt: { file: 'wildmutt.vrm', cfg: { name: 'Wildmutt', height: 1.25, fullHeight: true, armIK: false, groundSnap: false } },
 };
 
