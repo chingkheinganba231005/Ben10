@@ -217,10 +217,10 @@ async function fireRescue(story, S, fx) {
       for (let i = 0; i < 2; i++) {
         const k = Math.random(), sw = Math.sin(k * Math.PI) * 0.6, a = S.absT * 9 + k * 12;
         const p = near.pos.clone().setY(near.pos.y + 0.8).lerp(hands, k * k).add(V(Math.cos(a) * sw, Math.sin(a) * sw * 0.6, Math.sin(a) * sw));
-        particles.flame(p, 0.38 - k * 0.2, 0.12);
+        particles.flame(p, 0.3 - k * 0.16, 0.1);
       }
-      if (Math.random() < dt * 10) particles.burst(hands, 2, [3, 1.4, 0.4], 1.2, 0.25, 0.06, 0);
-      S.fireLight.position.lerp(hands, 0.05);
+      if (Math.random() < dt * 4) particles.burst(hands, 1, [1.6, 0.7, 0.2], 0.8, 0.25, 0.05, 0);
+      S.fireLight.intensity *= 0.6 + 0.4 * near.f.intensity; // the doorway dims as he drinks the fire in
       if (Math.random() < dt * 3) audio.play('flameBurst', { volume: 0.25, rate: 1.3 });
       if (near.f.intensity <= 0.02) {
         near.alive = false; near.f.intensity = 0; left--;
@@ -230,7 +230,7 @@ async function fireRescue(story, S, fx) {
     }
     if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 6) { left = 0; g.cheatT = 0; }
     if (left <= 0) return { done: true };
-    return { prompt: near && S.absorbing !== near ? ['interact', input.device === 'touch' ? 'Tap to absorb the flames' : 'Hold to absorb the flames'] : null };
+    return { prompt: near && !drawing && S.absorbing !== near ? ['interact', input.device === 'touch' ? 'Tap to absorb the flames' : 'Hold to absorb the flames'] : null };
   });
   ui.setMarker(null); ui.objective(null);
   if (S.drawing) { S.drawing = false; player.char.setPose(null); player.rooted = false; }
