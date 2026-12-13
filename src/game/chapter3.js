@@ -72,12 +72,13 @@ export async function chapter3(story, from = null) {
   const pending = preload(g);
   let ready = false; pending.then(() => { ready = true; }, () => {});
   await new Promise((r) => setTimeout(r, 50));
-  if (!ready) { // still loading: say so on the black screen instead of a silent pause
+  const card = !ready;
+  if (card) { // still loading: say so on the black screen instead of a silent pause
     await g.ui.fade(1, 400);
     g.ui.caption('CHAPTER 3', 'Loading Washington B.C.…', 0);
   }
   const S = await pending;
-  if (!ready) { g.ui.hideCaption(); if (from) g.ui.fade(0, 600); } // (jumping straight to a later part: no arrival fade-in)
+  if (card) { g.ui.hideCaption(); if (from) g.ui.fade(0, 600); } // (jumping straight to a later part: no arrival fade-in)
   story.state = 'ch3'; story.ch3 = S;
   const fx = { debris: new Debris(g.world.scene, g.world.terrain) };
   g.updaters.add((dt) => fx.debris.update(dt));

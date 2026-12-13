@@ -5,12 +5,12 @@ import * as THREE from 'three';
 const VS = /* glsl */`
   attribute float aSize; attribute vec4 aColor; attribute float aRot; attribute float aSeed;
   varying vec4 vColor; varying float vRot; varying float vSeed;
-  uniform float uScale;
+  uniform float uScale; uniform float uMaxPx;
   #include <fog_pars_vertex>
   void main(){
     vColor = aColor; vRot = aRot; vSeed = aSeed;
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-    gl_PointSize = aSize * uScale / max(0.1, -mvPosition.z);
+    gl_PointSize = min(aSize * uScale / max(0.1, -mvPosition.z), uMaxPx); // a flame right at the lens would fill the screen many times over
     gl_Position = projectionMatrix * mvPosition;
     #include <fog_vertex>
   }`;
@@ -85,7 +85,7 @@ export class ParticlePool {
     g.setAttribute('aRot', new THREE.BufferAttribute(this.rot, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSeed', new THREE.BufferAttribute(this.seed, 1).setUsage(THREE.DynamicDrawUsage));
     g.setDrawRange(0, 0);
-    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 }, uTime: { value: 0 } }]);
+    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 }, uMaxPx: { value: 400 }, uTime: { value: 0 } }]);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VS, fragmentShader: FS[kind === 'glow' ? 'spark' : kind],
       transparent: true, depthWrite: false, fog: true,
@@ -163,7 +163,7 @@ export class Particles {
     for (const p of [this.smoke, this.fire, this.spark]) scene.add(p.points);
     this.wind = { x: 0.3, z: 0.12 };
   }
-  setScale(px) { for (const p of [this.fire, this.smoke, this.spark]) p.uniforms.uScale.value = px; }
+  setScale(px, maxPx = 400) { for (const p of [this.fire, this.smoke, this.spark]) { p.uniforms.uScale.value = px; p.uniforms.uMaxPx.value = maxPx; } }
   update(dt, t) { this.fire.update(dt, t, this.wind); this.smoke.update(dt, t, this.wind); this.spark.update(dt, t, this.wind); }
 
   // ------------- presets -------------

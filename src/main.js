@@ -408,7 +408,7 @@ function applyRenderScale() {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   grade.uniforms.uRes.value.set(innerWidth, innerHeight);
   camera.userData.pr = pixelRatio;
-  game?.particles.setScale(innerHeight * pixelRatio * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  game?.particles.setScale(innerHeight * pixelRatio * 0.5 / Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2), innerHeight * pixelRatio * 0.32);
 }
 window.addEventListener('resize', () => { sizeDirty = true; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) audio.ctx?.suspend(); else if (game?.started) audio.ctx?.resume(); });
