@@ -11,6 +11,9 @@ export const FORMS = {
   wildmutt: { walk: 5.6, sprint: 9.5, jump: 9.0, acc: 8, r: 0.55, cam: 1.3, turn: 12, lunge: 7 },
   diamondhead: { walk: 3.4, sprint: 6.4, jump: 5.6, acc: 4.5, r: 0.48, cam: 2.2, turn: 9, aims: true, heavy: true },
   xlr8: { walk: 8.0, sprint: 30.0, jump: 7.0, acc: 9, r: 0.34, cam: 1.75, turn: 14, fast: true },
+  greymatter: { walk: 1.6, sprint: 3.6, jump: 3.6, acc: 8, r: 0.12, cam: 0.42, turn: 14, dist: 1.7 },
+  fourarms: { walk: 3.6, sprint: 7.0, jump: 7.5, acc: 5, r: 0.6, cam: 2.9, turn: 9, heavy: true, dist: 6.2 },
+  stinkfly: { walk: 6.0, sprint: 13.0, jump: 0, acc: 4, r: 0.5, cam: 1.0, turn: 7, fly: true, aims: true, dist: 5.0 },
 };
 
 export class Player {
@@ -118,7 +121,7 @@ export class Player {
       const tv = _t.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(this.curSpeed);
       const grip = this.grounded ? 14 : 2.5;
       this.vel.x = damp(this.vel.x, tv.x, grip, dt); this.vel.z = damp(this.vel.z, tv.z, grip, dt);
-      if (input.pressed('jump') && this.grounded) {
+      if (input.pressed('jump') && this.grounded && !S.fly) {
         this.vy = S.jump; this.grounded = false;
         if (S.lunge) { // Wildmutt pounces forward
           this.vel.x += Math.sin(this.yaw) * S.lunge; this.vel.z += Math.cos(this.yaw) * S.lunge;
@@ -138,8 +141,16 @@ export class Player {
       this.curSpeed = damp(this.curSpeed, 0, 10, dt); this.yawRate = 0; c.turnRate = 0; c.accel = 0;
     }
     c.fidgetsOn = this.controls && !!input;
-    // gravity & ground
-    this.vy -= 20 * dt;
+    // gravity & ground (fliers: climb with jump held, and follow the camera's pitch while moving forward)
+    if (this.spec.fly) {
+      let tvy = 0;
+      if (this.controls && input) {
+        tvy = (input.held('jump') ? 6.5 : 0) + clamp(-Math.sin(rig.pitch) * 1.6, -1, 1) * Math.max(0, input.move.y) * this.curSpeed;
+        if (input.held('interact')) tvy -= 6;
+      }
+      if (this.pos.y > this.world.terrain.heightAt(this.pos.x, this.pos.z) + 70) tvy = Math.min(tvy, 0);
+      this.vy = damp(this.vy, tvy, 3, dt);
+    } else this.vy -= 20 * dt;
     if (hb && !this.grounded && input?.held('jump') && this.vy < 0) { // flame hover
       this.vy = Math.max(this.vy, -2.2);
       this.particles.flame(_t.copy(this.pos).setY(this.pos.y - 0.1), 0.8, 0.2);
@@ -162,7 +173,7 @@ export class Player {
       }
       this.pos.y = gh; this.vy = 0; this.grounded = true;
     } else if (this.pos.y > gh + 0.25) this.grounded = false;
-    if (this.grounded && this.pos.y > gh) this.pos.y = gh; // snap down slopes
+    if (this.grounded && this.pos.y > gh && !this.spec.fly) this.pos.y = gh; // snap down slopes
     c.speed = this.scriptSpeed ?? Math.hypot(this.vel.x, this.vel.z); c.grounded = this.grounded; c.vy = this.vy;
     this._sync();
     if (hb) {

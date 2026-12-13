@@ -289,6 +289,7 @@ export class World {
 
   resolveCollision(pos, radius) {
     this.collision.resolve(pos, radius);
+    if (this.noValley) return; // Chapter 3's city
     // keep inside the valley
     const r = Math.hypot(pos.x, pos.z + 40);
     if (r > 140) { pos.x *= 140 / r; pos.z = (pos.z + 40) * 140 / r - 40; }

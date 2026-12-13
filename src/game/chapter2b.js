@@ -8,8 +8,8 @@ import { makeHoloTexture } from '../characters/omnitrix.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const SPOT = new THREE.Vector2(-27, -50);   // a bend in the trail, out of sight of the camp
-export const LABEL = { wildmutt: 'WILDMUTT', diamondhead: 'DIAMONDHEAD', xlr8: 'XLR8', heatblast: 'HEATBLAST' };
-export const COLOR = { wildmutt: [3, 1.4, 0.3], diamondhead: [0.6, 3, 2.4], xlr8: [0.5, 1.8, 3.2], heatblast: [3, 1.2, 0.3] };
+export const LABEL = { wildmutt: 'WILDMUTT', diamondhead: 'DIAMONDHEAD', xlr8: 'XLR8', heatblast: 'HEATBLAST', greymatter: 'GREY MATTER', fourarms: 'FOUR ARMS', stinkfly: 'STINKFLY' };
+export const COLOR = { wildmutt: [3, 1.4, 0.3], diamondhead: [0.6, 3, 2.4], xlr8: [0.5, 1.8, 3.2], heatblast: [3, 1.2, 0.3], greymatter: [1.6, 1.9, 2.0], fourarms: [3, 0.7, 0.45], stinkfly: [1.4, 2.8, 0.6] };
 
 /** Load the three new forms and register them with the player (hidden until used). */
 export function loadAliens(g) {
@@ -238,7 +238,7 @@ export async function transformTo(story, name) {
   const a = player.char;
   L.intensity = 0;
   particles.burst(V(bp.x, bp.y + 1, bp.z), 120, COLOR[name], 8, 1.2, 0.1, 3);
-  const far = { wildmutt: 3.6, diamondhead: 6.0, xlr8: 4.2, heatblast: 4.4 }[name], h = player.spec.cam;
+  const far = { wildmutt: 3.6, diamondhead: 6.0, xlr8: 4.2, heatblast: 4.4, greymatter: 1.6, fourarms: 7.0, stinkfly: 4.6 }[name] || 4, h = player.spec.cam;
   clearCut(g, bp, player.yaw + 0.15, far, h * 0.75, h * 0.6, 40);
   ui.toast(LABEL[name] + '!');
   if (name === 'wildmutt') {
@@ -255,6 +255,12 @@ export async function transformTo(story, name) {
     a.setPose('hero'); audio.play('flameRoar', { volume: 0.7 });
     await d.wait(0.8);
     await d.say('Heatblast', "Remember me? Time to turn these tin cans into toasters!", a);
+    a.setPose(null);
+  } else if (story.transformLines?.[name]) {
+    const L = story.transformLines[name];
+    a.setPose(L.pose ?? 'hero'); if (L.sound) audio.play(L.sound, { volume: 0.7, rate: L.rate || 1 });
+    await d.wait(0.8);
+    for (const line of [].concat(L.text)) await d.say(LABEL[name].replace(/\b\w/g, (c) => c).replace(/(\w)(\w*)/g, (m, a1, b) => a1 + b.toLowerCase()), line, a);
     a.setPose(null);
   } else {
     a.setPose('hero'); audio.play('whoosh', { volume: 0.6, rate: 1.4 });
@@ -294,7 +300,7 @@ export async function timeoutBack(story, name) {
     xlr8: "Ugh, the watch is red again. Doesn't matter — that was the best morning EVER.",
     heatblast: "Three robots, zero problems. Okay… maybe one problem. Who sent them?",
   };
-  await d.say('Ben', lines[name], ben);
+  await d.say('Ben', story.timeoutLines?.[name] || lines[name], ben);
   ben.clearExpression();
   d.end();
   audio.stopMusic();

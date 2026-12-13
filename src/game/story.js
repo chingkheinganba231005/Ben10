@@ -599,13 +599,15 @@ export class Story {
     await chapter2(this);
     await chapter2b(this);
     await (await import('./chapter2c.js')).chapter2c(this);
-    ui.caption('TO BE CONTINUED…', 'Next: Ben, Gwen and Grandpa Max hit the road — and Vilgax is not done', 0);
+    // ---- Chapter 3 ----
+    await (await import('./chapter3.js')).chapter3(this);
+    ui.caption('TO BE CONTINUED…', 'Next: the road trip rolls on — and Vilgax is still watching', 0);
     await new Promise((r) => setTimeout(r, 4500));
     ui.hideCaption();
     this.state = 'free';
     rig.snapBehind(player.yaw);
     await ui.fade(0, 1500);
-    ui.objective('Free roam — Chapter 3 coming soon');
+    ui.objective('Free roam — Chapter 4 coming soon');
   }
 }
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();

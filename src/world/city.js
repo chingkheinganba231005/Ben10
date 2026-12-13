@@ -270,6 +270,7 @@ export class City {
     t.splatAt = (x, z) => ({ dirt: 1, leaves: 0, burn: 0 });
     world.colliders.push(...this.colliders);
     this._blk = rig.blockers; rig.blockers = this.blockers;
+    world.noValley = true;
     world.setDay(1);
     world.fog.density = 0.0045; world.fog.color.set(0xb9c7d2);
     world.fireLight.intensity = 0; world.porchLight.intensity = 0; world.lanternLight.intensity = 0;
