@@ -63,7 +63,9 @@ export class CameraRig {
       let hit = false;
       for (const b of this.blockers) {
         if (py > b.h) continue;
-        if ((px - b.x) ** 2 + (pz - b.z) ** 2 < b.r * b.r) { hit = true; break; }
+        if (b.r !== undefined) { if ((px - b.x) ** 2 + (pz - b.z) ** 2 < b.r * b.r) { hit = true; break; } continue; }
+        const dx = px - b.x, dz = pz - b.z;
+        if (Math.abs(dx * b.ux + dz * b.uz) < b.hx && Math.abs(-dx * b.uz + dz * b.ux) < b.hz) { hit = true; break; }
       }
       if (hit) { want = Math.max(0.8, k - 0.4); break; }
     }

@@ -157,6 +157,7 @@ async function load() {
   const audioP = audio.init().catch((e) => console.warn(e));
   const world = new World(scene, renderer, assets, quality);
   await world.build(setProgress);
+  world.forestSet = new Set(scene.children); // what Chapter 3's city hides
   setProgress('Waking up Ben, Gwen and Grandpa Max…');
   const [benV, gwenV, maxV, hbV, animLib] = await Promise.all([
     assets.vrm('ben_tennyson.vrm'), assets.vrm('gwen_tennyson.vrm'), assets.vrm('grandpa_max.vrm'), assets.vrm('heatblast.vrm'), AnimLibrary.load(),
@@ -213,6 +214,7 @@ async function load() {
   game.spawnAlien = async (name) => { const m = await import('./characters/aliens.js'); const c = await m.loadAlien(assets, name); scene.add(c.root); game.extra.push(c); return c; };
   game.debugCh2c = async (part) => { const m = await import('./game/chapter2c.js'); game.story.state = 'ch2b'; game.world.setDay(1); const fx = { debris: new (await import('./game/chapter2b.js')).Debris(game.world.scene, game.world.terrain) }; game.updaters.add((dt) => fx.debris.update(dt)); game.story._fx = fx; await m.preload(game); if (part === 'bullies') { await (await import('./game/chapter2b.js')).loadAliens(game); game.player.setForm('xlr8'); game.story.omniTime = 120; await m.bullies(game.story, fx); } else if (part === 'hero') await m.heroChoice(game.story, []); else await m.chapter2c(game.story); };
   game.debugCh2b = async (from) => { const m = await import('./game/chapter2b.js'); game.story.state = 'chapter2'; await m.chapter2b(game.story, from); };
+  game.debugCity = async (at = 'street') => { const m = await import('./world/city.js'); const c = await m.loadCity(game); c.enter(); game.city = c; game.story.state = 'free'; const p = at === 'museum' ? [m.MUSEUM_IN.x, m.MUSEUM_IN.z - 10, 0] : at === 'fire' ? [c.spots.fire.front - 8, c.spots.fire.z, -Math.PI / 2 * -1] : [0, m.CITY_Z - 120, 0]; game.player.placeAt(p[0], p[1], p[2]); game.rig.snapBehind(p[2]); return c; };
   game.debugVilgax = async () => { const m = await import('./game/vilgaxship.js'); await m.vilgaxCutscene(game.story, new m.VilgaxShip(game).build()); };
   if (!params.has('noprologue')) {
     setProgress('Charting a course through orbit…');
