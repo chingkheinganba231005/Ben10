@@ -159,8 +159,8 @@ export class Forest {
 
   /** Re-bucket trees into the near/far LOD sets when the viewer moved enough. */
   update(viewPos, force = false) {
-    if (!force && viewPos.distanceToSquared(this._last) < 36) return;
-    this._last.copy(viewPos);
+    if (!force && viewPos.distanceToSquared(this._last) < 36 && this._sig === viewCone.sig) return;
+    this._last.copy(viewPos); this._sig = viewCone.sig;
     const counts = this.meshes.map(() => ({ hi: 0, lo: 0, fa: 0 }));
     for (const l of this.hiList) l.length = 0;
     const nd2 = this.nearDist * this.nearDist, md2 = this.midDist ** 2, fd2 = this.farDist ** 2;
@@ -168,6 +168,7 @@ export class Forest {
       if (t.hidden) continue;
       const d2 = (t.x - viewPos.x) ** 2 + (t.z - viewPos.z) ** 2;
       if (d2 > fd2) continue; // lost in the night fog anyway
+      if (d2 > SHADOW_KEEP2 && !inCone(t.x, t.z, d2)) continue; // behind the camera
       const m = this.meshes[t.v], c = counts[t.v];
       if (!t.mat) { // matrices are static: compose once
         this._q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, t.rot);
@@ -207,6 +208,29 @@ export class Forest {
 
   setTint(burnColor) { for (const v of this.variants) { v.high.leaves.color.lerp(burnColor, 0.0); } }
 }
+
+// ---------- view cone: instances well outside the camera's horizontal view are not drawn ----------
+// (lo/far detail sets don't cast shadows, so what's behind the camera can simply be skipped; shadow casters are
+// kept when they're close enough to throw a shadow into view)
+const _fd = new THREE.Vector3();
+export const viewCone = { x: 0, z: 0, fx: 0, fz: 1, cos: -2, sig: 0 };
+export function setViewCone(cam) {
+  cam.getWorldDirection(_fd);
+  const h = Math.hypot(_fd.x, _fd.z);
+  viewCone.x = cam.position.x; viewCone.z = cam.position.z;
+  if (h < 0.25) { viewCone.cos = -2; return; } // looking (almost) straight up or down: draw everything
+  const fx = _fd.x / h, fz = _fd.z / h;
+  const hf = Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2) * cam.aspect);
+  viewCone.cos = Math.cos(Math.min(Math.PI, hf + 0.5));
+  // re-bucket when the view turned more than ~0.12 rad since the last bucketing
+  if (fx * viewCone.fx + fz * viewCone.fz < 0.993) { viewCone.fx = fx; viewCone.fz = fz; viewCone.sig++; }
+}
+const inCone = (x, z, d2) => {
+  if (viewCone.cos < -1) return true;
+  const dx = x - viewCone.x, dz = z - viewCone.z, d = Math.sqrt(d2) || 1;
+  return (dx * viewCone.fx + dz * viewCone.fz) / d >= viewCone.cos;
+};
+const SHADOW_KEEP2 = 32 * 32; // shadow casters this close are kept even behind the camera
 
 // upload only the used part of an instance buffer
 function uploadCount(im, n) {
@@ -380,17 +404,18 @@ export function scatterInstanced(scene, terrain, sourceRoot, { count, seed, area
   const hiIdx = []; const see = new Uint8Array(xforms.length); let seeSig = -1;
   const pos = xforms.map((x) => new THREE.Vector3().setFromMatrixPosition(x));
   const world = xforms.map((x) => parts.map((p) => x.clone().multiply(p.local)));
-  const last = new THREE.Vector3(1e9, 0, 0);
+  const last = new THREE.Vector3(1e9, 0, 0); let sig = -1;
   const n2 = near * near, f2 = far * far;
   return {
     parts, xforms,
     update(view, force = false) {
-      if (!force && view.distanceToSquared(last) < 16) return;
-      last.copy(view);
+      if (!force && view.distanceToSquared(last) < 16 && sig === viewCone.sig) return;
+      last.copy(view); sig = viewCone.sig;
       let lo = 0; hiIdx.length = 0;
       for (let i = 0; i < pos.length; i++) {
         const d2 = (pos[i].x - view.x) ** 2 + (pos[i].z - view.z) ** 2;
         if (d2 > f2) continue;
+        if (d2 > SHADOW_KEEP2 && !inCone(pos[i].x, pos[i].z, d2)) continue;
         if (d2 < n2) { hiIdx.push(i); continue; }
         for (let k = 0; k < parts.length; k++) parts[k].lo.instanceMatrix.array.set(world[i][k].elements, lo * 16);
         lo++;

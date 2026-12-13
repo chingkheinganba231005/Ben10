@@ -276,6 +276,8 @@ function frame(ts = 0) {
   if (sizeDirty) { sizeDirty = false; applySize(); }
   else if (scaleDirty) { scaleDirty = false; applyRenderScale(); }
   if (++frameNo % (lock30 ? 1 : preset.shadowEvery || 1) === 0) renderer.shadowMap.needsUpdate = true; // locked: every frame costs the same
+  // the campfire's six-sided shadow redraws every other frame (only people moving near the fire change it)
+  if (game) { const fs = game.world.fireLight.shadow; fs.autoUpdate = false; if ((frameNo & 1) === 0) fs.needsUpdate = true; }
   // test hooks: game.paused freezes time; game.step advances exactly one fixed step while paused (frame-by-frame capture)
   let dt = Math.min(clock.getDelta(), DT_MAX);
   if (game?.paused) { dt = game.step || 0; game.step = 0; }
@@ -330,6 +332,7 @@ function frame(ts = 0) {
     if (!director.active) rig.targetDist = player.spec.dist ?? 3.6;
     rig.update(dt, director.active ? null : input, player.pos, player.spec.cam, player.char.speed > 0.5, player.yaw);
   }
+  if (!inSpace) world.updateLod(camera); // after the camera moved: no frame drawn with last frame's culling
   if (!seeOn) setSeeThrough(false);
   else if (rig.mode === 'cinematic') setSeeThrough(true, camera.position, rig.cine.look);
   else setSeeThrough(true, camera.position, _clearLook.copy(player.pos).setY(player.pos.y + player.spec.cam * 0.72));

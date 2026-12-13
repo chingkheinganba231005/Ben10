@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Terrain } from './terrain.js';
 import { Sky } from './sky.js';
-import { Forest, Grass, scatterInstanced, windUniforms } from './vegetation.js';
+import { Forest, Grass, scatterInstanced, windUniforms, setViewCone } from './vegetation.js';
 import { buildRV } from './rv.js';
 import { CollisionWorld, objectColliders, footprint } from './collide.js';
 import { lodReady, simplifyObject, mergeByMaterial } from './lod.js';
@@ -53,6 +53,15 @@ export class World {
     this.fireLight.position.set(FIRE.x, 0, FIRE.z);
     this.fireLight.castShadow = this.quality >= 1;
     this.fireLight.shadow.mapSize.set(512, 512); this.fireLight.shadow.bias = -0.002; this.fireLight.shadow.radius = 4;
+    // the campfire's shadow only draws what's around the camp (marked in _markFireCasters): a point-light shadow
+    // renders its casters six times, and the whole forest in there cost ~7M triangles and ~280 draw calls a frame.
+    // three.js renders each light's shadow right after that light's updateMatrices(), so the far casters are
+    // switched off for the fire's six faces and back on for the moon's.
+    this._fireSkip = []; this._skipOff = false;
+    const fireUM = this.fireLight.shadow.updateMatrices.bind(this.fireLight.shadow);
+    this.fireLight.shadow.updateMatrices = (light, vp = 0) => { if (vp === 0) this._fireSkipSet(true); fireUM(light, vp); };
+    const moonUM = this.moon.shadow.updateMatrices.bind(this.moon.shadow);
+    this.moon.shadow.updateMatrices = (light) => { this._fireSkipSet(false); moonUM(light); };
     this.porchLight = new THREE.PointLight(0xffc27a, 2.4, 10, 1.6);
     this.fxLight = new THREE.PointLight(0xff7a2a, 0, 14, 1.6);       // fireballs / heatblast
     this.fxLight2 = new THREE.PointLight(0x7dff5a, 0, 12, 1.6);      // omnitrix / pod
@@ -204,14 +213,33 @@ export class World {
     return g;
   }
 
+  _markFireCasters() {
+    this._fireSkipSet(false);
+    const F = this.fireLight.position, r2 = 22 * 22, skip = this._fireSkip; skip.length = 0;
+    this.scene.traverse((o) => {
+      if (!o.isMesh || !o.castShadow) return;
+      if (!o.isInstancedMesh) {
+        const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+        _v.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld);
+        if (_v.distanceToSquared(F) < r2) return; // near the camp: throws a campfire shadow
+      }
+      skip.push(o);
+    });
+  }
+  _fireSkipSet(off) {
+    if (off === this._skipOff) return;
+    this._skipOff = off;
+    for (const o of this._fireSkip) o.castShadow = !off;
+  }
+
   update(dt, t, viewPos, focus, particles) {
+    this._fireSkipSet(false);
+    if (this.fireLight.castShadow && (this._fcT = (this._fcT || 0) - dt) <= 0) { this._fcT = 1; this._markFireCasters(); }
     this.charTime.value = t;
     this.t = t;
     windUniforms.uTime.value = t;
     this.terrain.uniforms.uTime.value = t;
     this.sky.update(t, viewPos);
-    this.forest.update(viewPos);
-    for (const s of this.scatters) s.update(viewPos);
     this.grass.update(viewPos, focus);
     // moon shadow follows the focus point (texel-snapped to avoid shimmering)
     const ts = 56 / this.moon.shadow.mapSize.x;
@@ -253,6 +281,12 @@ export class World {
     this.porchLight.intensity = L(2.4, 0);
   }
 
+  /** After the camera has moved: level of detail and view-cone culling for the forest and scatters. */
+  updateLod(camera) {
+    setViewCone(camera);
+    this.forest.update(camera.position);
+    for (const s of this.scatters) s.update(camera.position);
+  }
   updateSee() { this.forest.updateSee(); for (const s of this.scatters) s.updateSee(); }
 
   /** A charred, still-smouldering version of a material: blackened wood with glowing ember cracks that breathe. */
