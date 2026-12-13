@@ -41,7 +41,7 @@ export class Player {
 
   placeAt(x, z, yaw = 0) {
     this.pos.set(x, this.world.terrain.heightAt(x, z), z);
-    this.yaw = yaw; this.vy = 0; this.grounded = true; this.curSpeed = 0; this.yawRate = 0; this.vel.set(0, 0, 0);
+    this.yaw = yaw; this.vy = 0; this.grounded = true; this.curSpeed = 0; this.yawRate = 0; this.vel.set(0, 0, 0); this.scriptSpeed = null;
     this._sync();
   }
 
@@ -145,13 +145,17 @@ export class Player {
     if (this.spec.fly) {
       let tvy = 0;
       if (this.controls && input) {
-        tvy = (input.held('jump') ? 6.5 : 0) + clamp(-Math.sin(rig.pitch) * 1.6, -1, 1) * Math.max(0, input.move.y) * this.curSpeed;
+        if (input.device === 'touch' && input.pressed('jump')) this.climbT = 0.9;   // touch: each tap of Jump = a wingbeat climb
+        this.climbT = Math.max(0, (this.climbT || 0) - dt);
+        tvy = (input.held('jump') || this.climbT > 0 ? 6.5 : 0) + clamp(-Math.sin(rig.pitch) * 1.6, -1, 1) * Math.max(0, input.move.y) * this.curSpeed;
         if (input.held('interact')) tvy -= 6;
       }
       if (this.pos.y > this.world.terrain.heightAt(this.pos.x, this.pos.z) + 70) tvy = Math.min(tvy, 0);
       this.vy = damp(this.vy, tvy, 3, dt);
     } else this.vy -= 20 * dt;
-    if (hb && !this.grounded && input?.held('jump') && this.vy < 0) { // flame hover
+    if (input?.device === 'touch' && hb && !this.grounded && input.pressed('jump')) this.hoverOn = true; // touch: tap Jump in the air to hover
+    if (this.grounded) this.hoverOn = false;
+    if (hb && !this.grounded && (input?.held('jump') || this.hoverOn) && this.vy < 0) { // flame hover
       this.vy = Math.max(this.vy, -2.2);
       this.particles.flame(_t.copy(this.pos).setY(this.pos.y - 0.1), 0.8, 0.2);
     }

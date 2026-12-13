@@ -24,7 +24,7 @@ const PADMAP = { 0: 'jump', 1: 'back', 2: 'interact', 3: 'omni', 5: 'attack', 7:
 export const ACTION_GLYPHS = {
   kb: { interact: 'E', omni: 'F', attack: 'Click', jump: 'Space', advance: 'Enter', skip: 'Esc' },
   pad: { interact: 'X', omni: 'Y', attack: 'RT', jump: 'A', advance: 'A', skip: 'Start' },
-  touch: { interact: 'Tap', omni: 'Dial', attack: 'Tap', jump: 'Jump button', advance: 'Tap', skip: 'Hold' },
+  touch: { interact: 'Tap', omni: 'Dial', attack: 'Tap', jump: 'Jump button', advance: 'Tap', skip: 'Skip button' },
 };
 
 export class Input {
@@ -204,13 +204,12 @@ export class Input {
       const up = (e) => { e.preventDefault(); if (!toggle) { this._touchHeld.delete(action); el.classList.remove('pressed'); } else el.classList.toggle('pressed', this._touchHeld.has(action)); };
       el.addEventListener('touchend', up); el.addEventListener('touchcancel', up);
     };
-    bindBtn('tOmni', 'omni'); bindBtn('tSprint', 'sprint', true); bindBtn('tJump', 'jump');
+    bindBtn('tOmni', 'omni'); bindBtn('tSprint', 'sprint', true); bindBtn('tJump', 'jump'); bindBtn('tSkip', 'skip');
 
     // tapping anywhere during cinematics advances dialog
     window.addEventListener('touchstart', (e) => {
-      if (document.body.classList.contains('cinematic')) { this._setDevice('touch'); this._down.add('advance'); this._touchHeld.add('skip'); }
+      if (document.body.classList.contains('cinematic')) { this._setDevice('touch'); this._down.add('advance'); }
     }, { passive: true });
-    window.addEventListener('touchend', () => { this._touchHeld.delete('skip'); }, { passive: true });
   }
 
   _pollGamepad() {

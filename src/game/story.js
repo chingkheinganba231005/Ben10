@@ -207,7 +207,7 @@ export class Story {
       this.omniTime -= dt;
       ui.omni(true, Math.max(0, this.omniTime / 150));
       if (this.state === 'powers' && this.omniTime < 30) this.omniTime = 30; // keep playing until the logs are lit
-      if (this.state === 'powers' && this.burned === 0) prompt = ['attack', 'Throw a fireball   ·   hold jump to hover'];
+      if (this.state === 'powers' && this.burned === 0) prompt = ['attack', this.g.input.device === 'touch' ? 'Throw a fireball   ·   tap Jump in the air to hover' : 'Throw a fireball   ·   hold jump to hover'];
     } else if (this.ext) { // a chapter's own per-frame logic (see chapter2b.js)
       const r = this.ext(dt); if (r) prompt = r;
     } else if (this.state === 'free') {

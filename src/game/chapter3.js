@@ -192,7 +192,8 @@ async function fireRescue(story, S, fx) {
     S.fireLight.intensity = 30 + Math.sin(performance.now() * 0.02) * 6;
     let near = null;
     for (const r of S.ring) if (r.alive && Math.hypot(r.pos.x - player.pos.x, r.pos.z - player.pos.z) < 3.0) near = r;
-    if (near && input.held('interact')) {
+    if (near && input.pressed('interact') && input.device === 'touch') S.absorbing = near;   // touch: tap once, it keeps drawing
+    if (near && (input.held('interact') || S.absorbing === near)) {
       near.f.intensity = Math.max(0, near.f.intensity - dt * 0.7);
       // the flames stream into Heatblast
       if (Math.random() < dt * 40) particles.energy(near.pos.clone().setY(1), [3, 1.2, 0.3], 3, 0.6, 2);
@@ -206,7 +207,7 @@ async function fireRescue(story, S, fx) {
     }
     if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 6) { left = 0; g.cheatT = 0; }
     if (left <= 0) return { done: true };
-    return { prompt: near ? ['interact', 'Hold to absorb the flames'] : null };
+    return { prompt: near && S.absorbing !== near ? ['interact', input.device === 'touch' ? 'Tap to absorb the flames' : 'Hold to absorb the flames'] : null };
   });
   ui.setMarker(null); ui.objective(null);
   // lift the beam and lead them out
@@ -584,7 +585,7 @@ async function birdChase(story, S, fx) {
   await every(story, () => (input.pressed('omni') ? { done: true } : { prompt: ['omni', 'Press the Omnitrix dial'] }));
   await transformTo(story, 'stinkfly');
   // flight + slime: hit the bird four times and it lets go of Gwen
-  ui.objective('Stinkfly: slime the bird (0/4)   ·   hold jump to climb');
+  ui.objective(`Stinkfly: slime the bird (0/4)   ·   ${g.input.device === 'touch' ? 'tap Jump to climb' : 'hold jump to climb'}`);
   setTimeout(() => ui.toast('Fly: move with the camera · jump to climb · interact to dive'), 400);
   let hits = 0;
   const target = { pos: bird.root.position, aimH: 0, alive: true };
@@ -612,7 +613,7 @@ async function birdChase(story, S, fx) {
         particles.burst(b.m.position, 40, [0.8, 2, 0.3], 6, 0.7, 0.08, 3);
         audio.play('roar', { volume: 0.6, rate: 1.9 }); rig.shake(0.25);
         bird.flap = 2.2; setTimeout(() => { bird.flap = 1; }, 900);
-        ui.objective(`Stinkfly: slime the bird (${hits}/4)   ·   hold jump to climb`);
+        ui.objective(`Stinkfly: slime the bird (${hits}/4)   ·   ${g.input.device === 'touch' ? 'tap Jump to climb' : 'hold jump to climb'}`);
       }
       if (b.life <= 0) { world.scene.remove(b.m); blobs.splice(i, 1); }
     }

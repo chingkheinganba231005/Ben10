@@ -16,7 +16,7 @@ export class Director {
   }
 
   begin({ skippable = true } = {}) {
-    this.active = true; this.skipping = false; this.skippable = skippable;
+    this.active = true; this.skipping = false; this.skippable = skippable; document.body.classList.toggle('noskip', !skippable);
     this.rig.mode = 'cinematic';
     this.ui.cinematic(true);
     this.input.enabled = false;
@@ -33,6 +33,7 @@ export class Director {
     this.time += dt; this.lastDt = dt;
     if (this.active && this.skippable) {
       const now = performance.now();
+      if (this.input.pressed('skip') && this.input.device === 'touch' && !this.skipping) this.skip(); // touch: one tap on the Skip button
       if (this.input.rawHeld('skip')) { if (!this.skipStart) this.skipStart = now; } else this.skipStart = 0;
       if (this.skipStart && now - this.skipStart > 600 && !this.skipping) { this.skipStart = 0; this.skip(); }
     }

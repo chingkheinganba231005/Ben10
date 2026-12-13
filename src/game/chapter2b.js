@@ -447,7 +447,7 @@ async function xlr8Test(story, fx) {
   const reset = () => { idx = 0; timer = 0; started = false; for (const r of rings) r.done = false; show(); };
   reset();
   ui.objective(`XLR8: race through the rings (0/${rings.length})`);
-  setTimeout(() => story.bark('XLR8', "Rings? Pfft. Hold sprint — let's see how fast this guy goes!", player.char), 300);
+  setTimeout(() => story.bark('XLR8', "Rings? Pfft. Let's see how fast this guy goes!", player.char), 300);
   let trail = 0;
   await every(story, (dt) => {
     tick(story, fx, dt);
@@ -471,7 +471,7 @@ async function xlr8Test(story, fx) {
       show();
       if (idx >= rings.length) return { done: true };
     }
-    return { prompt: !started ? ['sprint', 'Hold to run at super speed'] : null };
+    return { prompt: !started ? ['sprint', g.input.device === 'touch' ? 'Turn on Sprint to run at super speed' : 'Hold to run at super speed'] : null };
   });
   for (const r of rings) world.scene.remove(r.m);
   ui.setMarker(null);

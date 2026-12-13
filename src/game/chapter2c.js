@@ -100,7 +100,7 @@ export async function bullies(story, fx) {
   story.bark('XLR8', 'Huh? I know that laugh…', player.char);
   await every(story, (dt) => { tick(story, fx, dt); if (Math.hypot(player.pos.x - cx, player.pos.z - cz) < 16) return { done: true }; return {}; });
   ui.setMarker(null); ui.objective(null);
-  player.vel?.set?.(0, 0, 0); player.scriptSpeed = 0;
+  player.vel?.set?.(0, 0, 0); player.scriptSpeed = null;
   // ---- cutscene: the bullies
   d.begin();
   const mid = V(cx, cy, cz);
@@ -118,32 +118,35 @@ export async function bullies(story, fx) {
   a.lookAt(null); cash.lookAt(null); jt.lookAt(null);
   d.end();
   rig.snapBehind(player.yaw);
-  // ---- run rings round them
-  let acc = 0, lastA = null, swirl = 0;
-  ui.objective('Run circles around Cash and J.T. at top speed (0/3)');
-  await every(story, (dt) => {
-    tick(story, fx, dt);
-    const dx = player.pos.x - cx, dz = player.pos.z - cz, r = Math.hypot(dx, dz), ang = Math.atan2(dx, dz);
-    if (r < 9 && r > 1.2 && player.curSpeed > 7) {
-      if (lastA !== null) { let da = ang - lastA; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; acc += da; }
-      lastA = ang;
-    } else lastA = null;
-    const laps = Math.abs(acc) / (Math.PI * 2);
-    ui.objective(`Run circles around Cash and J.T. at top speed (${Math.min(3, Math.floor(laps))}/3)`);
-    // a growing dust devil round the pair, and the two of them spinning in it
-    swirl = Math.min(1, laps / 3);
-    if (swirl > 0.05) {
-      for (const c of [cash, jt]) { c.root.rotation.y += dt * swirl * 9 * Math.sign(acc || 1); c.setExpression('surprised', 1); }
-      if (Math.random() < dt * 30 * swirl) {
-        const t = Math.random() * Math.PI * 2, rr = 1.2 + Math.random() * 2.5 * swirl;
-        particles.burst(V(cx + Math.sin(t) * rr, cy + 0.2 + Math.random() * 2.5 * swirl, cz + Math.cos(t) * rr), 2, [0.55, 0.42, 0.3], 2.5, 0.8, 0.12, -1);
-      }
-      if (Math.random() < dt * 2 * swirl) audio.play('whoosh', { volume: 0.35 * swirl, rate: 1.2 + swirl * 0.4 });
-    }
-    if (laps >= 3) return { done: true };
-    return { prompt: laps < 0.3 ? ['sprint', 'Hold sprint and circle them'] : null };
-  });
+  // ---- run rings round them (played as a cutscene: at XLR8's speed it's too fast to steer by hand)
+  d.begin();
   ui.objective(null);
+  const R0 = 3.6, a0 = Math.atan2(player.pos.x - cx, player.pos.z - cz), LAPS = 3, DUR = 4.2;
+  let prev = 0;
+  d.cut(V(cx + 7.5, cy + 3.4, cz + 7.5), V(cx, cy + 1.0, cz), 52);
+  audio.play('whoosh', { volume: 0.7, rate: 1.1 });
+  await d.tween(DUR, (k) => {
+    const dtk = Math.max(1e-3, director_dt(d));
+    const e = (k < 0.15 ? (k * k) / 0.3 : k - 0.075) / 0.925;   // quick launch, then full speed
+    const ang = a0 + e * LAPS * Math.PI * 2, r = R0 + Math.sin(k * Math.PI * 6) * 0.25;
+    player.pos.set(cx + Math.sin(ang) * r, 0, cz + Math.cos(ang) * r); player.pos.y = H(player.pos.x, player.pos.z);
+    player.yaw = ang + Math.PI / 2;                                   // facing along the circle
+    const v = ((e - prev) * LAPS * Math.PI * 2 * r) / dtk; prev = e;
+    player.scriptSpeed = Math.min(30, v); player.curSpeed = Math.min(30, v); player._sync();
+    tick(story, fx, dtk);
+    // the dust devil grows and the two bullies spin in it
+    const swirl = Math.min(1, k * 1.4);
+    for (const c of [cash, jt]) { c.root.rotation.y += dtk * swirl * 9; c.setExpression('surprised', 1); }
+    if (Math.random() < dtk * 40 * swirl) {
+      const t = Math.random() * Math.PI * 2, rr = 1.2 + Math.random() * 2.5 * swirl;
+      particles.burst(V(cx + Math.sin(t) * rr, cy + 0.2 + Math.random() * 2.5 * swirl, cz + Math.cos(t) * rr), 2, [0.55, 0.42, 0.3], 2.5, 0.8, 0.12, -1);
+    }
+    if (Math.random() < dtk * 2.5) audio.play('whoosh', { volume: 0.35 + 0.3 * swirl, rate: 1.2 + swirl * 0.4 });
+  }, 'linear');
+  // he skids to a stop a few metres out, facing them
+  { const ang = a0 + LAPS * Math.PI * 2; player.pos.set(cx + Math.sin(ang) * 5.5, 0, cz + Math.cos(ang) * 5.5); player.pos.y = H(player.pos.x, player.pos.z);
+    player.yaw = Math.atan2(cx - player.pos.x, cz - player.pos.z); player.scriptSpeed = null; player.curSpeed = 0; player.vel?.set?.(0, 0, 0); player._sync(); }
+  d.end();
   // ---- the whirlwind drops them
   d.begin({ skippable: false });
   d.cut(V(cx + 5.5, cy + 2.2, cz + 5.5), V(cx, cy + 1.2, cz), 46);
@@ -478,3 +481,5 @@ export async function chapter2c(story) {
   const wrecks = await drones(story, fx);
   await heroChoice(story, wrecks);
 }
+
+function director_dt(d) { return d.lastDt || 1 / 60; }

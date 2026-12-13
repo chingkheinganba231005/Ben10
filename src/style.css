@@ -175,6 +175,15 @@ body.cinematic #touch #stickZone, body.cinematic #touch #lookZone, body.cinemati
 .tbtn.omni i { position: absolute; inset: 24%; }
 .tbtn.disabled { opacity: .25; }
 
+/* cutscene skip (touch): a dedicated button you tap; tapping elsewhere only advances dialogue */
+#tSkip { display: none; position: absolute; top: calc(14px + var(--safe-t, 0px)); right: calc(16px + var(--safe-r)); z-index: 4; pointer-events: auto;
+  overflow: hidden; padding: 9px 16px; border-radius: 20px; border: 1px solid rgba(255,255,255,.35); background: rgba(10,14,18,.55);
+  color: #e8eee8; font: 600 13px/1 system-ui, sans-serif; letter-spacing: .5px; touch-action: none; }
+body.cinematic #tSkip { display: block; }
+body.cinematic.noskip #tSkip { display: none; }
+#tSkip.pressed { background: rgba(109,255,60,.4); }
+#tSkip .lbl { position: relative; }
+
 /* title settings + fps meter */
 .settings-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 6px; }
 .btn.small { margin: 0; letter-spacing: 1px; font-size: 13px; padding: 8px 16px; background: rgba(255,255,255,.08); color: #dfe8e0; box-shadow: none; border: 1px solid rgba(255,255,255,.18); }
