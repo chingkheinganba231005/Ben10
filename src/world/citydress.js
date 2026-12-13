@@ -51,7 +51,7 @@ export async function dressCity(city) {
       if (/leaves/.test(m.material.name)) { m.material.transparent = false; m.material.alphaTest = 0.5; m.material.side = THREE.DoubleSide; m.material.depthWrite = true; }
       grp.add(o);
     });
-    const b = new THREE.Box3().setFromObject(grp), sz = b.getSize(new THREE.Vector3()), k = 7.6 / sz.y;
+    const b = new THREE.Box3().setFromObject(grp, true), sz = b.getSize(new THREE.Vector3()), k = 7.6 / sz.y;
     // centre on the trunk: the lowest vertices' middle
     const wrap = new THREE.Group(); grp.scale.setScalar(k); grp.position.set(-(b.min.x + b.max.x) / 2 * k, -b.min.y * k, -(b.min.z + b.max.z) / 2 * k); wrap.add(grp); wrap.updateMatrixWorld(true);
     return wrap;

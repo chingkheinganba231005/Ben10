@@ -25,8 +25,11 @@ export class MutantFrog {
     });
     m.updateMatrixWorld(true);
     // measure only what's shown (the hidden wind-up key and gears stuck out and lifted the frog off the ground)
-    const box = new THREE.Box3(), bb = new THREE.Box3();
-    m.traverse((o) => { if (o.isMesh && o.visible) { o.geometry.computeBoundingBox(); box.union(bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
+    const box = new THREE.Box3();
+    const shown = (o) => { for (let q = o; q && q !== m; q = q.parent) if (!q.visible) return false; return true; }; // a hidden parent hides its children too
+    // exact vertices, not rotated bounding boxes: a tilted plate's box reached well below the feet and floated the frog
+    const pv = V(0, 0, 0);
+    m.traverse((o) => { if (o.isMesh && shown(o)) { const P = o.geometry.attributes.position; for (let i = 0; i < P.count; i++) box.expandByPoint(pv.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld)); } });
     const sz = box.getSize(V(0, 0, 0)), c = box.getCenter(V(0, 0, 0));
     const k = length / sz.z;
     m.scale.setScalar(k); m.rotation.y = Math.PI; // the model faces -Z
@@ -36,7 +39,7 @@ export class MutantFrog {
     // where a rider stands (local): the top of the back, found by dropping a ray onto the skin
     this.root.updateMatrixWorld(true);
     const ray = new THREE.Raycaster(V(0, this.height * 3, -length * 0.1), V(0, -1, 0));
-    const hitBack = ray.intersectObject(m, true).find((h) => h.object.visible);
+    const hitBack = ray.intersectObject(m, true).find((h) => shown(h.object));
     this.seat = V(0, hitBack ? hitBack.point.y - 0.04 : this.height * 0.8, -length * 0.1);
     // tongue: a tube re-shaped every frame between the mouth and its target
     this.tongueMat = new THREE.MeshStandardMaterial({ color: 0xc9506a, roughness: 0.35 });

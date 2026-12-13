@@ -11,7 +11,7 @@ export class TRex {
   constructor(gltf, { length = 9, mutant = true } = {}) {
     this.root = new THREE.Group(); this.root.name = 'TRex';
     const m = gltf.scene;
-    const box = new THREE.Box3().setFromObject(m);
+    const box = new THREE.Box3().setFromObject(m, true);
     const k = length / Math.max(1e-3, box.max.z - box.min.z);
     m.scale.setScalar(k); m.position.y = -box.min.y * k;
     this.root.add(m); this.model = m; this.scale = k;

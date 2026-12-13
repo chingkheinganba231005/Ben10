@@ -15,7 +15,7 @@ function normalise(scene, len) {
   const junk = []; scene.traverse((o) => { if (o.isMesh && /ground|dome|shadow|plane/i.test(o.name)) junk.push(o); });
   for (const o of junk) o.parent.remove(o);
   scene.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(scene), s = b.getSize(new THREE.Vector3());
+  const b = new THREE.Box3().setFromObject(scene, true), s = b.getSize(new THREE.Vector3());
   const k = len / Math.max(s.x, s.z);
   const root = new THREE.Group(), inner = new THREE.Group(); root.add(inner); inner.add(scene);
   if (s.x > s.z) inner.rotation.y = Math.PI / 2;

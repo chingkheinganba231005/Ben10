@@ -16,7 +16,7 @@ export class Stinkfly {
       if (o.isMesh && !o.isSkinnedMesh && !o.parent?.isBone && /^(Cube|Icosphere)/.test(o.name)) o.visible = false; // helper shapes
       if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material?.name === 'Glass') { o.material.transparent = true; o.material.opacity = 0.45; o.material.depthWrite = false; } }
     });
-    const box = new THREE.Box3().setFromObject(m);
+    const box = new THREE.Box3().setFromObject(m, true);
     const k = height / Math.max(1e-3, box.max.y - box.min.y);
     m.scale.setScalar(k); m.rotation.y = -Math.PI / 2; m.position.y = -box.min.y * k;
     this.body.add(m); this.model = m;

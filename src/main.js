@@ -46,6 +46,8 @@ const PRESET_ORDER = ['performance', 'balanced', 'quality'];
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 let presetName = params.get('gfx') || store.get('ben10.gfx') || (isMobile ? 'balanced' : 'quality');
 if (!PRESETS[presetName]) presetName = 'balanced';
+// tablets and phones: same look, but shadows refresh every other frame and MSAA stays at 2 (a tile GPU pays per sample)
+if (isMobile) { PRESETS.quality.shadowEvery = 2; PRESETS.quality.msaa = 2; }
 let preset = PRESETS[presetName];
 const basePR = () => Math.min(devicePixelRatio || 1, preset.pr);
 let pixelRatio = basePR();
