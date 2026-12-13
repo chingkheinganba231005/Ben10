@@ -559,6 +559,7 @@ export class City {
     world.setDay(1);
     world.fog.density = 0.0045; world.fog.color.set(0xb9c7d2);
     world.fireLight.intensity = 0; world.porchLight.intensity = 0; world.lanternLight.intensity = 0;
+    world.fireLight.visible = world.porchLight.visible = world.lanternLight.visible = false; // an off light still renders its shadow map (six faces for the fire) unless hidden
     for (const f of world.fires) f.intensity = 0; // the campfire and the forest fires go out (the city adds its own)
     if (this.tickSignals && !this._sigU) { this._sigU = (dt) => { this.tickSignals(dt); if (this.group.visible) this.traffic?.update(dt); }; this.g.updaters.add(this._sigU); }
     this.traffic?.setMode('flow');
