@@ -13,6 +13,15 @@ This is an **unofficial, non-commercial fan project**. *Ben 10*, its characters 
 | `xlr8_-ben_10.glb` | XLR8 | ["XLR8 -Ben 10" by Nathan_zica](https://sketchfab.com/3d-models/xlr8-ben-10-4eb0c3c9eaa04fe6872504d94bec59e7) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network |
 | `diamondhead_-_ben_10.glb` | Diamondhead | ["Diamondhead - Ben 10" by thanhtp](https://sketchfab.com/3d-models/diamondhead-ben-10-14d80a6b70ce4732b35a6bf88899f2cc) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network |
 | `cash.vrm`, `jt.vrm` | Stand-ins for Cash and J.T. (hair / hoodie re-coloured at runtime) | VRoid Project (pixiv) samples "Sakurada Fumiriya" and "HairSample_Male" | CC0 — via [OpenGameArt "VRoid Studio CC0 models"](https://opengameart.org/content/vroid-studio-cc0-models); textures downscaled to 512 px |
+| `animo.vrm` (from `dr_animo_-_ben_10_omniverse_wii.glb`) | Dr. Animo | ["Dr Animo - Ben 10 Omniverse (Wii)" by Kikuharu Nakamura](https://sketchfab.com/3d-models/dr-animo-ben-10-omniverse-wii-385f055ea8964808ab01357e814d6414) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network. Rigged, painted and converted to VRM by `tools/rig/` |
+| `fourarms.vrm` (from `fourarms_ben_10.glb`) | Four Arms | ["Fourarms Ben 10" by aliaalia](https://sketchfab.com/3d-models/fourarms-ben-10-403ef37d2286413598d9ab86d0570a2e) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network |
+| `greymatter.vrm` (from `grey_matter.glb`) | Grey Matter | ["Grey Matter" by BenAissa_Karim](https://sketchfab.com/3d-models/grey-matter-d5b88a929ea445768ed45042e47523c8) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network |
+| `stinkfly_rt.glb` (from `stinkfly.glb`) | Stinkfly | ["Stinkfly" by Fire Max](https://sketchfab.com/3d-models/stinkfly-9daf9f925ada4533a70a1dca6c1af6ef) on Sketchfab, supplied by the project owner | CC-BY-4.0; Ben 10 characters © Cartoon Network. Slimmed to 50k triangles |
+| `trex_rig.glb` (from `tyrant_king_-_tyrannosaurus.glb`) | Animo's T-rex | ["Tyrant King - Tyrannosaurus" by Marcel Schanz](https://sketchfab.com/3d-models/tyrant-king-tyrannosaurus-6465a297fa784598adc49f6e0042d449) on Sketchfab, supplied by the project owner | CC-BY-4.0. Given a creature skeleton by `tools/rig/rig_chain.py` |
+| `frog.glb` (from `frog_hw_detailing.glb`) | Animo's mutant frog | ["Frog [HW: Detailing]" by TAIDJU](https://sketchfab.com/3d-models/frog-hw-detailing-073eba3e236f4ca79e85899215d39e4a) on Sketchfab, supplied by the project owner | CC-BY-4.0. Slimmed, re-coloured at runtime |
+| `animated_eagle.glb` | Animo's mutant bird | ["animated EAGLE" by Asim3d](https://sketchfab.com/3d-models/animated-eagle-8fb150270adb45aa9653e857f3fa351b) on Sketchfab, supplied by the project owner | CC-BY-4.0 |
+| `city/downtown.glb` | Washington street buildings | ["Downtown Buildings Set - Low Poly model" by Daniel Zhabotinsky](https://sketchfab.com/3d-models/downtown-buildings-set-low-poly-model-7378e7fb9c914c39880d9913a6f4e1d6) on Sketchfab, supplied by the project owner | CC-BY-4.0 |
+| `city/museum.glb` | The museum hall interior | ["Hintze Hall" by artfletch](https://sketchfab.com/3d-models/hintze-hall-45f5e56887f44075bbf283977c99541f) on Sketchfab, supplied by the project owner | CC-BY-4.0. Reduced from 2M to 240k triangles |
 | `earth.glb` (not used in game: its 1024 px maps are smaller than the Earth textures already in use) | — | ["Earth" by AirStudios](https://sketchfab.com/3d-models/earth-5f9c35be31a047928eace8b415a8ee3a) on Sketchfab, supplied by the project owner | CC-BY-4.0 |
 | `ben_10_heatblast.glb` (not used in game) | — | ["Ben 10 Heatblast" by alnmathew](https://sketchfab.com/3d-models/ben-10-heatblast-5c58d812347a4ee09f9ee2b8bc42518b) on Sketchfab | CC-BY-4.0 |
 
@@ -20,7 +29,7 @@ Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid s
 
 ## Environment (3D models, textures, HDRI) — all CC0 from [Poly Haven](https://polyhaven.com)
 - Models: `stone_fire_pit`, `wooden_picnic_table`, `folding_wooden_stool`, `wooden_lantern_01`, `metal_jerrycan`, `tree_stump_01`, `rock_moss_set_01`, `rock_moss_set_02`, `fern_02`, `shrub_03`, `dry_branches_medium_01`, `dead_tree_trunk`
-- Textures: `forest_ground_04`, `forest_leaves_04`, `dirt_floor`, `burned_ground_01`, `pine_bark`
+- Textures: `forest_ground_04`, `forest_leaves_04`, `dirt_floor`, `burned_ground_01`, `pine_bark`, `asphalt_02`, `concrete_pavement_02`, `marble_01`
 - HDRI: `moonlit_golf`
 
 ## Space (prologue)
