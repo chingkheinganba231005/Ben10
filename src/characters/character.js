@@ -781,18 +781,22 @@ export class Character {
     // and the odd nod, so a long conversation never shows the same loop twice in a row
     const talkOn = this.talking && !this.pose && A.talk;
     if (talkOn) {
-      const ts = this.talkSeg || (this.talkSeg = { off: Math.random() * 20, prev: 0, t0: t, dur: 3, w: 0.8, fade: 1 });
+      const ts = this.talkSeg || (this.talkSeg = { off: Math.random() * 20, prev: 0, t0: t, dur: 3, w: 0.8, fade: 1, clip: A.talk, prevClip: A.talk });
       if (t - ts.t0 > ts.dur) {
-        ts.prev = ts.off; ts.off = Math.random() * 20; ts.t0 = t; ts.dur = 2.6 + Math.random() * 2.8; ts.w = 0.5 + Math.random() * 0.45; ts.fade = 0;
+        // segments alternate between gesturing, a calm beat with the hands down, and the odd head-shake — picked at
+        // random but never the same kind twice running, so a long scene doesn't read as one loop
+        const pool = [A.talk, A.talk, A.idle, 'Idle_No_Loop'].filter((c) => c && c !== ts.clip);
+        ts.prevClip = ts.clip; ts.clip = pool[Math.floor(Math.random() * pool.length)];
+        ts.prev = ts.off; ts.off = Math.random() * 20; ts.t0 = t; ts.dur = 2.2 + Math.random() * 3.2; ts.w = ts.clip === A.talk ? 0.5 + Math.random() * 0.45 : 0.45 + Math.random() * 0.25; ts.fade = 0;
         if (Math.random() < 0.3 && !this.action) this.playAction('nod', 0.8);
       }
       ts.fade = Math.min(1, ts.fade + dt / 0.7);
     }
     this.talkW = damp(this.talkW, talkOn ? this.talkSeg.w : 0, 3, dt);
     if (this.talkW > 0.01) {
-      const ts = this.talkSeg; R.sample(A.talk, t + (ts ? ts.off : 0), P.a);
+      const ts = this.talkSeg; R.sample(ts?.clip || A.talk, t + (ts ? ts.off : 0), P.a);
       // upper body only: the legs keep the relaxed standing stance
-      if (ts && ts.fade < 1) { R.sample(A.talk, t + ts.prev, P.t); blendPose(P.t, P.a, ts.fade * ts.fade * (3 - 2 * ts.fade)); blendPose(base, P.t, this.talkW, this.upperMask, false); }
+      if (ts && ts.fade < 1) { R.sample(ts.prevClip || A.talk, t + ts.prev, P.t); blendPose(P.t, P.a, ts.fade * ts.fade * (3 - 2 * ts.fade)); blendPose(base, P.t, this.talkW, this.upperMask, false); }
       else blendPose(base, P.a, this.talkW, this.upperMask, false);
     }
 
