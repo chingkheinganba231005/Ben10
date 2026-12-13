@@ -6,18 +6,53 @@ import { clamp, damp } from '../core/noise.js';
 export const ALIENS = {
   xlr8: { file: 'xlr8.vrm', cfg: { name: 'XLR8', height: 1.95, fullHeight: true, armIK: false, groundSnap: true, kneeEase: [0.3, 0.15], walkStride: 1.5 } },
   diamondhead: { file: 'diamondhead.vrm', cfg: { name: 'Diamondhead', height: 2.45, fullHeight: true, armIK: false, groundSnap: true, kneeEase: [0.3, 0.15], walkStride: 1.2 } },
+  fourarms: { file: 'fourarms.vrm', cfg: { name: 'Four Arms', height: 3.2, fullHeight: true, armIK: false, groundSnap: true, kneeEase: [0.3, 0.15], walkStride: 1.1 } },
   wildmutt: { file: 'wildmutt.vrm', cfg: { name: 'Wildmutt', height: 1.25, fullHeight: true, armIK: false, groundSnap: false } },
 };
 
 export async function loadAlien(assets, name) {
   const def = ALIENS[name];
   const vrm = await assets.vrm(def.file);
-  const ch = name === 'wildmutt' ? new Wildmutt(vrm, def.cfg) : new Character(vrm, def.cfg);
+  const ch = name === 'wildmutt' ? new Wildmutt(vrm, def.cfg) : name === 'fourarms' ? new FourArms(vrm, def.cfg) : new Character(vrm, def.cfg);
   ch.alien = name;
   return ch;
 }
 
 const TAU = Math.PI * 2;
+
+/**
+ * Four Arms: the humanoid rig drives the upper pair; the lower pair are extra bones that follow the upper arms' motion
+ * (same world-space rotation from their own rest pose), lagging a touch so the four don't move as one block.
+ */
+class FourArms extends Character {
+  constructor(vrm, cfg) {
+    super(vrm, cfg);
+    this.pairs = [];
+    const scene = vrm.scene; scene.updateMatrixWorld(true);
+    const rootQ = scene.getWorldQuaternion(new THREE.Quaternion()).invert();
+    for (const side of ['left', 'right']) for (const n of ['UpperArm', 'LowerArm', 'Hand']) {
+      const src = vrm.humanoid.getRawBoneNode(side + n), dst = scene.getObjectByName(side + n + '2');
+      if (!src || !dst) continue;
+      const rs = rootQ.clone().multiply(src.getWorldQuaternion(new THREE.Quaternion()));
+      const rd = rootQ.clone().multiply(dst.getWorldQuaternion(new THREE.Quaternion()));
+      this.pairs.push({ src, dst, rsInv: rs.invert(), rd, q: null });
+    }
+  }
+  update(dt, camera) {
+    super.update(dt, camera);
+    const scene = this.vrm.scene; scene.updateMatrixWorld(true);
+    const rootQ = scene.getWorldQuaternion(_q2).invert(), k = 1 - Math.exp(-dt * 14);
+    for (const p of this.pairs) { // body-space delta of the upper bone, applied to the lower bone's rest
+      const cur = _q3.copy(rootQ).multiply(p.src.getWorldQuaternion(_q4));
+      const want = _q5.copy(cur).multiply(p.rsInv).multiply(p.rd);
+      p.q = p.q ? p.q.slerp(want, k) : want.clone();
+      const parentQ = _q6.copy(rootQ).multiply(p.dst.parent.getWorldQuaternion(_q4)).invert();
+      p.dst.quaternion.copy(parentQ.multiply(p.q));
+      p.dst.updateMatrixWorld(true);
+    }
+  }
+}
+const _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion(), _q4 = new THREE.Quaternion(), _q5 = new THREE.Quaternion(), _q6 = new THREE.Quaternion();
 const _e = new THREE.Euler(), _q = new THREE.Quaternion();
 
 /**
