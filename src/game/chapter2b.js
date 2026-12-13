@@ -86,15 +86,28 @@ function removeTarget(g, t) {
 }
 
 /** A camera position around `c` (looking back at it) whose line of sight isn't blocked by trees or rocks. */
-function clearAngle(g, c, yaw, dist, h, front = false) {
+/** Is the line from the subject out to a camera at angle a, distance dist, height h free of walls, vans and trees? */
+function clearAt(g, c, a, dist, h) {
   const W = g.world, H = (x, z) => W.terrain.heightAt(x, z);
-  const tryYaw = (a) => {
-    for (let s = 0.8; s <= dist + 0.6; s += 0.35) {
-      const p = V(c.x + Math.sin(a) * s, 0, c.z + Math.cos(a) * s); p.y = H(p.x, p.z) + h * (s / dist);
-      if (W.collision.hit(p, H(p.x, p.z), 6) || p.y < H(p.x, p.z) + 0.3) return false;
-    }
-    return true;
-  };
+  for (let s = 0.8; s <= dist + 0.6; s += 0.35) {
+    const p = V(c.x + Math.sin(a) * s, 0, c.z + Math.cos(a) * s); p.y = c.y + h * (s / dist);
+    if (W.collision.hit(p, H(p.x, p.z), 6) || p.y < H(p.x, p.z) + 0.3) return false;
+  }
+  return true;
+}
+/** An orbit around c of `sweep` radians that stays clear the whole way: tries both directions and several starts. */
+export function clearOrbit(g, c, yaw, dist, h, sweep = 2.4) {
+  let best = null, bestBad = 1e9;
+  for (const off of [-0.4, 0.4, -1.2, 1.2, 2.0, -2.0, 3.1]) for (const dir of [1, -1]) {
+    const a0 = yaw + off; let bad = 0;
+    for (let i = 0; i <= 8; i++) if (!clearAt(g, c, a0 + dir * sweep * i / 8, dist, h)) bad++;
+    if (bad < bestBad) { bestBad = bad; best = [a0, a0 + dir * sweep]; }
+    if (bad === 0) return best;
+  }
+  return best;
+}
+function clearAngle(g, c, yaw, dist, h, front = false) {
+  const tryYaw = (a) => clearAt(g, c, a, dist, h);
   for (const off of front ? [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3] : [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) if (tryYaw(yaw + off)) return yaw + off;
   return yaw;
 }
@@ -112,6 +125,7 @@ export async function chapter2b(story, from = null) {
   if (!from) { await morning(story); await sneak(story); }
   else { // (testing) jump straight to one of the trials
     g.world.setDay(1); g.omnitrix.setState('idle'); story.state = 'ch2b';
+    if (!g.omnitrix.group.parent) g.omnitrix.attachTo(g.ben);
     g.player.setForm('ben'); g.player.placeAt(SPOT.x, SPOT.y, Math.PI * 0.8);
   }
   const ok = await aliensP;
@@ -190,7 +204,7 @@ async function sneak(story) {
   await d.wait(1.0);
   await d.say('Ben', "Okay… coast is clear. Sorry, Grandpa — but there's no way I'm not trying this thing again.", ben);
   ben.lookAt(null); ben.setPose('watch');
-  d.cut(ben.boneWorld('leftHand', new THREE.Vector3()).addScaledVector(back, -0.6).add(V(0, 0.2, 0)), ben.boneWorld('leftHand', new THREE.Vector3()), 34);
+  d.watchShot(g.omnitrix, back.clone().negate());
   await d.say('Ben', "Let's see who else is in here.", ben);
   ben.setPose(null);
   d.end();
@@ -221,7 +235,7 @@ export async function transformTo(story, name) {
   ben.setPose('watch');
   omnitrix.setHolo(g.holoTex?.[name]); omnitrix.setState('active');
   audio.beep(990, 0.12, 0.1, 'sine'); audio.beep(1480, 0.18, 0.08, 'sine');
-  d.cut(ben.boneWorld('leftHand', new THREE.Vector3()).addScaledVector(fwd, 0.55).add(V(0, 0.18, 0)), ben.boneWorld('leftHand', new THREE.Vector3()).add(V(0, 0.06, 0)), 32);
+  d.watchShot(omnitrix, fwd);
   await d.wait(0.9);
   ben.setPose('slapWatch');
   clearCut(g, bp, player.yaw, 2.6, 1.0, 1.1, 44);
@@ -230,7 +244,7 @@ export async function transformTo(story, name) {
   await d.wait(0.1);
   audio.omnitrixTransform(); input.rumble(1, 1000);
   const L = world.fxLight2; L.color.setHex(0x6dff3c); L.position.copy(bp).setY(bp.y + 1); L.distance = 18;
-  d.orbit(bp, 3.2, 1.1, player.yaw - 0.4, player.yaw + 2.0, 1.4, V(0, 1.0, 0));
+  { const [o0, o1] = clearOrbit(g, bp, player.yaw, 3.2, 1.1); d.orbit(bp, 3.2, 1.1, o0, o1, 1.4, V(0, 1.0, 0)); }
   await d.tween(1.0, (k) => { L.intensity = 40 * k; particles.energy(V(bp.x, bp.y + 1, bp.z), [0.6, 3.2, 0.5], 10, 0.9, 3); }, 'in');
   ui.flash(1, 800, '#c8ffb0'); rig.shake(0.6);
   omnitrix.setState('idle');

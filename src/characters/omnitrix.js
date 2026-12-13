@@ -56,7 +56,7 @@ export class Omnitrix {
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = false; } });
     // hologram
     this.holo = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.165), new THREE.MeshBasicMaterial({
-      map: holoTexture(), color: new THREE.Color(0.5, 3, 0.5), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+      map: holoTexture(), color: new THREE.Color(0.35, 1.5, 0.4), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
     }));
     this.holo.position.y = 0.16; this.holo.visible = false;
     this.body.add(this.holo);

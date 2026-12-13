@@ -549,7 +549,7 @@ async function museum(story, S, fx) {
   bird.root.visible = true; bird.flap = 1.4;
   const gw = gwen.root.position.clone();
   const p0 = V(O.x, 18, O.z - 20), p1 = gw.clone().add(V(0, 2.4, 0)), p2 = V(O.x + 2, 22, O.z + 4);
-  d.cut(gw.clone().add(V(7, 3.2, -2.5)), gw.clone().setY(2.6), 55);
+  d.cut(gw.clone().add(V(6.5, 1.3, -2.5)), gw.clone().setY(gw.y + 1.7), 55); // low: Gwen and the swooping bird sit above the dialogue box
   gwen.setPose('shock'); audio.play('roar', { volume: 0.7, rate: 1.7 });
   await d.tween(1.6, (k) => { bird.root.position.lerpVectors(p0, p1, k); bird.root.rotation.y = Math.atan2(p1.x - p0.x, p1.z - p0.z); });
   S.carry = () => { const t = bird.talons(V(0, 0, 0)); gwen.root.position.set(t.x, t.y - 1.45, t.z); gwen.root.rotation.y = bird.root.rotation.y; };

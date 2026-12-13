@@ -137,6 +137,8 @@ export class Story {
     await d.say('Gwen', "Pass. I packed granola bars. Now — 'Summer blog, day one: stuck in a motorhome with my doofus cousin.'", gwen);
     // Ben, unimpressed
     const bp = ben.root.position;
+    const faceTo = (q) => { player.yaw = Math.atan2(q.x - player.pos.x, q.z - player.pos.z); player._sync(); };
+    faceTo(gwen.root.position); // he turns to her (not just his head)
     ben.lookAt(gwen.bones.head); ben.setExpression('angry', 0.7);
     d.cut(V(bp.x + Math.sin(player.yaw) * 2.2, bp.y + 1.35, bp.z + Math.cos(player.yaw) * 2.2), V(bp.x, bp.y + 1.15, bp.z), 40);
     ben.setPose(null);
@@ -145,6 +147,7 @@ export class Story {
     await d.say('Gwen', 'Takes one to know one, doofus.', gwen);
     // Max referees
     d.cut(V(mp.x - 2.5, mp.y + 1.7, mp.z + 2.8), V((mp.x + bp.x) / 2, 1.2 + mp.y, (mp.z + bp.z) / 2), 48);
+    faceTo(mp); ben.lookAt(max.bones.head);
     max.lookAt(ben.bones.head); max.setPose('campTalk'); max.action = null; max.playAction('nod', 0.8);
     await d.say('Grandpa Max', "Alright, you two — truce. Ben, the fire's getting low. Grab some firewood from around the clearing, would you?", max);
     ben.setExpression('relaxed', 0.3);
@@ -260,6 +263,7 @@ export class Story {
     d.begin();
     const mp = max.root.position, bp = player.pos;
     d.cut(V((mp.x + bp.x) / 2 + 2.6, mp.y + 1.5, (mp.z + bp.z) / 2 + 2.6), V((mp.x + bp.x) / 2, mp.y + 1.2, (mp.z + bp.z) / 2), 45);
+    player.yaw = Math.atan2(mp.x - bp.x, mp.z - bp.z); player._sync(); // face Grandpa while they talk
     max.setPose('campTalk'); max.lookAt(ben.bones.head); ben.lookAt(max.bones.head); max.setExpression('happy', 1);
     await d.say('Grandpa Max', "Thanks, Ben! Now why don't you go stretch your legs — explore a little. The trail starts right past the camp.", max);
     await d.say('Grandpa Max', "Just stay on the path, and be back before the kebabs are ready!", max);
@@ -428,7 +432,7 @@ export class Story {
     await d.say('Ben', 'AAAH! Get it off! Get it OFF!', ben);
     await d.say('Ben', "…It's not coming off. Okay. Okay. Don't panic, Tennyson.", ben);
     ben.setPose('watch'); ben.setExpression('relaxed', 0.4);
-    d.cut(V(bp.x + Math.sin(player.yaw + 0.6) * 1.0, bp.y + 1.3, bp.z + Math.cos(player.yaw + 0.6) * 1.0), ben.boneWorld('leftHand', new THREE.Vector3()), 35);
+    d.watchShot(this.g.omnitrix, V(Math.sin(player.yaw + 0.6), 0, Math.cos(player.yaw + 0.6)), { dist: 0.85 });
     await d.say('Ben', "Well… it IS kinda cool-looking. I wonder what this button does…", ben);
     pod.setOpen(0.35); if (this.podCol) this.podCol.r = 1.0;
     ben.setPose(null); ben.clearExpression();
@@ -453,7 +457,7 @@ export class Story {
     omnitrix.setHolo(g.holoTex?.heatblast); omnitrix.setState('active');
     audio.beep(990, 0.12, 0.1, 'sine'); audio.beep(1480, 0.18, 0.08, 'sine');
     await d.wait(0.5);
-    d.cut(ben.boneWorld('leftHand', new THREE.Vector3()).addScaledVector(fwd, 0.55).add(V(0, 0.18, 0)), ben.boneWorld('leftHand', new THREE.Vector3()).add(V(0, 0.06, 0)), 32);
+    d.watchShot(omnitrix, fwd);
     await d.say('Ben', 'Whoa… a hologram? Who are you supposed to be?', ben, { auto: 700 });
     ben.setPose('slapWatch');
     d.cut(bp.clone().addScaledVector(fwd, 2.4).add(V(0.5, 1.0, 0)), bp.clone().setY(bp.y + 1.1), 42);

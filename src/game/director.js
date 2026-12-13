@@ -8,6 +8,7 @@ const ease = {
 };
 
 // Frame-driven cutscene helper. All waits advance with game time and collapse instantly while skipping.
+const _up = new THREE.Vector3();
 export class Director {
   constructor(rig, ui, input) {
     this.rig = rig; this.ui = ui; this.input = input;
@@ -70,6 +71,27 @@ export class Director {
 
   /** A new shot replaces any camera move still running (so a late orbit can't drag the camera off the cut). */
   _stopCamera() { this.tweens = this.tweens.filter((tw) => { if (tw.cam) { tw.resolve(); return false; } return true; }); }
+
+  /**
+   * Close-up that keeps the Omnitrix dial in frame while the arm moves (until the next cut): the camera sits off the
+   * dial's face, a little towards the viewer side `fwd`, and follows the wrist smoothly.
+   */
+  watchShot(omnitrix, fwd, { dist = 0.6, fov = 34, lift = 0.05 } = {}) {
+    this._stopCamera();
+    const W = new THREE.Vector3(), n = new THREE.Vector3(), P = new THREE.Vector3(), q = new THREE.Quaternion();
+    const aim = () => {
+      omnitrix.body.getWorldPosition(W); omnitrix.body.getWorldQuaternion(q);
+      n.set(0, 1, 0).applyQuaternion(q);                        // dial face normal
+      P.copy(n).multiplyScalar(0.7).addScaledVector(fwd, 0.55).add(_up.set(0, 0.25, 0)).normalize();
+      return P.multiplyScalar(dist).add(W);
+    };
+    this.rig.cine.pos.copy(aim()); this.rig.cine.look.copy(W).y += lift; this.rig.cine.fov = fov;
+    this.rig.camera.fov = fov; this.rig.camera.updateProjectionMatrix();
+    this.tweens.push({ t: 0, dur: 60, cam: true, ease: ease.linear || ((k) => k), resolve: () => {}, fn: () => {
+      const dt = Math.min(0.1, this.lastDt || 1 / 60), k = 1 - Math.exp(-dt * 7);
+      this.rig.cine.pos.lerp(aim(), k); this.rig.cine.look.lerp(_up.copy(W).setY(W.y + lift), k);
+    } });
+  }
 
   /** Instant camera cut. */
   cut(pos, look, fov = 50) {
