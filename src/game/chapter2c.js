@@ -7,6 +7,7 @@ import { every, clearCut, transformTo, timeoutBack, tick, Debris } from './chapt
 import { npcWalk } from './chapter2.js';
 import { CRASH, CRASH_RADIUS } from '../world/layout.js';
 import { glowTexture } from './space.js';
+import { SpeedTrail } from '../fx/trail.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const BULLY = new THREE.Vector2(-21, -43); // on the trail, between the camp and the crater
@@ -125,8 +126,10 @@ export async function bullies(story, fx) {
   let prev = 0;
   d.cut(V(cx + 7.5, cy + 3.4, cz + 7.5), V(cx, cy + 1.0, cz), 52);
   audio.play('whoosh', { volume: 0.7, rate: 1.1 });
+  const blur = new SpeedTrail(g.world.scene, { points: 64, life: 0.55 });
   await d.tween(DUR, (k) => {
     const dtk = Math.max(1e-3, director_dt(d));
+    blur.update(dtk, player.pos, k > 0.04);
     const e = (k < 0.15 ? (k * k) / 0.3 : k - 0.075) / 0.925;   // quick launch, then full speed
     const ang = a0 + e * LAPS * Math.PI * 2, r = R0 + Math.sin(k * Math.PI * 6) * 0.25;
     player.pos.set(cx + Math.sin(ang) * r, 0, cz + Math.cos(ang) * r); player.pos.y = H(player.pos.x, player.pos.z);
@@ -146,6 +149,7 @@ export async function bullies(story, fx) {
   // he skids to a stop a few metres out, facing them
   { const ang = a0 + LAPS * Math.PI * 2; player.pos.set(cx + Math.sin(ang) * 5.5, 0, cz + Math.cos(ang) * 5.5); player.pos.y = H(player.pos.x, player.pos.z);
     player.yaw = Math.atan2(cx - player.pos.x, cz - player.pos.z); player.scriptSpeed = null; player.curSpeed = 0; player.vel?.set?.(0, 0, 0); player._sync(); }
+  { const fade = (dt) => { blur.update(dt, player.pos, false); if (!blur.mesh.visible) { g.updaters.delete(fade); blur.dispose(); } }; g.updaters.add(fade); }
   d.end();
   // ---- the whirlwind drops them
   d.begin({ skippable: false });

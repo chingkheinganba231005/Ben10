@@ -449,9 +449,11 @@ async function xlr8Test(story, fx) {
   ui.objective(`XLR8: race through the rings (0/${rings.length})`);
   setTimeout(() => story.bark('XLR8', "Rings? Pfft. Let's see how fast this guy goes!", player.char), 300);
   let trail = 0;
+  const blur = new (await import('../fx/trail.js')).SpeedTrail(world.scene);
   await every(story, (dt) => {
     tick(story, fx, dt);
     const sp = player.curSpeed;
+    blur.update(dt, player.pos, sp > 9);
     // speed streaks and a wind roar that rises with speed
     if (sp > 8) { trail += dt * sp * 2; while (trail > 1) { trail--; particles.burst(player.pos.clone().setY(player.pos.y + 0.3 + Math.random() * 1.2), 1, [0.4, 1.6, 3.2], 0.3, 0.35, 0.09, 0); } }
     if (sp > 14 && Math.random() < dt * 3) rig.shake(0.08);
@@ -474,6 +476,7 @@ async function xlr8Test(story, fx) {
     return { prompt: !started ? ['sprint', g.input.device === 'touch' ? 'Turn on Sprint to run at super speed' : 'Hold to run at super speed'] : null };
   });
   for (const r of rings) world.scene.remove(r.m);
+  blur.dispose();
   ui.setMarker(null);
   ui.objective(null);
   ui.toast(`${timer.toFixed(1)} seconds!`);
