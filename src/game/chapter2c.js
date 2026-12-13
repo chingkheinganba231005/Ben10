@@ -391,6 +391,8 @@ function clearDir(g, p, base, len, avoid = []) {
 }
 
 export async function heroChoice(story, wrecks) {
+  // start loading Chapter 3 now, during the talk, so the city is ready when this chapter ends
+  import('./chapter3.js').then((m) => m.preload(story.g)).catch((e) => console.warn('ch3 preload', e));
   const g = story.g, { director: d, ui, player, audio, max, gwen, rig } = g; const H = story.H;
   const ben = player.char, bp = player.pos.clone();
   const wp = (wrecks || []).map((w) => w.pos.clone());
@@ -468,7 +470,8 @@ export async function heroChoice(story, wrecks) {
   d.cut(cen.clone().addScaledVector(side, 6.5).addScaledVector(campDir, -1.5).setY(cen.y + 1.6), cen.clone().setY(cen.y + 1.0), 44);
   d.move(cen.clone().addScaledVector(side, 8.5).addScaledVector(campDir, -3).setY(cen.y + 4.5), cen.clone().setY(cen.y + 1.0), 6, { fov: 46 });
   ui.caption('END OF CHAPTER 2', 'Ben has chosen to use the Omnitrix to help others', 0);
-  await d.wait(4.5);
+  await d.wait(3.4);
+  await ui.fade(1, 1100); // straight to black: Chapter 3 follows, no free-roam gap
   ui.hideCaption();
   for (const c of [ben, max, gwen]) { c.clearExpression(); c.lookAt(null); c.setPose(null); }
   d.end();

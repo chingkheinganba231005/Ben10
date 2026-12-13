@@ -1036,6 +1036,8 @@ const CROSS_IK = {
 };
 // seated, holding a roasting stick out over the fire: fist in front of the knee, elbow out and resting low
 const STICK_IK = { held: true, at: [-1.25, -0.72, 2.6], elbow: [-1.7, -0.8, -0.1], shoulder: 0.06 };
+// seated, the free hand resting on top of the knee: palm down, fingers draped forward over the kneecap
+const KNEE_IK = { at: [1.05, -0.86, 2.35], elbow: [1.8, -0.6, 0.2], F: [0.1, -0.55, 1], N: [0, -1, 0.35], shoulder: 0.06 };
 const POSES = {
   crossArms: { clip: 'Idle_FoldArms_Loop', ik: CROSS_IK, hands: { left: 'tuck', right: 'wrap' } },
   bored: { clip: 'Idle_FoldArms_Loop', ik: CROSS_IK, hands: { left: 'tuck', right: 'wrap' }, proc: () => ({ head: [0.1, 0.2, 0.08] }) },
@@ -1084,7 +1086,7 @@ const POSES = {
     proc: (t) => ({ spine: [0.1, 0, 0], head: [0.2, Math.sin(t * 0.6) * 0.08, 0] }),
     vary: [{ clip: 'Sitting_Idle_Loop', dur: 4 }, { clip: 'Sitting_Talking_Loop', dur: 4.5 }] },
   // Grandpa Max at the campfire: sitting on a camp stool roasting sausages on a stick, all motion capture.
-  cook: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true, gap: [3, 7], ik: { right: STICK_IK }, vary: [
+  cook: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true, gap: [3, 7], ik: { right: STICK_IK, left: KNEE_IK }, vary: [
     { clip: 'Sitting_Talking_Loop', dur: 5.5, w: 2 },                                     // chats / hums to himself
     { clip: 'Sitting_Idle_Loop', dur: 5, w: 2, proc: (t) => { const k = Math.sin(Math.min(1, t / 5) * Math.PI); // leans in to check the sausages
       return { spine: [0.22 * k, 0, 0], chest: [0.1 * k, 0, 0], head: [0.18 * k, 0, 0] }; } },
@@ -1092,7 +1094,7 @@ const POSES = {
     { clip: 'Sitting_Idle_Loop', dur: 4, w: 1.2, proc: (t) => ({ neck: [0, Math.sin(t * 1.1) * 0.3, 0], head: [-0.05, Math.sin(t * 1.1) * 0.35, 0] }) }, // looks around the camp
   ] },
   // seated, mid-conversation
-  campTalk: { clip: 'Sitting_Talking_Loop', sit: true, keepArms: true, ik: { right: STICK_IK }, gap: [2, 5], vary: [{ clip: 'Sitting_Idle_Loop', dur: 2.5 }, { clip: 'Sitting_Talking_Loop', start: 3.1, dur: 3.5 }] },
+  campTalk: { clip: 'Sitting_Talking_Loop', sit: true, keepArms: true, ik: { right: STICK_IK, left: KNEE_IK }, gap: [2, 5], vary: [{ clip: 'Sitting_Idle_Loop', dur: 2.5 }, { clip: 'Sitting_Talking_Loop', start: 3.1, dur: 3.5 }] },
   hero: { clip: 'Spell_Simple_Idle_Loop' },
   kneel: { clip: 'Fixing_Kneeling', rate: 0.6 },
 };

@@ -68,7 +68,15 @@ const face = (c, p) => { c.root.rotation.y = Math.atan2(p.x - c.root.position.x,
 export async function chapter3(story, from = null) {
   const g = story.g;
   g.ui.objective(null);
-  const S = await preload(g);
+  const pending = preload(g);
+  let ready = false; pending.then(() => { ready = true; }, () => {});
+  await new Promise((r) => setTimeout(r, 50));
+  if (!ready) { // still loading: say so on the black screen instead of a silent pause
+    await g.ui.fade(1, 400);
+    g.ui.caption('CHAPTER 3', 'Loading Washington B.C.…', 0);
+  }
+  const S = await pending;
+  if (!ready) g.ui.hideCaption();
   story.state = 'ch3'; story.ch3 = S;
   const fx = { debris: new Debris(g.world.scene, g.world.terrain) };
   g.updaters.add((dt) => fx.debris.update(dt));
@@ -113,6 +121,8 @@ async function arrive(story, S) {
   const g = story.g, { director: d, ui, audio, gwen, max, player } = g, H = story.H;
   await ui.fade(1, 900);
   await setupCity(story, S);
+  g.compileAll?.(); // compile the city's shaders while the screen is black, not mid-shot
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   d.begin();
   audio.stopMusic();
   const fire = S.city.spots.fire;
