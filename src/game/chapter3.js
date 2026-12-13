@@ -39,9 +39,18 @@ export function preload(g) {
       g.scene.add(c.root); c.root.visible = false; g.player.addForm(n, c);
       try { (g.holoTex ||= {})[n] = makeHoloTexture(g.renderer, c.root); } catch (e) { console.warn('holo', e); }
     }
-    // the T-rex starts as a museum cast: ivory, frozen
-    trex.model.traverse((o) => { if (o.isMesh) { o.userData.live = o.material; o.userData.fossil = new THREE.MeshStandardMaterial({ map: o.material.map, color: 0xd9cfb6, roughness: 0.9 }); } });
-    return { city, animo, dad, kid, frog, bird, trex };
+    // the museum's mounted fossil skeleton (the exhibit Animo brings to life); stands on the hall's plinth
+    const sk = (await g.assets.gltf.loadAsync('./assets/characters/allosaurus_skeleton.glb')).scene;
+    sk.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; o.material.color?.setHex(0xcbb894); o.material.roughness = 0.92; o.material.metalness = 0; } });
+    const skel = new THREE.Group(); skel.add(sk);
+    sk.updateMatrixWorld(true);
+    const bb = new THREE.Box3().setFromObject(sk, true), sz = bb.getSize(new THREE.Vector3());
+    const k = 9.2 / Math.max(sz.x, sz.z); sk.scale.multiplyScalar(k);
+    sk.position.set(-(bb.min.x + bb.max.x) / 2 * k, -bb.min.y * k, -(bb.min.z + bb.max.z) / 2 * k);
+    if (sz.x > sz.z) skel.rotation.y = Math.PI / 2;
+    skel.visible = false; g.scene.add(skel);
+    trex.model.traverse((o) => { if (o.isMesh) o.userData.live = o.material; });
+    return (g.ch3S = { city, animo, dad, kid, frog, bird, trex, skel });
   })();
   return _p;
 }
@@ -52,7 +61,6 @@ function recolor(c, re, hex) {
     for (const m of [].concat(o.material)) if (re.test(m.name)) { m.color?.setHex(hex); m.shadeColorFactor?.setHex(hex).multiplyScalar(0.55); m.needsUpdate = true; }
   });
 }
-function fossil(trex, on) { trex.model.traverse((o) => { if (o.isMesh && o.userData.live) o.material = on ? o.userData.fossil : o.userData.live; }); trex.frozen = on; }
 function place(c, x, lz, yaw = 0, H) { c.root.position.set(x, H(x, Z(lz)), Z(lz)); c.root.rotation.y = yaw; c.root.visible = true; }
 const face = (c, p) => { c.root.rotation.y = Math.atan2(p.x - c.root.position.x, p.z - c.root.position.z); };
 
@@ -393,7 +401,11 @@ async function museum(story, S, fx) {
   await d.wait(3.2);
   // inside the hall
   await ui.fade(1, 600);
-  trex.root.position.set(O.x - 2.5, 0, O.z - 14); trex.root.rotation.y = 0; trex.root.visible = true; trex.speed = 0; fossil(trex, true);
+  // the exhibit: the mounted skeleton on its plinth, rope barrier round it; the living T-rex waits hidden
+  trex.root.position.set(O.x - 2.5, 0, O.z - 14); trex.root.rotation.y = 0; trex.root.visible = false; trex.speed = 0; trex.frozen = true;
+  S.skel.position.set(O.x - 2.5, S.city.plinthTop || 0.15, O.z - 14); S.skel.rotation.y = S.skelYaw ?? S.skel.rotation.y; S.skel.visible = true;
+  if (S.city.exhibit) S.city.exhibit.visible = true;
+  world.fog.density = 0.0012; world.fog.color.set(0x8c7c68);   // indoors: no street haze
   player.placeAt(O.x + 1, O.z + 8, Math.PI);
   place(gwen, O.x - 0.6, O.z - CITY_Z + 9, Math.PI, H); place(max, O.x + 2.4, O.z - CITY_Z + 9.6, Math.PI, H);
   animo.root.visible = true; animo.setPose(null); animo.root.position.set(O.x + 3, 0, O.z - 9); animo.root.rotation.y = -2.3;
@@ -414,7 +426,9 @@ async function museum(story, S, fx) {
   d.cut(V(O.x + 8, 3.5, O.z - 2), V(O.x - 2.5, 4, O.z - 14), 48);
   audio.omnitrixTransform();
   await d.tween(1.4, (k) => { L.intensity = 60 * k; particles.energy(trex.root.position.clone().setY(3 + Math.random() * 3), [0.8, 3, 0.6], 8, 1.2, 4); }, 'in');
-  ui.flash(1, 700, '#c8ffb0'); fossil(trex, false); L.intensity = 0;
+  ui.flash(1, 700, '#c8ffb0'); L.intensity = 0;
+  S.skel.visible = false; trex.root.visible = true; trex.frozen = false;      // bones become a living tyrant
+  if (S.city.exhibitRopes) S.city.exhibitRopes.visible = false;                // it tramples the rope barrier
   trex.roar(); audio.play('roar', { volume: 1, rate: 0.55 }); rig.shake(0.9); g.input.rumble(1, 900);
   await d.wait(2.4);
   animo.setPose(null);
@@ -545,7 +559,7 @@ async function birdChase(story, S, fx) {
     S.carry = () => { const t = bird.talons(V(0, 0, 0)); gwen.root.position.set(t.x, t.y - 1.45, t.z); gwen.root.rotation.y = bird.root.rotation.y; };
     g.updaters.add(S.carry); gwen.root.visible = true; gwen.setPose('shock');
   }
-  world.setDay(0.45); world.fog.density = 0.005;
+  world.setDay(0.45); world.fog.density = 0.005; world.fog.color.set(0x7f8aa0);
   // out on the museum steps
   player.setForm('ben'); player.placeAt(0, Z(163), Math.PI);
   ui.objective('Use the Omnitrix');
