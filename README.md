@@ -112,7 +112,7 @@ Any `.vrm` (for example one made in the free **VRoid Studio**) can also be dropp
 ### Animation library
 Besides the 41 core Quaternius clips, the game ships 1,338 motion-capture clips (about 3.6 hours, 262 of them seamless loops) that are downloaded one clip at a time, only when needed:
 emotional walks and runs (sad, angry, proud, tired, old …), turns, sidesteps, sneaking, jumps, climbing, swimming strokes,
-boxing and martial arts, dodges, hit reactions, falls and get-ups, waves, bows, pointing and other acting gestures.
+punches, kicks and boxing, swordplay, ducks and dodges, limps and stumbles, falls and get-ups, waves, bows, shrugs and other acting gestures.
 
 - **Browse them:** run `npm run dev` and open `http://localhost:5173/animlab.html` (on the deployed site: `/animlab.html`).
   Pick a clip, see it on Ben, Gwen or Grandpa Max, and copy its name.
