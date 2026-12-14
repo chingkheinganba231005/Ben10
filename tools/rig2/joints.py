@@ -141,7 +141,7 @@ def hand_joints(m, mask, wrist, elbow, side, cfg, report):
                 if rx != ry: par[rx] = ry
         g = {}
         for v in sel: g.setdefault(f(weld[v]), []).append(v)
-        return [np.array(x) for x in g.values() if len(np.unique(weld[np.array(x)])) >= 8]
+        return [np.array(x) for x in g.values() if len(np.unique(weld[np.array(x)])) >= cfg.get('min_branch_verts', 8)]
 
     # the hand's main direction: wrist -> farthest region (fingertips)
     tip_region = idx[t[idx] > np.percentile(t[idx], 97)]
@@ -154,26 +154,59 @@ def hand_joints(m, mask, wrist, elbow, side, cfg, report):
     # usually deeper than the index's).
     cuts = np.linspace(0.96, 0.05, 140) * L
     seeds = None
+    hint = cfg.get('thumb_tip')  # a short thumb lying close to the palm never stands alone: give its tip (left hand)
+    if hint is not None:
+        # the four fingers: the deepest cut that still shows four separate ones
+        four = None
+        for s in cuts:
+            cs = [c for c in components(idx[tu[idx] > s]) if len(c) >= cfg.get('finger_min_verts', 20)]
+            if len(cs) == 4: four = cs
+            elif len(cs) < 4 and four is not None: break
+        assert four is not None, f'{side}: never found four separate fingers'
+        seeds = [c[np.argmax(tu[c])] for c in four]
+    else:
+        for s in cuts:
+            cs = components(idx[tu[idx] > s])
+            if len(cs) == 5:
+                tips = [c[np.argmax(tu[c])] for c in cs]
+                k_thumb = int(np.argmin([tu[t_] for t_ in tips]))
+                seeds = [tips[k] for k in range(5) if k != k_thumb] + [tips[k_thumb]]
+                break
+        assert seeds is not None, f'{side}: never found five separate digits'
+    nd = len(seeds)
+    branch = [None] * nd; open_ = [True] * nd
     for s in cuts:
         cs = components(idx[tu[idx] > s])
-        if len(cs) == 5:
-            tips = [c[np.argmax(tu[c])] for c in cs]
-            k_thumb = int(np.argmin([tu[t_] for t_ in tips]))
-            seeds = [tips[k] for k in range(5) if k != k_thumb] + [tips[k_thumb]]
-            break
-    assert seeds is not None, f'{side}: never found five separate digits'
-    branch = [None] * 5; open_ = [True] * 5
-    for s in cuts:
-        cs = components(idx[tu[idx] > s])
-        for k in range(5):
+        for k in range(nd):
             if not open_[k]: continue
             c = next((c for c in cs if seeds[k] in set(c.tolist())), None)
             if c is None: continue
             cset = set(c.tolist())
-            if any(seeds[j] in cset for j in range(5) if j != k) or len(c) > 0.45 * len(idx): open_[k] = False; continue
+            if any(seeds[j] in cset for j in range(nd) if j != k) or len(c) > 0.45 * len(idx): open_[k] = False; continue
             branch[k] = c
         if not any(open_): break
-    fcs = branch[:4]; thumb = branch[4]
+    fcs = branch[:4]
+    if hint is not None:
+        # the thumb: the part of the hand outside the fingers that sticks out towards the hinted tip; swept from the
+        # tip inwards along its own direction until it widens into the palm (its web)
+        fin = np.zeros(len(V), bool)
+        for c in fcs: fin[c] = True
+        rest = idx[~fin[idx]]
+        ht = np.array(hint, float) * np.array([sg, 1, 1])
+        seed = rest[np.argmin(np.linalg.norm(V[rest] - ht, axis=1))]
+        ut = unit(V[seed] - (wrist + u * cfg.get('thumb_base_along', 0.15) * L))
+        pt = (V - wrist) @ ut
+        thumb, prev = None, 0
+        stop = pt[seed] - cfg['thumb_len'] * m.H / 1.36 if 'thumb_len' in cfg else pt[rest].min()  # where its web is, if known
+        for s in np.linspace(pt[seed], stop, 200):
+            cs = components(rest[pt[rest] > s])
+            c = next((c for c in cs if seed in set(c.tolist())), None)
+            if c is None: continue
+            if len(c) > 30 and len(c) > cfg.get('thumb_growth', 1.5) * prev + 10: break
+            thumb, prev = c, len(c)
+        assert thumb is not None, f'{side}: thumb not found at the hinted tip'
+    else:
+        thumb = branch[4]
     sf = float(min(tu[c].min() for c in fcs))
     # lateral axis: from the little finger towards the index (thumb side)
     cen = [V[c].mean(0) for c in fcs]
@@ -239,6 +272,12 @@ def hand_joints(m, mask, wrist, elbow, side, cfg, report):
         J[side + nm + 'Proximal'] = mcp; J[side + nm + 'Intermediate'] = pip; J[side + nm + 'Distal'] = dip; J[side + nm + 'Tip'] = tip_c
         report[side + nm] = {'visible': round(float(vis), 4), 'total': round(float(total), 4)}
     # ---- thumb
+    tj = cfg.get('thumb_joints')  # (left hand) given outright when the thumb is a short stub the sweep cannot follow
+    if tj:
+        sx = np.array([sg, 1, 1.0])
+        for k, nm in (('cmc', 'Metacarpal'), ('mcp', 'Proximal'), ('ip', 'Distal'), ('tip', 'Tip')): J[side + 'Thumb' + nm] = np.array(tj[k], float) * sx
+        report[side + 'Thumb'] = {'given': True}
+        return J, (u, v_ax, n)
     P = V[thumb]
     dW = np.linalg.norm(P - wrist, axis=1)
     tip = P[np.argmax(dW)]

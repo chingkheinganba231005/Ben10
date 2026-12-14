@@ -137,10 +137,11 @@ def shoe_ankle(S_feet, ankle0, probe):
     return np.array([r[1][0], ankle0[1], r[1][2]])
 
 
-def torso(S, J, report, H):
+def torso(S, J, report, H, armpit=None):
     """centroids of horizontal torso sections; arms clipped off above the armpit"""
     ys = np.arange(J['hips'][1] - 0.02 * H, J['neck'][1] + 0.08 * H, 0.0025 * H)
-    rows = []; half = None; clip = None; armpit = None
+    rows = []; half = None; clip = None; armpit_y = None
+    if armpit is not None: clip, armpit_y = armpit  # given by the config when a wide shirt hides the armpit from the rule below
     for y in ys:
         g = np.array([0, y, (J['spine'][2] + J['chest'][2]) / 2])
         slab = None if clip is None else (np.array([1.0, 0, 0]), -clip, clip)
@@ -150,7 +151,7 @@ def torso(S, J, report, H):
         hw = np.abs(P[:, 0]).max()
         if clip is None and half is not None and hw > half * 1.3 and y > J['spine'][1]:
             # the arms joined the section: clip from here on at the torso's width just below
-            clip = half; armpit = y
+            clip = half; armpit_y = y
             r = section_at(S, g, [0, 1, 0], g, slab=(np.array([1.0, 0, 0]), -clip, clip))
             if r is None: rows.append((y, None, None)); continue
             A, c, rr, P = r
@@ -159,7 +160,7 @@ def torso(S, J, report, H):
         rows.append((y, A, c))
         report.setdefault('_points', []).append(c.tolist())
     report['torso_clip_halfwidth'] = None if clip is None else round(float(clip), 4)
-    report['armpit_y'] = None if armpit is None else round(float(armpit), 4)
+    report['armpit_y'] = None if armpit_y is None else round(float(armpit_y), 4)
 
     def at(y):
         best = min((abs(r[0] - y), r) for r in rows if r[1] is not None)[1]
@@ -193,7 +194,7 @@ def fit(m, sel, J, cfg, report):
     S_all = Sections(m.V, m.F, m.weld, limbs)
     S_legs = Sections(m.V, m.F, m.weld, m.mask(sel['body'] + sel.get('legs', [])))  # the shoes belong to the foot
     fc = cfg.get('fit', {})
-    T = torso(S_all, J, report, H)
+    T = torso(S_all, J, report, H, (fc['armpit_x'], fc['armpit_y']) if 'armpit_x' in fc else None)
     J.update(T)
     res = {}; dirs = {}
     S_feet = Sections(m.V, m.F, m.weld, m.mask(sel['feet'])) if sel.get('feet') else None
@@ -201,7 +202,7 @@ def fit(m, sel, J, cfg, report):
         a = limb(S_body, [J[s + 'UpperArm'], J[s + 'LowerArm'], J[s + 'Hand']], 'shoulder', H, report, s + '_arm')
         ank = shoe_ankle(S_feet, J[s + 'Foot'], fc.get('ankle_probe', 0.022 * H)) if S_feet is not None and fc.get('ankle_from_shoe', True) else None
         l = limb(S_legs, [J[s + 'UpperLeg'], J[s + 'LowerLeg'], J[s + 'Foot']], 'hip', H, report, s + '_leg',
-                 hip_y=J[s + 'UpperLeg'][1], end_point=ank)
+                 hip_y=fc.get('hip_y', J[s + 'UpperLeg'][1]), end_point=ank)
         res[s] = {'UpperArm': a[0], 'LowerArm': a[1], 'Hand': a[2], 'UpperLeg': l[0], 'LowerLeg': l[1], 'Foot': l[2]}
         dirs[s] = a[4]
     # symmetric: average each joint with its mirror image
