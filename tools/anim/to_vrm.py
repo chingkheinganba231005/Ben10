@@ -161,7 +161,7 @@ class Skeleton:
 
 # Natural upright posture (sagittal pitch in degrees, + forward), measured on the Bandai Namco and Quaternius clips:
 # pelvis tilt, then each spine link relative to the one below it
-POSTURE = {'hips': -5.0, 'spine': 8.0, 'chest': 4.0, 'upperChest': 0.0, 'neck': -5.0}
+POSTURE = {'hips': -5.0, 'spine': 8.0, 'chest': 4.0, 'upperChest': 0.0, 'neck': -5.0, 'head': -6.0}
 X_AXIS = np.array([1.0, 0, 0])
 
 
@@ -182,7 +182,7 @@ def calibrate_posture(sk, motions, target=POSTURE):
     The neutral frame is often a T-pose stance with the chest pushed out; taken as straight, every other frame then
     shows the pelvis tipped back and the belly caved in. For each spine bone in turn, the median forward lean over
     upright frames (torso within 25 degrees of vertical) is moved onto the natural posture above."""
-    for b in ('hips', 'spine', 'chest', 'upperChest', 'neck'):
+    for b in ('hips', 'spine', 'chest', 'upperChest', 'neck', 'head'):
         if b not in sk.WT: continue
         vals = []
         for m in motions:
