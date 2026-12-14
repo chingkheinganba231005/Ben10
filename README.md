@@ -110,7 +110,7 @@ python3 tools/rig/tovrm.py out.glb public/assets/characters/name.vrm "Name"
 Any `.vrm` (for example one made in the free **VRoid Studio**) can also be dropped into `public/assets/characters/`; the file names and per-character settings are in `src/main.js`.
 
 ### Animation library
-Besides the 41 core Quaternius clips, the game ships 1,338 motion-capture clips (about 3.7 hours, 262 of them seamless loops) that are downloaded one clip at a time, only when needed:
+Besides the 41 core Quaternius clips, the game ships 1,338 motion-capture clips (about 3.6 hours, 262 of them seamless loops) that are downloaded one clip at a time, only when needed:
 emotional walks and runs (sad, angry, proud, tired, old …), turns, sidesteps, sneaking, jumps, climbing, swimming strokes,
 boxing and martial arts, dodges, hit reactions, falls and get-ups, waves, bows, pointing and other acting gestures.
 
