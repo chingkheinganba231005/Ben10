@@ -62,7 +62,6 @@ label.t input{width:18px;height:18px;accent-color:var(--acc)}
 @media(max-width:900px){main{grid-template-columns:minmax(0,1fr);height:auto}#stage{height:62vh;min-height:360px}aside{border-left:0}#list{max-height:60vh}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
 </head>
 <body>
 <header><h1>Ben <b>rig test</b></h1><p>New rig: every bone through the middle of the body part it moves · 59 bones · nothing here changes the game</p></header>
@@ -104,7 +103,7 @@ label.t input{width:18px;height:18px;accent-color:var(--acc)}
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { AnimLibrary, AnimRig, Pose } from './anim.js';
+import { AnimLibrary, AnimRig, Pose } from '../src/characters/anim.js';
 {
 const $ = (id) => document.getElementById(id);
 const store = { get(k, d) { try { const v = localStorage.getItem('riglab.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -154,31 +153,12 @@ async function fetchProgress(url, label, part, of) {
   return out.buffer;
 }
 
-// The artifact host serves no .bin or .glb files, so the binaries ship as base64 text next to them (name + '.b64.txt').
-// Requests for a .bin go to that text and come back whole (status 200), which anim.js already handles.
-const fromB64 = (s) => {
-  if (Uint8Array.fromBase64) return Uint8Array.fromBase64(s);
-  const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u;
-};
-const rawFetch = window.fetch.bind(window), inFlight = new Map();
-window.fetch = (input, init) => {
-  const url = typeof input === 'string' ? input : input.url;
-  if (!/\.bin$/.test(url.split('?')[0])) return rawFetch(input, init);
-  if (!inFlight.has(url)) {
-    inFlight.set(url, rawFetch(url + '.b64.txt').then(async (r) => {
-      if (!r.ok) throw new Error(url + ': ' + r.status);
-      return fromB64((await r.text()).trim());
-    }).finally(() => inFlight.delete(url)));
-  }
-  return inFlight.get(url).then((u) => new Response(u, { status: 200 }));
-};
-
 main().catch((e) => { console.error(e); $('loadText').textContent = 'Could not load: ' + e.message; });
 
 async function main() {
-  const glbText = await fetchProgress('ben.glb.b64.txt', 'Loading Ben', 0, 2);
-  const glbBuf = fromB64(new TextDecoder().decode(glbText).trim()).buffer;
-  const [rig, lib] = await Promise.all([fetch('ben_rig.json').then((r) => r.json()), AnimLibrary.load('./anim/')]);
+  // ben.glb and ben_rig.json live in public/rigtest/ (made by tools/rig2/export_glb.py); clips are the game's own
+  const glbBuf = await fetchProgress('./ben.glb', 'Loading Ben', 0, 2);
+  const [rig, lib] = await Promise.all([fetch('./ben_rig.json').then((r) => r.json()), AnimLibrary.load('../assets/anim/')]);
   $('loadText').textContent = 'Setting up the rig…'; $('loadBar').style.width = '100%';
   const gltf = await new GLTFLoader().parseAsync(glbBuf, '');
   const model = gltf.scene; scene.add(model);
