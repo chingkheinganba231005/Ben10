@@ -79,7 +79,9 @@ BANDAI.update(_side({'Shoulder': ('Shoulder_{}', 'Shoulder_{}', 'UpperArm_{}'), 
 BANDAI_LANDMARKS = {'hips': 'Hips', 'legL': 'UpperLeg_L', 'legR': 'UpperLeg_R', 'armL': 'UpperArm_L', 'armR': 'UpperArm_R',
                     'ankleL': 'Foot_L', 'ankleR': 'Foot_R', 'handL': 'Hand_L', 'handR': 'Hand_R', 'head': 'Head'}
 
-CMU = {'hips': ('root', ['lfemur', 'rfemur'], 'root'), 'spine': ('lowerback', 'lowerback', 'lowerback_end'),
+# CMU's pelvis direction: hip joints to the base of the neck (the root sits behind the hip joints, so femurs -> root
+# tilts the pelvis back about 20 degrees in every clip)
+CMU = {'hips': ('root', ['lfemur', 'rfemur'], 'lowerneck'), 'spine': ('lowerback', 'lowerback', 'lowerback_end'),
        'chest': ('upperback', 'upperback', 'upperback_end'), 'upperChest': ('thorax', 'thorax', 'thorax_end'),
        'neck': ('lowerneck', 'lowerneck', 'upperneck_end'), 'head': ('head', 'head', 'head_end')}
 CMU.update(_side({'Shoulder': ('{}clavicle', '{}clavicle', '{}clavicle_end'), 'UpperArm': ('{}humerus', '{}humerus', '{}humerus_end'),
@@ -155,6 +157,42 @@ class Skeleton:
         drop = m.pos(lm['hips'], f)[1] - 0.5 * (m.pos(lm['ankleL'], f)[1] + m.pos(lm['ankleR'], f)[1])
         self.hipH = drop / LEG_FRAC
         self.ankleH = ANKLE_FRAC * self.hipH
+
+
+# Natural upright posture (sagittal pitch in degrees, + forward), measured on the Bandai Namco and Quaternius clips:
+# pelvis tilt, then each spine link relative to the one below it
+POSTURE = {'hips': -5.0, 'spine': 8.0, 'chest': 4.0, 'upperChest': 0.0, 'neck': -5.0}
+X_AXIS = np.array([1.0, 0, 0])
+
+
+def _pitch(Q, b):
+    """Forward lean (degrees) of bone b: the pelvis against the vertical, a spine bone against its parent."""
+    D = Q[:, BONES.index(b)]
+    if PARENT[b] is None:
+        up, f = qrot(D, np.array([0, 1.0, 0])), qrot(D, np.array([0, 0, 1.0]))
+        f[:, 1] = 0; f = _unit(f)
+        return np.degrees(np.arctan2(np.sum(up * f, -1), up[:, 1]))
+    v = qrot(qmul(qinv(Q[:, BONES.index(PARENT[b])]), D), np.array([0, 1.0, 0]))
+    return np.degrees(np.arctan2(v[:, 2], v[:, 1]))
+
+
+def calibrate_posture(sk, motions, target=POSTURE):
+    """Re-level the spine from the performer's typical upright frames instead of the single neutral frame.
+
+    The neutral frame is often a T-pose stance with the chest pushed out; taken as straight, every other frame then
+    shows the pelvis tipped back and the belly caved in. For each spine bone in turn, the median forward lean over
+    upright frames (torso within 25 degrees of vertical) is moved onto the natural posture above."""
+    for b in ('hips', 'spine', 'chest', 'upperChest', 'neck'):
+        if b not in sk.WT: continue
+        vals = []
+        for m in motions:
+            Q = retarget(m, sk)[0]
+            up = qrot(Q[:, BONES.index('upperChest')], np.array([0, 1.0, 0]))
+            ok = up[:, 1] > np.cos(np.radians(25))
+            if ok.sum() > 5: vals.append(_pitch(Q, b)[ok])
+        if not vals: continue
+        d = np.radians(float(np.median(np.concatenate(vals))) - target[b])
+        sk.WT[b] = qmul(np.concatenate([np.sin(d / 2) * X_AXIS, [np.cos(d / 2)]]), sk.WT[b])
 
 
 def retarget(m, sk, face_frames=None):

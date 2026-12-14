@@ -12,7 +12,7 @@ import glob, json, os, re, sys
 from collections import defaultdict
 import numpy as np
 from mocap import load_bvh, load_asf, load_amc, qmul, qinv, qnorm, qyaw, qrot
-from to_vrm import BONES, FINGER, PARENT, Skeleton, retarget, BANDAI, BANDAI_LANDMARKS, CMU, CMU_LANDMARKS, facing
+from to_vrm import BONES, FINGER, PARENT, Skeleton, retarget, calibrate_posture, BANDAI, BANDAI_LANDMARKS, CMU, CMU_LANDMARKS, facing
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else 'anim_src'
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(__file__), '..', '..', 'public', 'assets', 'anim')
@@ -230,6 +230,7 @@ def cmu():
                 except Exception as e: print('  skip', o['id'], e)
         if not ms: continue
         sk = Skeleton(CMU, CMU_LANDMARKS, list(ms.values()))
+        calibrate_posture(sk, list(ms.values())[:20])  # level the spine from the upright frames (see to_vrm)
         print(f'cmu {s:3d}: {len(ms):3d} takes, T-pose from {os.path.basename(sk.ref[0])} f{sk.ref[1]} (cost {sk.cost:.2f})')
         for o in trials:
             m = ms.get(o['id'])
