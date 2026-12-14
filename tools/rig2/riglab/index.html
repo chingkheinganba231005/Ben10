@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ben rig test</title>
+<meta name="claude:search" content="An animation test bench for a 3D cartoon boy character's new skeleton rig. Pick any of about 1,380 motion-capture clips (walks, runs, jumps, fights, gestures, climbs) or a test pose, play, pause and scrub it frame by frame, and orbit the camera or jump to close-ups of the hands, feet, shoulders and hips. A dark control panel sits beside a large 3D viewport with an optional skeleton overlay and X-ray view; like a game engine's animation preview or a rigging check tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f2,#0c100d);--panel:light-dark(#ffffff,#141a15);--line:light-dark(#d6dbd2,#27302a);--ink:light-dark(#121512,#eef3ec);--dim:light-dark(#525a52,#9aa59b);--acc:light-dark(#3f7d12,#8fd13f);--acc-ink:light-dark(#ffffff,#0c100d);--chip:light-dark(#eef1eb,#1c241e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+header{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+h1{font:700 26px/1.05 'Chakra Petch',Inter,sans-serif;margin:0}
+h1 b{color:var(--acc)}
+header p{margin:0;color:var(--dim);font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1fr) 370px;height:calc(100% - 56px)}
+#stage{position:relative;background:#59616b;min-height:420px}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;left:12px;right:12px;top:10px;display:flex;justify-content:space-between;gap:10px;pointer-events:none;color:#fff;text-shadow:0 1px 3px #000a}
+#hud b{font:700 19px/1.15 'Chakra Petch',Inter,sans-serif;display:block}
+#hud span{font-size:13px;opacity:.9}
+#frame{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+#cams{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+#cams button{background:#0d120ecc;color:#fff;border:1px solid #ffffff2a}
+#cams button.on{background:var(--acc);color:#0c100d;border-color:transparent}
+#load{position:absolute;inset:0;display:grid;place-content:center;gap:10px;color:#fff;text-align:center;background:#59616b}
+#load .bar{width:min(320px,70vw);height:6px;border-radius:3px;background:#ffffff33;overflow:hidden}
+#load .bar i{display:block;height:100%;width:0;background:#8fd13f}
+aside{border-left:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;overflow:hidden}
+.sec{padding:12px 14px;border-bottom:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,select,input[type=search]{font:inherit;font-size:15px;color:var(--ink);background:var(--chip);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 12px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button.big{background:var(--acc);color:var(--acc-ink);border-color:transparent;font-weight:600;min-width:86px}
+button.on{background:var(--acc);color:var(--acc-ink);border-color:transparent}
+input[type=search]{width:100%;font-size:16px;cursor:text}
+input[type=range]{width:100%;accent-color:var(--acc);height:32px}
+label.t{display:flex;align-items:center;gap:6px;min-height:40px;font-size:14px;cursor:pointer}
+label.t input{width:18px;height:18px;accent-color:var(--acc)}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;border-radius:0;background:none;font-weight:600;color:var(--dim);border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--acc);background:none}
+#cats{display:flex;gap:6px;overflow-x:auto;padding:10px 14px 2px;scrollbar-width:thin}
+#cats button{flex:none;min-height:34px;font-size:13px;padding:0 10px}
+#list{flex:1;overflow-y:auto;padding:6px 8px 12px}
+#list div{padding:8px 10px;border-radius:8px;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px}
+#list div:hover{background:var(--chip)}
+#list div.on{background:var(--acc);color:var(--acc-ink)}
+#list div.on small{color:inherit}
+#list strong{font-weight:600;overflow-wrap:anywhere}
+#list small{color:var(--dim);font-size:13px;grid-column:1/-1}
+#list em{font-style:normal;font-size:13px;color:inherit;opacity:.8;font-variant-numeric:tabular-nums}
+#poses{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px 14px;overflow-y:auto}
+#poses button{text-align:left;min-height:46px;line-height:1.2;padding:6px 10px}
+#meta{font-size:13px;color:var(--dim);margin-top:6px;overflow-wrap:anywhere}
+.note{font-size:13px;color:var(--dim);padding:10px 14px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);height:auto}#stage{height:62vh;min-height:360px}aside{border-left:0}#list{max-height:60vh}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+</head>
+<body>
+<header><h1>Ben <b>rig test</b></h1><p>New rig: every bone through the middle of the body part it moves · 59 bones · nothing here changes the game</p></header>
+<main>
+<section id="stage">
+  <canvas id="c" aria-label="3D view of Ben"></canvas>
+  <div id="hud"><div><b id="clipName">Loading…</b><span id="clipSub"></span></div><div id="frame"></div></div>
+  <div id="cams"></div>
+  <div id="load"><div id="loadText">Loading Ben…</div><div class="bar"><i id="loadBar"></i></div></div>
+</section>
+<aside>
+  <div class="sec">
+    <div class="row">
+      <button class="big" id="play">Pause</button>
+      <button id="back" aria-label="Previous frame">◀ 1</button>
+      <button id="fwd" aria-label="Next frame">1 ▶</button>
+      <select id="rate" aria-label="Playback speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option></select>
+    </div>
+    <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Time in clip">
+    <div id="meta"></div>
+  </div>
+  <div class="sec row">
+    <label class="t"><input type="checkbox" id="bones"> Skeleton</label>
+    <label class="t"><input type="checkbox" id="xray"> X-ray</label>
+    <label class="t"><input type="checkbox" id="follow" checked> Follow</label>
+    <select id="hands" aria-label="Fingers"><option value="clip">Fingers: as in game (45%)</option><option value="full">Fingers: full mocap (100%)</option><option value="relaxed">Fingers: relaxed</option><option value="straight">Fingers: straight</option><option value="fist">Fingers: fists</option><option value="point">Fingers: pointing</option></select>
+  </div>
+  <div class="tabs"><button class="on" data-tab="clips">Animations</button><button data-tab="poses">Test poses</button></div>
+  <div id="clipsTab" style="display:flex;flex-direction:column;flex:1;overflow:hidden">
+    <div class="sec" style="padding-bottom:0;border:0"><input type="search" id="q" placeholder="Search: walk, punch, sad, climb…" aria-label="Search animations"></div>
+    <div id="cats"></div>
+    <div id="list" role="listbox" aria-label="Animations"></div>
+  </div>
+  <div id="poses"></div>
+  <p class="note">Clips: Quaternius (CC0), Bandai Namco Research (CC BY-NC 4.0), CMU mocap. Keys: space plays or pauses, ← → step a frame.</p>
+</aside>
+</main>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { AnimLibrary, AnimRig, Pose } from './anim.js';
+{
+const $ = (id) => document.getElementById(id);
+const store = { get(k, d) { try { const v = localStorage.getItem('riglab.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('riglab.' + k, JSON.stringify(v)); } catch {} } };
+const SRC = { quaternius: 'Quaternius (CC0)', bandai1: 'Bandai Namco Research 1 (CC BY-NC 4.0)', bandai2: 'Bandai Namco Research 2 (CC BY-NC 4.0)', cmu: 'CMU mocap' };
+const Q = () => new THREE.Quaternion(), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const axisQ = (ax, deg) => Q().setFromAxisAngle(V(...ax).normalize(), deg * Math.PI / 180);
+
+// ------------------------------------------------------------------------------------------------ scene
+const canvas = $('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x59616b);
+const camera = new THREE.PerspectiveCamera(35, 1, 0.02, 60);
+camera.position.set(0, 0.8, 3.6);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0.7, 0); controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xeef3ff, 0x4a4538, 1.7));
+const sun = new THREE.DirectionalLight(0xfff4e6, 2.2);
+sun.position.set(2, 5, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -2, right: 2, top: 2.5, bottom: -1, near: 0.5, far: 15 });
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0xdfe8ff, 0.7); fill.position.set(-3, 2, -3); scene.add(fill);
+const ground = new THREE.Mesh(new THREE.CircleGeometry(6, 64), new THREE.MeshStandardMaterial({ color: 0x6d757e, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+const grid = new THREE.GridHelper(12, 48, 0x87909a, 0x7a838c); grid.position.y = 0.001; scene.add(grid);
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false); camera.aspect = r.width / Math.max(r.height, 1); camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(canvas.parentElement);
+
+async function fetchProgress(url, label, part, of) {
+  const r = await fetch(url); if (!r.ok) throw new Error(url + ': ' + r.status);
+  const total = +r.headers.get('Content-Length') || 0, reader = r.body.getReader(), chunks = []; let got = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    chunks.push(value); got += value.length;
+    $('loadText').textContent = `${label} ${(got / 1e6).toFixed(1)}${total ? ' / ' + (total / 1e6).toFixed(1) : ''} MB`;
+    $('loadBar').style.width = `${((part + (total ? got / total : 0.5)) / of) * 100}%`;
+  }
+  const out = new Uint8Array(got); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out.buffer;
+}
+
+main().catch((e) => { console.error(e); $('loadText').textContent = 'Could not load: ' + e.message; });
+
+async function main() {
+  const glbBuf = await fetchProgress('ben.glb', 'Loading Ben', 0, 2);
+  const [rig, lib] = await Promise.all([fetch('ben_rig.json').then((r) => r.json()), AnimLibrary.load('./anim/')]);
+  $('loadText').textContent = 'Setting up the rig…'; $('loadBar').style.width = '100%';
+  const gltf = await new GLTFLoader().parseAsync(glbBuf, '');
+  const model = gltf.scene; scene.add(model);
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; } });
+  model.updateMatrixWorld(true);
+
+  // ---------------------------------------------------------------------------------------------- rig
+  // pose rule (tools/rig2/tpose.py): each bone's world rotation from the bind pose S = D * R, where D is the
+  // animation's world delta from the canonical T-pose and R takes the bone from the bind pose to the T-pose
+  const bone = {}; model.traverse((o) => { if (o.isBone) bone[o.name] = o; });
+  const names = []; (function walk(o) { if (o.isBone && rig.R[o.name]) names.push(o.name); o.children.forEach(walk); })(model);
+  const info = {};
+  for (const n of names) {
+    const b = bone[n], p = b.parent;
+    info[n] = { b, O: b.getWorldQuaternion(Q()), R: Q().fromArray(rig.R[n]), pos: b.position.clone(), rest: b.quaternion.clone(),
+      parent: p && p.isBone && info[p.name] ? p.name : null, pw: p ? p.getWorldQuaternion(Q()) : Q() };
+  }
+  const H = rig.hips_height, J = (n) => V(...rig.joints[n]);
+  const TW = {}; for (const s of ['left', 'right']) TW[s] = J(s + 'Hand').sub(J(s + 'LowerArm')).normalize();
+  // a bone's direction in the T-pose (from its joint to its child's), for finger and thumb bend axes
+  const CHILD = {}; for (const n of names) if (info[n].parent && !/Twist|Half/.test(n)) CHILD[info[n].parent] ??= n;
+  for (const s of ['left', 'right']) for (const f of ['Index', 'Middle', 'Ring', 'Little', 'Thumb']) {
+    const last = s + f + 'Distal'; if (rig.joints[s + f + 'Tip']) CHILD[last] = s + f + 'Tip';
+  }
+  const tDir = (n) => {
+    const c = CHILD[n]; if (!c || !rig.joints[c]) return null;
+    return J(c).sub(J(n)).applyQuaternion(info[n].R).normalize();
+  };
+  // fingers bend towards the palm (the palm faces down in the T-pose): about dir x (-Y). The thumb's nail faces
+  // sideways, so its two outer joints flex parallel to the palm, towards the fingers (about dir x the hand's long
+  // axis); its base joint also swings it in front of the palm
+  const curlAxis = (n) => { const d = tDir(n); return d ? d.clone().cross(V(0, -1, 0)).normalize() : V(1, 0, 0); };
+  const acrossAxis = (n) => { const d = tDir(n); return d ? d.clone().cross(V(n.startsWith('left') ? 1 : -1, 0, 0)).normalize() : V(0, 1, 0); };
+
+  const full = {}, S = {}, W = {};
+  for (const n of names) { full[n] = Q(); S[n] = Q(); W[n] = Q(); }
+  const tmp = Q(), tmp2 = Q();
+  function applyPose(D, hOff) { // D: name -> world delta (missing: copy parent); hOff: hips offset (m)
+    for (const n of names) {
+      const p = info[n].parent;
+      full[n].copy(D[n] || (p ? full[p] : tmp.identity()));
+      S[n].multiplyQuaternions(full[n], info[n].R);
+    }
+    for (const s of ['left', 'right']) { // forearm twist helper: half the hand's twist about the forearm
+      const tw = s + 'LowerArmTwist'; if (!info[tw]) continue;
+      tmp.copy(S[s + 'LowerArm']).invert().multiply(S[s + 'Hand']);
+      const a = TW[s], proj = tmp.x * a.x + tmp.y * a.y + tmp.z * a.z, ang = 2 * Math.atan2(proj, tmp.w);
+      S[tw].copy(S[s + 'LowerArm']).multiply(tmp2.setFromAxisAngle(a, ang / 2));
+    }
+    for (const s of ['left', 'right']) { // hip helper: halfway between the pelvis and the thigh
+      const h = s + 'UpperLegHalf'; if (info[h]) S[h].slerpQuaternions(S.hips, S[s + 'UpperLeg'], 0.5);
+    }
+    for (const n of names) {
+      const I = info[n];
+      W[n].multiplyQuaternions(S[n], I.O);
+      I.b.quaternion.copy(I.parent ? W[I.parent] : I.pw).invert().multiply(W[n]);
+    }
+    info.hips.b.position.copy(info.hips.pos).add(hOff);
+  }
+
+  // fingers: local bends in the T-pose frame, chained down each finger
+  const FING = ['Index', 'Middle', 'Ring', 'Little'];
+  // degrees: finger base, middle, end joints; thumb base towards the palm, thumb base across, thumb middle, thumb end
+  const HANDS = { relaxed: [20, 25, 15, 10, 5, 10, 10], straight: [0, 0, 0, 0, 0, 0, 0], fist: [85, 100, 65, 62, -6, 44, 54], point: [85, 100, 65, 62, -6, 44, 54] };
+  function handLocals(mode) {
+    const L = {}, v = HANDS[mode];
+    for (const s of ['left', 'right']) {
+      FING.forEach((f) => ['Proximal', 'Intermediate', 'Distal'].forEach((k, i) => {
+        const n = s + f + k; L[n] = Q().setFromAxisAngle(curlAxis(n), (mode === 'point' && f === 'Index' ? 0 : v[i]) * Math.PI / 180);
+      }));
+      const r = (ax, d) => Q().setFromAxisAngle(ax, d * Math.PI / 180), m = s + 'ThumbMetacarpal';
+      L[m] = r(curlAxis(m), v[3]).multiply(r(acrossAxis(m), v[4]));
+      L[s + 'ThumbProximal'] = r(acrossAxis(s + 'ThumbProximal'), v[5]);
+      L[s + 'ThumbDistal'] = r(acrossAxis(s + 'ThumbDistal'), v[6]);
+    }
+    return L;
+  }
+  const HAND_L = Object.fromEntries(Object.keys(HANDS).map((m) => [m, handLocals(m)]));
+  const isFinger = (n) => /Thumb|Index|Middle|Ring|Little/.test(n);
+  function overrideHands(D, mode) {
+    if (mode === 'clip' || mode === 'full') return;
+    for (const n of names) if (isFinger(n) && HAND_L[mode][n]) D[n] = (D[info[n].parent] || full[info[n].parent]).clone().multiply(HAND_L[mode][n]);
+  }
+
+  // ---------------------------------------------------------------------------------------------- test poses
+  // local rotations in the T-pose frame (VRM axes: +X the character's left, +Y up, +Z forward), chained like a pose
+  const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1];
+  const down = { leftUpperArm: [[Z, -75]], rightUpperArm: [[Z, 75]] };
+  const POSES = [
+    ['bind', 'As modelled (bind pose)'],
+    ['tpose', 'T-pose', {}],
+    ['down', 'Arms down', { ...down }, 'relaxed'],
+    ['up', 'Arms up', { leftUpperArm: [[Z, 80]], rightUpperArm: [[Z, -80]] }],
+    ['fwd', 'Arms forward', { leftUpperArm: [[Y, -85]], rightUpperArm: [[Y, 85]] }],
+    ['cross', 'Arms crossed', { leftUpperArm: [[Z, -60], [Y, -50]], rightUpperArm: [[Z, 60], [Y, 50]], leftLowerArm: [[Y, -110]], rightLowerArm: [[Y, 110]] }, 'relaxed'],
+    ['elbow', 'Elbows bent 110°', { ...down, leftLowerArm: [[Y, -110]], rightLowerArm: [[Y, 110]] }, 'relaxed'],
+    ['fists', 'Fists up (guard)', { ...down, leftLowerArm: [[Y, -125]], rightLowerArm: [[Y, 125]] }, 'fist'],
+    ['point', 'Pointing', { leftUpperArm: [[Y, -80]], rightUpperArm: [[Z, 75]] }, 'point'],
+    ['wrist', 'Wrists bent', { ...down, leftLowerArm: [[Y, -90]], rightLowerArm: [[Y, 90]], leftHand: [[Z, -60]], rightHand: [[Z, 60]] }, 'relaxed'],
+    ['twist', 'Forearms twisted', { ...down, leftLowerArm: [[Y, -90]], rightLowerArm: [[Y, 90]], leftHand: [[X, 80]], rightHand: [[X, -80]] }, 'relaxed'],
+    ['shrug', 'Shrug', { ...down, leftShoulder: [[Z, 18]], rightShoulder: [[Z, -18]] }, 'relaxed'],
+    ['sit', 'Sit', { ...down, leftUpperLeg: [[X, -90]], rightUpperLeg: [[X, -90]], leftLowerLeg: [[X, 90]], rightLowerLeg: [[X, 90]] }, 'relaxed'],
+    ['squat', 'Squat', { ...down, spine: [[X, 25]], leftUpperLeg: [[X, -120], [Z, 10]], rightUpperLeg: [[X, -120], [Z, -10]], leftLowerLeg: [[X, 135]], rightLowerLeg: [[X, 135]], leftFoot: [[X, -15]], rightFoot: [[X, -15]] }, 'relaxed', -0.55],
+    ['kick', 'Front kick', { ...down, leftUpperLeg: [[X, -95]], leftLowerLeg: [[X, 10]], rightUpperLeg: [[X, 15]] }, 'fist'],
+    ['lunge', 'Lunge', { ...down, leftUpperLeg: [[X, -70]], leftLowerLeg: [[X, 70]], rightUpperLeg: [[X, 30]], rightLowerLeg: [[X, 50]] }, 'relaxed', -0.2],
+    ['bend', 'Bend forward', { ...down, spine: [[X, 30]], chest: [[X, 20]], upperChest: [[X, 10]] }, 'relaxed'],
+    ['turn', 'Body twist + head turn', { ...down, spine: [[Y, 20]], chest: [[Y, 15]], upperChest: [[Y, 10]], neck: [[Y, 15]], head: [[Y, 20], [X, 10]] }, 'relaxed'],
+  ];
+  function poseD(def) {
+    const D = {};
+    for (const n of names) {
+      const p = info[n].parent; let L = Q();
+      for (const [ax, deg] of def[n] || []) L.multiply(axisQ(ax, deg));
+      D[n] = (p ? D[p] : Q()).clone().multiply(L);
+    }
+    return D;
+  }
+
+  // ---------------------------------------------------------------------------------------------- clips
+  const arig = new AnimRig(lib, () => true, false), pose = new Pose(lib.nb);
+  arig.fingerK = 0.45; // the game's finger strength for motion-capture fingers (src/characters/character.js)
+  const LB = lib.bones, depth = (i) => (arig.parentIdx[i] < 0 ? 0 : 1 + depth(arig.parentIdx[i]));
+  const lorder = LB.map((_, i) => i).sort((a, b) => depth(a) - depth(b));
+  const LW = LB.map(() => Q());
+  function clipD(name, t, loop) {
+    arig.sample(name, t, pose, loop);
+    const D = {};
+    for (const i of lorder) {
+      const q = pose.q, p = arig.parentIdx[i];
+      LW[i].set(q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3]);
+      if (p >= 0) LW[i].premultiply(LW[p]);
+      D[LB[i]] = LW[i];
+    }
+    return D;
+  }
+  const CORE = Object.keys(lib.clips).map((name) => ({ name, bank: null, cat: 'core', src: 'quaternius', desc: 'Universal Animation Library', dur: lib.clips[name].dur, frames: lib.clips[name].frames, loop: /_Loop$/.test(name) }));
+  const catalog = await lib.catalog().catch(() => ({ banks: {} }));
+  const ITEMS = [...CORE];
+  for (const [bank, b] of Object.entries(catalog.banks)) for (const [name, c] of Object.entries(b.clips)) ITEMS.push({ name, bank, bytes: b.bytes, ...c });
+  const CATS = ['all', 'core', 'locomotion', 'sneak', 'gesture', 'emotion', 'interact', 'fight', 'dodge', 'hurt', 'fall', 'floor', 'jump', 'climb', 'swim', 'acrobatics', 'dance', 'other']
+    .filter((c) => c === 'all' || ITEMS.some((i) => i.cat === c));
+
+  // ---------------------------------------------------------------------------------------------- state + UI
+  let cur = null, curPose = null, t = 0, playing = true, rate = 1, loading = 0;
+  let cat = store.get('cat', 'all'), hands = store.get('hands', 'clip');
+  $('hands').value = hands;
+  const zero = V();
+  function frameInfo() {
+    if (curPose) { $('frame').textContent = 'pose'; return; }
+    if (!cur) return;
+    const f = Math.min(Math.floor(t * lib.fps), cur.frames - 1);
+    $('frame').textContent = `${t.toFixed(2)} / ${cur.dur.toFixed(2)} s · frame ${f + 1} / ${cur.frames}`;
+    $('scrub').value = String(Math.round((t / cur.dur) * 1000));
+  }
+  function show() {
+    if (curPose) {
+      const D = curPose.D, Dh = { ...D };
+      overrideHands(Dh, hands === 'clip' || hands === 'full' ? curPose.hands || 'straight' : hands);
+      if (curPose.bind) { for (const n of names) info[n].b.quaternion.copy(info[n].rest); info.hips.b.position.copy(info.hips.pos); }
+      else applyPose(Dh, V(0, curPose.drop * H, 0));
+    } else if (cur && lib.clips[cur.name]) {
+      const D = clipD(cur.name, t, cur.loop !== false);
+      overrideHands(D, hands);
+      applyPose(D, V(pose.h[0] * H, pose.h[1] * H, pose.h[2] * H));
+    }
+    frameInfo();
+  }
+  async function play(item) {
+    cur = item; curPose = null; t = 0; store.set('clip', item.name);
+    $('clipName').textContent = item.name;
+    $('clipSub').textContent = item.desc || '';
+    $('meta').textContent = `${item.cat} · ${item.dur.toFixed(2)} s · ${item.frames} frames${item.loop ? ' · loops' : ''} · ${SRC[item.src] || item.src}`;
+    renderList();
+    if (!lib.clips[item.name]) {
+      const my = ++loading;
+      $('clipSub').textContent = `Loading ${item.bank} (${((item.bytes || 0) / 1e6).toFixed(1)} MB, once)…`;
+      try { await lib.need(item.name); } catch { // no partial downloads here: fetch the whole bank once
+        try { await lib.loadBank(item.bank); } catch (e) { $('clipSub').textContent = 'Could not load: ' + e.message; return; }
+      }
+      if (my !== loading || cur !== item) return;
+      $('clipSub').textContent = item.desc || '';
+    }
+    show();
+  }
+  function setPose(p) {
+    cur = null; curPose = { bind: p[0] === 'bind', D: p[0] === 'bind' ? null : poseD(p[2]), hands: p[3], drop: p[4] || 0 };
+    $('clipName').textContent = p[1]; $('clipSub').textContent = 'Test pose'; $('meta').textContent = 'Static pose to check how the mesh bends. Pick a camera below the view to look closely.';
+    document.querySelectorAll('#poses button').forEach((b) => b.classList.toggle('on', b.dataset.p === p[0]));
+    renderList(); show();
+  }
+
+  const catsEl = $('cats'), listEl = $('list');
+  catsEl.innerHTML = CATS.map((c) => `<button data-c="${c}">${c} ${c === 'all' ? ITEMS.length : ITEMS.filter((i) => i.cat === c).length}</button>`).join('');
+  catsEl.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c; store.set('cat', cat); renderList(); };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let shown = [];
+  function renderList() {
+    const q = $('q').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    shown = ITEMS.filter((i) => (cat === 'all' || i.cat === cat) && q.every((w) => (i.name + ' ' + (i.desc || '') + ' ' + i.cat).toLowerCase().includes(w)));
+    catsEl.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === cat));
+    listEl.innerHTML = shown.slice(0, 400).map((i, k) => `<div role="option" data-k="${k}" class="${cur === i ? 'on' : ''}"><strong>${esc(i.name)}</strong><em>${i.dur.toFixed(1)} s</em><small>${esc(i.desc || '')}${i.desc ? ' · ' : ''}${esc(i.cat)}</small></div>`).join('')
+      + (shown.length > 400 ? `<p class="note">${shown.length - 400} more: narrow the search.</p>` : '') + (shown.length ? '' : '<p class="note">No animation matches.</p>');
+  }
+  listEl.onclick = (e) => { const d = e.target.closest('div[data-k]'); if (d) play(shown[+d.dataset.k]); };
+  $('q').oninput = renderList;
+  $('poses').innerHTML = POSES.map((p) => `<button data-p="${p[0]}">${p[1]}</button>`).join('');
+  $('poses').onclick = (e) => { const b = e.target.closest('button'); if (b) setPose(POSES.find((p) => p[0] === b.dataset.p)); };
+  document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    $('clipsTab').style.display = b.dataset.tab === 'clips' ? 'flex' : 'none';
+    $('poses').style.display = b.dataset.tab === 'poses' ? 'grid' : 'none';
+  });
+  const setPlaying = (v) => {
+    if (v && cur && cur.loop === false && t >= cur.dur - 1e-6) t = 0; // a one-shot clip that ended plays again
+    playing = v; $('play').textContent = v ? 'Pause' : 'Play';
+  };
+  $('play').onclick = () => setPlaying(!playing);
+  const step = (k) => { if (!cur) return; setPlaying(false); t = Math.min(Math.max(0, t + k / lib.fps), cur.dur); show(); };
+  $('back').onclick = () => step(-1); $('fwd').onclick = () => step(1);
+  $('rate').onchange = () => { rate = +$('rate').value; };
+  $('scrub').oninput = () => { if (!cur) return; setPlaying(false); t = (+$('scrub').value / 1000) * cur.dur; show(); };
+  const setHands = (v) => {
+    hands = v; store.set('hands', v);
+    const k = v === 'full' ? 1 : 0.45; if (arig.fingerK !== k) { arig.fingerK = k; arig.cache.clear(); }
+  };
+  setHands(hands);
+  $('hands').onchange = () => { setHands($('hands').value); show(); };
+  addEventListener('keydown', (e) => {
+    if (e.target.matches('input[type=search]')) return;
+    if (e.code === 'Space') { e.preventDefault(); setPlaying(!playing); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+  });
+
+  // overlays
+  const skel = new THREE.SkeletonHelper(model); skel.material.depthTest = false; skel.material.transparent = true; skel.renderOrder = 9; skel.visible = false; scene.add(skel);
+  $('bones').onchange = () => { skel.visible = $('bones').checked; };
+  const mats = []; model.traverse((o) => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => mats.push(m)); });
+  $('xray').onchange = () => { const on = $('xray').checked; for (const m of mats) { m.transparent = on; m.opacity = on ? 0.35 : 1; m.depthWrite = !on; m.needsUpdate = true; } };
+
+  // cameras: a view direction, a distance and the part to keep in view
+  const CAMS = [
+    ['Front', [0, 0.15, 1], 3.6, 'body'], ['Side', [1, 0.12, 0], 3.6, 'body'], ['Back', [0, 0.15, -1], 3.6, 'body'], ['¾', [0.75, 0.3, 0.8], 3.4, 'body'],
+    ['Shoulders', [0.35, 0.25, 1], 1.1, 'upperChest'], ['Left hand', [0.6, 0.5, 1], 0.55, 'leftHand'], ['Right hand', [-0.6, 0.5, 1], 0.55, 'rightHand'],
+    ['Hips', [0.5, 0.1, -1], 1.3, 'hips'], ['Feet', [0.5, 0.3, 1], 1.4, 'feet'], ['Face', [0, 0.05, 1], 0.7, 'head'],
+  ];
+  let camOn = store.get('cam', 'Front'), lastTarget = null;
+  const targetOf = (what) => {
+    if (what === 'body') { const p = info.hips.b.getWorldPosition(V()); return V(p.x, p.y - info.hips.pos.y + 0.72, p.z); }
+    if (what === 'feet') return info.leftFoot.b.getWorldPosition(V()).add(info.rightFoot.b.getWorldPosition(V())).multiplyScalar(0.5).setY(0.12);
+    const b = info[what].b, p = b.getWorldPosition(V());
+    if (/Hand/.test(what)) p.add(info[what.replace('Hand', 'MiddleProximal')].b.getWorldPosition(V())).multiplyScalar(0.5);
+    return p;
+  };
+  function setCam(name) {
+    const c = CAMS.find((x) => x[0] === name) || CAMS[0]; camOn = c[0]; store.set('cam', camOn);
+    model.updateMatrixWorld(true);
+    const tg = targetOf(c[3]); controls.target.copy(tg); camera.position.copy(tg).add(V(...c[1]).normalize().multiplyScalar(c[2]));
+    lastTarget = tg.clone(); controls.update();
+    document.querySelectorAll('#cams button').forEach((b) => b.classList.toggle('on', b.textContent === camOn));
+  }
+  $('cams').innerHTML = CAMS.map((c) => `<button>${c[0]}</button>`).join('');
+  $('cams').onclick = (e) => { const b = e.target.closest('button'); if (b) setCam(b.textContent); };
+
+  // start
+  renderList();
+  const first = ITEMS.find((i) => i.name === store.get('clip', 'Idle_Loop')) || ITEMS[0];
+  await play(first);
+  setCam(camOn);
+  $('load').style.display = 'none';
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const dt = Math.min(clock.getDelta(), 0.1);
+    if (playing && cur && lib.clips[cur.name]) {
+      t += dt * rate;
+      if (t > cur.dur) t = cur.loop === false ? (setPlaying(false), cur.dur) : t % cur.dur;
+      show();
+    }
+    if (lastTarget) { // keep the chosen part in view, keeping the viewer's own orbit
+      model.updateMatrixWorld(true);
+      const c = CAMS.find((x) => x[0] === camOn), tg = targetOf(c[3]);
+      if ($('follow').checked) { const d = tg.clone().sub(lastTarget); controls.target.add(d); camera.position.add(d); }
+      lastTarget = tg;
+    }
+    controls.update();
+    renderer.render(scene, camera);
+  });
+}
+}
+</script>
+</body>
+</html>
