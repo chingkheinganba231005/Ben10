@@ -206,8 +206,10 @@ for s, sg in (('left', 1), ('right', -1)):
     fw = np.array([0, 0, 1.0]); fw -= d * (fw @ d); fw /= np.linalg.norm(fw)
     lat = np.cross(d, fw) * (1 if np.cross(d, fw)[0] * sg > 0 else -1)  # outward
     cf, cl = rad @ fw, rad @ lat
-    # thigh radius just below the joint
-    band = (a > 0.1 * L) & (a < 0.25 * L) & (np.isin(spart, list(skin_parts))) & (SPv[:, 0] * sg > 0)
+    # thigh radius just below the joint, on the thigh's own skin (a slab across the leg alone would also catch the
+    # fingertips of hands hanging at that height)
+    band = (a > 0.1 * L) & (a < 0.25 * L) & (np.isin(spart, list(skin_parts))) & (SPv[:, 0] * sg > 0) \
+        & (Wm[:, bidx[s + 'UpperLeg']] > 0.5 * Wm.sum(1))
     rho = np.percentile(np.linalg.norm(rad[band], axis=1), 85)
     # fold offset and blend width interpolated around the leg by angle (cos/sin weights of the four directions)
     ang = np.arctan2(cl, cf)  # 0 front, +pi/2 outside, pi back, -pi/2 inside
