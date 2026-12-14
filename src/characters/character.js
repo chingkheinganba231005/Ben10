@@ -247,19 +247,30 @@ export class Character {
   setExpression(name, w = 1) { this.exprTarget = { [name]: w }; }
   clearExpression() { this.exprTarget = {}; }
   say(on) { this.talking = on ? 1 : 0; }
+  /** A pose: a name from POSES, or any loaded clip name (e.g. a motion-capture bank clip: 'BN1_Bow_Proud'). */
   setPose(name) {
     if (name === this.pose) return;
-    if (name && !POSES[name]) console.warn('unknown pose', name);
+    if (name && !this._poseDef(name)) console.warn('unknown pose', name);
     this.prevPose = this.pose; this.prevPoseW = this.poseW; this.prevPoseT = this.poseT;
     this.pose = name; this.poseW = 0; this.poseT = 0;
-    this.poseVar = null; this.poseVarW = 0; const g = POSES[name]?.gap || [6, 12]; this.poseVarNext = g[0] + Math.random() * (g[1] - g[0]);
+    this.poseVar = null; this.poseVarW = 0; const g = this._poseDef(name)?.gap || [6, 12]; this.poseVarNext = g[0] + Math.random() * (g[1] - g[0]);
   }
-  playAction(name, dur = 0.5) { this.action = name; this.actionT = 0; this.actionDur = dur; }
+  /** A one-shot: a name from ACTIONS, or any loaded clip name (dur defaults to the clip's length). */
+  playAction(name, dur) {
+    this.action = name; this.actionT = 0;
+    this.actionDur = dur ?? (ACTIONS[name] ? 0.5 : (this.rig.clip(name)?.dur || 0.5));
+  }
+  _clipDef(name, action) {
+    const c = name && this.rig.clip(name); if (!c) return null;
+    const k = action ? '_actDefs' : '_clipDefs';
+    return ((this[k] ||= {})[name] ||= action ? { clip: name, fadeIn: 0.15, fadeOut: 0.25 } : { clip: name, loop: c.loop ?? /_Loop$/.test(name) });
+  }
+  _poseDef(name) { return POSES[name] || this._clipDef(name); }
   lookAt(target) { this.lookTarget = target; } // Vector3 | Object3D | null
 
   /** Sample a pose definition (clip + procedural overrides) into `out`. */
   _samplePose(name, t, out) {
-    const def = POSES[name]; if (!def) return null;
+    const def = this._poseDef(name); if (!def) return null;
     this.rig.sample(def.clip || this.anim.idle, t * (def.rate || 1), out, def.loop !== false);
     if (def.proc) this._applyProc(def.proc(t), out, 1);
     const fix = this.cfg.poseFix?.[name]; // per-body corrections (e.g. thick cartoon arms need the folded arms pulled onto the chest)
@@ -849,7 +860,7 @@ export class Character {
     // one-shot actions
     if (this.action) {
       this.actionT += dt;
-      const def = ACTIONS[this.action], d = this.actionDur;
+      const def = ACTIONS[this.action] || this._clipDef(this.action, true), d = this.actionDur;
       if (!def || this.actionT > d) this.action = null;
       else {
         const env = Math.min(1, this.actionT / (def.fadeIn ?? 0.08)) * Math.min(1, (d - this.actionT) / (def.fadeOut ?? 0.18));

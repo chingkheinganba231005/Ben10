@@ -89,7 +89,8 @@ src/
   game/        player controller, camera rig, cutscene director, prologue (space battle + drive),
                story and missions (chapter 1 in story.js, chapter 2 in chapter2*.js, chapter 3 in chapter3.js), Vilgax's ship, HUD
 public/assets/ models, textures, HDRI, VRM characters, animations, sounds (see CREDITS.md)
-tools/        retarget.py — converts the Quaternius animation library to public/assets/anim/
+tools/        retarget.py — converts the Quaternius animation library to public/assets/anim/ual.*
+              anim/ — downloads and converts the Bandai Namco and CMU motion capture into animation banks
 ```
 
 ### Character models and rigging
@@ -107,6 +108,22 @@ python3 tools/rig/tovrm.py out.glb public/assets/characters/name.vrm "Name"
 ```
 
 Any `.vrm` (for example one made in the free **VRoid Studio**) can also be dropped into `public/assets/characters/`; the file names and per-character settings are in `src/main.js`.
+
+### Animation library
+Besides the 41 core Quaternius clips, the game ships 1,338 motion-capture clips (about 3.6 hours, 262 of them seamless loops) that are downloaded one clip at a time, only when needed:
+emotional walks and runs (sad, angry, proud, tired, old …), turns, sidesteps, sneaking, jumps, climbing, swimming strokes,
+punches, kicks and boxing, swordplay, ducks and dodges, limps and stumbles, falls and get-ups, waves, bows, shrugs and other acting gestures.
+
+- **Browse them:** run `npm run dev` and open `http://localhost:5173/animlab.html` (on the deployed site: `/animlab.html`).
+  Pick a clip, see it on Ben, Gwen or Grandpa Max, and copy its name.
+- **Use one in a cutscene:** `ben.setPose('BN1_Walk_Sad')` (a held pose / loop) or `ben.playAction('CMU_14_01_boxing')` (a one-shot),
+  after `await Character.lib.need('BN1_Walk_Sad', …)` has fetched them (each clip is downloaded on its own, a few kB to a few hundred kB).
+- **Rebuild the banks** (Python 3 + numpy):
+  ```bash
+  python3 tools/anim/fetch_sources.py anim_src          # downloads ~1.5 GB of source mocap (git-ignored)
+  python3 tools/anim/build_banks.py anim_src public/assets/anim   # ~15 minutes
+  ```
+  The converter finds each source skeleton's T-pose by itself, so other BVH / ASF-AMC libraries can be added with a bone map in `tools/anim/to_vrm.py`.
 
 ## Notes
 - **Fan project.** Ben 10 belongs to Cartoon Network. This is an unofficial, non-commercial fan game; the dialogue is original and paraphrased, not copied from the show.
