@@ -2,6 +2,7 @@
 usage: python3 -I pack_cars.py <bake dir> <out dir>   ->  cars.bin, cars_c.webp (colour), cars_m.webp (roughness, metal, paint)"""
 import sys, json, re, struct
 import numpy as np
+from scipy.ndimage import uniform_filter
 from PIL import Image, ImageFilter
 
 src, out = sys.argv[1], sys.argv[2]; RES = 1024; ORDER = ['taxi', 'police', 'classic', 'sports', 'van', 'bus', 'sedan', 'suv']
@@ -10,7 +11,7 @@ KIND = {
     'taxi': [('glass_window', 'glass'), ('glass', 'lampglass'), ('wheels', 'wheel'), ('interior', 'black'), ('.', 'livery')],
     'police': [('roof_lights', 'siren'), ('roof_light_bar', 'black'), ('glass', 'glass'), ('interior', 'black'), ('brake', 'metal'), ('wheel', 'wheel'), ('.', 'livery')],
     'classic': [('Badge|License', 'chrome'), ('Chrome', 'chrome'), ('Black', 'black'), ('Paint', 'paint'), ('Glass', 'glass'), ('Lights', 'lamp'), ('Wheel', 'wheel')],
-    'sports': [('^Body_1', 'paint'), ('^Glass', 'glass'), ('HeadLights_[2G]', 'lamp'), ('TailLights_2', 'lamp'), ('Indicator', 'keep'), ('Rims', 'rim'), ('Tire', 'tyre'), ('Grills|Interior|Steering|Speed|Exhaust', 'black'), ('.', 'gloss')],
+    'sports': [('^Body_1', 'paint'), ('^Glass', 'glass'), ('HeadLights_[2G]', 'lamp'), ('TailLights', 'lamp'), ('Indicator', 'keep'), ('Rims', 'rim'), ('Tire', 'tyre'), ('Grills|Interior|Steering|Speed|Exhaust', 'black'), ('.', 'gloss')],
     'van': [('metal_blanc', 'paint'), ('metal_gris', 'rim'), ('phare', 'lamp'), ('plastique', 'black'), ('pneu', 'tyre'), ('verre|mirroir', 'glass')],
     'sedan': [('glass_window', 'glass'), ('glass', 'lampglass'), ('wheels', 'wheel'), ('interior', 'black'), ('plate', 'livery'), ('.', 'plain')],
     'suv': [('CARPAINT', 'paint'), ('GLASS_RED|LIGHT', 'lamp'), ('GLASS', 'glass'), ('CHROME', 'chrome'), ('TIRES', 'tyre'), ('WHITE', 'keep'), ('.', 'black')],
@@ -38,8 +39,8 @@ for li, name in enumerate(ORDER):
             if name == 'police': wh = q & front & (lum > .3) & (P[..., 2] > .5) & (P[..., 2] < .92) & (np.abs(P[..., 0]) > .45); lamp[wh] = 1; rough[q] = .33
             if name == 'taxi': c[q] *= np.array([.95, .93, 1.0])
         elif k == 'plain':  # the taxi's body in any colour: yellow paint and the lettering on it become plain paint
-            yel = q & (c[..., 0] > .12) & (c[..., 2] < c[..., 0] * .45) & (c[..., 1] > c[..., 0] * .35); im = Image.fromarray((yel * 255).astype(np.uint8)); im = im.filter(ImageFilter.MaxFilter(27)).filter(ImageFilter.MinFilter(27)); body = q & (np.asarray(im) > 128) & (P[..., 2] > .32)
-            base = np.median(lum[yel]); c[body] = np.clip(np.where(yel[body], lum[body] / base, 1.0), .7, 1.15)[:, None] * .8; rough[q] = np.clip(rough[q], .3, .75); rough[body] = .3; paint[body] = 1; red = q & rear & (c[..., 0] > .12) & (c[..., 1] < c[..., 0] * .3) & (P[..., 2] > .45) & ~body; lamp[red] = 2
+            yel = q & (c[..., 0] > .12) & (c[..., 2] < c[..., 0] * .45) & (c[..., 1] > c[..., 0] * .35); im = Image.fromarray((yel * 255).astype(np.uint8)); im = im.filter(ImageFilter.MaxFilter(27)).filter(ImageFilter.MinFilter(27)); body = q & (((np.asarray(im) > 128) & (P[..., 2] > .32)) | yel)
+            base = np.median(lum[yel]); soft = lambda a, r=19: uniform_filter(uniform_filter(a.astype(np.float32), r), r); w = soft(body.astype(np.float32)); dirt = soft(np.where(yel & body, np.clip(lum / base, .75, 1.1), 1.0) * body) / np.maximum(w, 1e-3); c[body] = np.clip(1 + (dirt[body] - 1) * .6, .8, 1.08)[:, None] * .8; rough[q] = np.clip(rough[q], .3, .75); rough[body] = .3; paint[body] = 1; red = q & rear & (c[..., 0] > .12) & (c[..., 1] < c[..., 0] * .3) & (P[..., 2] > .45) & ~body; lamp[red] = 2
         elif k == 'bus':
             body = q & (op > .75); soft = np.asarray(Image.fromarray(((op > .75) * 255).astype(np.uint8)).resize((RES, RES)).filter(ImageFilter.MinFilter(7))) < 128; frame = body & soft; c[body] = np.clip(c[body] / np.array([.18, .11, .08], np.float32), 0, 1); win = q & (op <= .75); c[win] = (.012, .017, .022); rough[win] = .05; paint[win] = .5; rough[body] = .42
             L = c @ np.array([.3, .59, .11], np.float32); tint = body & ~frame & (L > .3); c[frame] = .02; paint[tint] = 1; c[tint] = np.clip(.45 + .55 * L[tint, None] / .62, .3, 1.04) * .78; lamp[q & rear & (c[..., 0] > .15) & (c[..., 1] < .4 * c[..., 0])] = 2

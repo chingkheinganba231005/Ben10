@@ -166,7 +166,7 @@ export class CityPhysics {
   short(pos, r) {
     const x = pos.x, z = pos.z - CITY_Z; let best = null; const see = (d, h) => { if (d < r && (!best || d < best.d)) best = { d, ...h }; };
     for (const c of this.cars) { const P = this._onCar(c, x, pos.y, z); see(P.d, { c, point: this._W(P.x, P.y + .3, P.z) }); } for (const o of this.act) if (/signal|lamp|cabinet|pump|ac|meter/.test(o.type)) see(Math.hypot(o.x - x, o.z - z), { o, point: this._W(o.x, o.y + 1, o.z) });
-    if (!best) return null; this.fx.sparks(best.point, 40); if (best.c) { best.c.stuck = 10; best.c.head = 1; this.fx.alarm?.(best.point); } else if (best.o.type === 'signal') this.map.traffic.dark?.(best.o); return best;
+    if (!best) return null; this.fx.sparks(best.point, 40); if (best.c) { best.c.stuck = 10; best.c.head = 1; this.fx.alarm?.(best.point); } else if (best.o.type === 'signal') this.map.traffic.dark?.(best.o); else if (/^lamp/.test(best.o.type)) { best.o.dark = true; (this.darkened ||= []).push(best.o); } return best;
   }
   /** A street tree gives way: it topples over, crown and all. */
   fell(t, dir, power) {
@@ -246,7 +246,7 @@ export class CityPhysics {
   /** A light thing that gives way instead of stopping the player? (asked by the collision world) */
   gives(c) { const o = c.prop; return !!(o && o.body && !o.bolted && o.D.kg <= this.shove); }
   /** Everything back in its place (a chapter starts, or the player leaves). */
-  reset() { for (const o of [...this.loose]) this.restore(o); for (const c of [...this.cars]) { const l = c.state === 'loose'; this._dropCar(c); if (l) { if (c._spot) c._spot.off = false; this.map.fleet.remove(c); } } for (const f of this.trees) { this._dropTree(f); } this.trees.length = 0; this.jets.length = 0; this.later.length = 0; }
+  reset() { for (const o of [...this.loose]) this.restore(o); for (const o of this.darkened || []) o.dark = false; this.darkened = null; for (const c of [...this.cars]) { const l = c.state === 'loose'; this._dropCar(c); if (l) { if (c._spot) c._spot.off = false; this.map.fleet.remove(c); } } for (const f of this.trees) { this._dropTree(f); } this.trees.length = 0; this.jets.length = 0; this.later.length = 0; }
 }
 /** Bursts into pieces when hit hard: what the pieces sound like. */
 const SMASH = { crate: 'wood', carton: 'soft', fruit: 'wood', aboard: 'wood', chair: 'metal', trash: 'soft', fence: 'wood', fenceWood: 'wood', pallet: 'wood', barrierA: 'wood', load: 'wood', picnic: 'wood', bench: 'wood', planterBox: 'wood' };

@@ -65,7 +65,7 @@ function blobMaterial() {
 }
 
 export class CarFleet {
-  constructor({ max = 260, dents = 8 } = {}) { this.max = max; this.nDents = dents; this.cars = []; this.near = 42; this.far = 420; this._m = new THREE.Matrix4(); this._w = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color(); }
+  constructor({ max = 260, dents = 8 } = {}) { this.max = max; this.nDents = dents; this.cars = []; this.near = 36; this.far = 420; this._m = new THREE.Matrix4(); this._w = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color(); }
   async load(base = './assets/city/', manager = THREE.DefaultLoadingManager) {
     const get = async (u) => { manager.itemStart(u); try { return await (await fetch(u)).arrayBuffer(); } finally { manager.itemEnd(u); } };
     const [buf, c, m] = await Promise.all([get(base + 'cars.bin'), loadArray(base + 'cars_c.webp', { srgb: true, aniso: 1, manager }), loadArray(base + 'cars_m.webp', { aniso: 1, manager })]);
@@ -80,6 +80,11 @@ export class CarFleet {
     for (const T of H.types) { T.geo = { near: geo(T.lod.near), wheel: geo(T.lod.wheel), far: geo(T.lod.far) }; for (const k in T.geo) { nv += T.lod[k][1]; ni += T.lod[k][3]; } mv = Math.max(mv, T.lod.near[1]); mi = Math.max(mi, T.lod.near[3]); T.hx = (T.box[1][0] - T.box[0][0]) / 2; T.hz = (T.box[1][2] - T.box[0][2]) / 2; T.h = T.box[1][1]; Object.assign(T, CAR[T.name]); this.types[T.name] = T; }
     const bm = this.mesh = new THREE.BatchedMesh(this.max * 5, nv + mv * this.nDents, ni + mi * this.nDents, material(c, m)); bm.name = 'cars'; bm.castShadow = bm.receiveShadow = true; bm.frustumCulled = false; bm.sortObjects = false; bm.perObjectFrustumCulled = true;
     for (const T of H.types) { T.id = {}; for (const k in T.geo) T.id[k] = bm.addGeometry(T.geo[k]); }
+    // shadows come from the simple bodies (their wheels are part of them): a fifth of the triangles, the same outline
+    bm.onBeforeShadow = (r, o, cam, sc, g, m2) => {
+      const I = bm._instanceInfo, L = this._swap ||= []; L.length = 0; for (const c of this.cars) { if (!c.on || c.lod !== 'near' || c.slot || c.wheelsOff) continue; const q = I[c.id]; L.push(q, q.geometryIndex); q.geometryIndex = c.T.id.far; for (const w of c.w) if (I[w].visible) { I[w].visible = false; L.push(I[w], -1); } }
+      bm.onBeforeRender(r, null, sc, g, m2); for (let i = 0; i < L.length; i += 2) if (L[i + 1] < 0) L[i].visible = true; else L[i].geometryIndex = L[i + 1]; bm._visibilityChanged = true;
+    };
     this.slots = []; for (let i = 0; i < this.nDents; i++) this.slots.push({ id: bm.addGeometry(H.types[0].geo.near, mv, mi), car: null });
     this.blobs = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobMaterial(), this.max); this.blobs.frustumCulled = false; this.blobs.count = 0; this.blobs.renderOrder = 1; this.blobs.name = 'carblobs';
     this.group = new THREE.Group(); this.group.add(bm, this.blobs); this.free = []; return this;

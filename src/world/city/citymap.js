@@ -145,7 +145,7 @@ export class CityMap {
   }
   update(dt, t, camera, focus) {
     this.buildings.update(camera.position.x, camera.position.z - CITY_Z);
-    this.trees.update(t, focus.x, focus.z - CITY_Z); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t); this.marks.update(t); this.boats.update(dt, t, camera.position.x, camera.position.z - CITY_Z);
+    this.trees.update(t, focus.x, focus.z - CITY_Z, camera, this.sunDir, this.shadowR); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t); this.marks.update(t); this.boats.update(dt, t, camera.position.x, camera.position.z - CITY_Z);
     _f.set(focus.x, 0, focus.z - CITY_Z); _c.set(camera.position.x, camera.position.y, camera.position.z - CITY_Z); this.traffic.update(dt, _f, _c); this.fleet.update(_c.x, _c.z, t);
     this.shade.focus(focus, this.shadowR * .75, this.shadowR * 1.02); this.lamps?.update();
   }

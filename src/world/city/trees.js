@@ -10,6 +10,23 @@ export const light = { uSunDir: { value: new THREE.Vector3(...SUN).normalize() }
 light.uSunCol.value.setRGB(.96, .80, .58); light.uSkyCol.value.setRGB(.44, .54, .68); light.uGndCol.value.setRGB(.22, .22, .17);
 const U = { uTime: { value: 0 }, uTF: { value: new THREE.Vector4(0, 0, 44, 52) } }; // focus x, z; dissolve from … to
 const TINT = [[.45, .52, .40], [.47, .50, .36], [.92, .94, .90], [.92, .94, .90], [.70, .98, .72], [.92, .97, .92], [.92, .97, .92], [.9, .92, .88]]; // summer greens
+const UP = new THREE.Vector3(0, 1, 0), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _f = new THREE.Frustum(), _b = new THREE.Sphere();
+const put = (a, n) => { if (!n) return; a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; };
+/** A share of a mesh's loose pieces (leaves, branches): the largest ones, or for leaves an even mix, each enlarged about its middle. */
+function part(geo, share, grow) {
+  const g = geo.clone(); if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]); const I = g.index.array, p = g.attributes.position, up = new Int32Array(p.count).map((_, i) => i), top = (a) => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
+  for (let i = 0; i < I.length; i += 3) { const a = top(I[i]); up[top(I[i + 1])] = a; up[top(I[i + 2])] = a; }
+  const C = new Map(); for (let i = 0; i < I.length; i += 3) { const a = top(I[i]); (C.get(a) || C.set(a, { t: [], n: C.size }).get(a)).t.push(i); }
+  const L = [...C.values()], even = grow !== 1; for (const c of L) { const b = c.b = new THREE.Box3(); c.v = new Set(); for (const i of c.t) for (let k = 0; k < 3; k++) { c.v.add(I[i + k]); b.expandByPoint(_p.fromBufferAttribute(p, I[i + k])); } c.w = even ? (c.n * .61803) % 1 : -b.getSize(_s).length(); }
+  L.sort((a, b) => a.w - b.w); const out = [], want = I.length * share; for (const c of L) { if (out.length >= want) break; if (even) { c.b.getCenter(_s); for (const v of c.v) { _p.fromBufferAttribute(p, v).sub(_s).multiplyScalar(grow).add(_s); p.setXYZ(v, _p.x, _p.y, _p.z); } } for (const i of c.t) out.push(I[i], I[i + 1], I[i + 2]); }
+  g.setIndex(out); return g;
+}
+/** A place on a leaf picture that is solid, for the wood that shares its material in the shadow mesh. */
+function solidTexel(tex) {
+  const n = 32, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); let best = [.5, .5], m = -1;
+  try { x.drawImage(tex.image, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data, A = (i, j) => d[(j * n + i) * 4 + 3]; for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const a = Math.min(A(i, j), A(i - 1, j), A(i + 1, j), A(i, j - 1), A(i, j + 1)); if (a > m) { m = a; best = [(i + .5) / n, tex.flipY ? 1 - (j + .5) / n : (j + .5) / n]; } } } catch { /* unreadable picture: the middle will do */ }
+  return best;
+}
 const DITHER = 'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
 
 export class TreeField {
@@ -66,12 +83,21 @@ export class TreeField {
       const D = KINDS[k], parts = [];
       if (D.glb) streetTree(streetGlb, D.glb, D.h).traverse((m) => { if (m.isMesh) parts.push([m.geometry.clone().applyMatrix4(m.matrixWorld), m.material, /leaves/.test(m.material.name)]); });
       else { const v = makeTreeVariant(D.ez, 'low'); parts.push([v.bg, v.bark, false], [v.lg, v.leaves, true]); await new Promise((r) => setTimeout(r)); }
+      const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage); // one list of places, shared by bark and leaves
       const ms = parts.map(([geo, mat, leaf]) => {
-        const m = new THREE.InstancedMesh(geo, leaf ? leafMaterial(mat, k) : barkMaterial(mat), cap); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true; m.count = 0; m.name = 'tree:' + D.name; this.group.add(m); return m;
+        const m = new THREE.InstancedMesh(!leaf && k === 7 ? part(geo, .3, 1) : geo, leaf ? leafMaterial(mat, k) : barkMaterial(mat), 1); m.instanceMatrix = at; m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.name = 'tree:' + D.name; this.group.add(m); return m;
       });
-      this.pools[k] = { ms, cap };
+      this.pools[k] = { ms, cap, at, sh: this._caster(parts, cap, D.name), n: 0, ns: 0, H: SIZE[k] };
     }
     return this;
+  }
+  /** What throws the shadow: trunk, main branches and fewer, larger leaves in one mesh. It is never in the picture itself. */
+  _caster(parts, cap, name) {
+    const P = [], T = [], tex = parts.find((p) => p[2])[1].map, [u, v] = solidTexel(tex);
+    for (const [geo, , leaf] of parts) { const g = part(geo, leaf ? .4 : .34, leaf ? 1.5 : 1), q = g.attributes.position, w = g.attributes.uv, I = g.index.array; for (let i = 0; i < I.length; i++) { const a = I[i]; P.push(q.getX(a), q.getY(a), q.getZ(a)); T.push(leaf ? w.getX(a) : u, leaf ? w.getY(a) : v); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
+    const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: tex, alphaTest: .3, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; m.count = 0; m.visible = false; m.name = 'treeShadow:' + name;
+    m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), .01); this.group.add(m); return m; // (its bounds: a point below the ground, inside the lamp's view and outside the camera's)
   }
   /** Shade pictures for the baked light: crossed cards, one draw. */
   casters() {
@@ -79,14 +105,20 @@ export class TreeField {
     const D = [[4.2, .62, 2.1], [5.4, .60, 2.8], [10.5, .60, 4.6], [10, .58, 4.4], [6, .7, 2.6], [8, .45, 3.2], [6.4, .45, 2.6]];
     list.forEach((t, i) => { const [w, , r] = D[t.k], S = SIZE[t.k] * t.s, rr = r * t.s * (w / (w)); M.makeScale(rr, S * .36, rr).setPosition(t.x, t.y + S * .62, t.z + this.dz); m.setMatrixAt(i, M); }); m.matrixAutoUpdate = false; return m;
   }
-  update(t, x, z, force) {
-    U.uTime.value = t; U.uTF.value.x = x; U.uTF.value.y = z + this.dz;
-    if (!force && this._x !== undefined && Math.hypot(x - this._x, z - this._z) < 2.5) return; this._x = x; this._z = z;
-    const count = this.pools.map(() => 0), M = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3(), R = this.R + 3; const found = [];
-    for (let i = Math.floor((x - R) / 40); i <= Math.floor((x + R) / 40); i++) for (let j = Math.floor((z - R) / 40); j <= Math.floor((z + R) / 40); j++) for (const e of this.cells.get((i + 500) * 2048 + j + 500) || []) { const d = Math.hypot(e.x - x, e.z - z); if (d < R && !e.gone) found.push([d, e]); }
-    found.sort((a, b) => a[0] - b[0]);
-    for (const [, e] of found) { const P = this.pools[e.k]; if (!P || count[e.k] >= P.cap) continue; const i = count[e.k]++; M.compose(p.set(e.x, e.y - .05, e.z), q.setFromAxisAngle(up, e.rot), s.setScalar(e.s)); for (const m of P.ms) m.setMatrixAt(i, M); }
-    this.pools.forEach((P, k) => { for (const m of P.ms) { m.count = count[k]; m.visible = count[k] > 0; m.instanceMatrix.needsUpdate = true; } });
+  /** camera: only trees it can see are drawn; sun and reach: only trees whose shadow can fall inside the sharp shadow around the player cast one. */
+  update(t, x, z, camera, sun, reach) {
+    U.uTime.value = t; U.uTF.value.x = x; U.uTF.value.y = z + this.dz; const moved = this._x === undefined || Math.hypot(x - this._x, z - this._z) > 2.5;
+    if (moved) {
+      this._x = x; this._z = z; const R = this.R + 3, F = this.near = [];
+      for (let i = Math.floor((x - R) / 40); i <= Math.floor((x + R) / 40); i++) for (let j = Math.floor((z - R) / 40); j <= Math.floor((z + R) / 40); j++) for (const e of this.cells.get((i + 500) * 2048 + j + 500) || []) { e.d = Math.hypot(e.x - x, e.z - z); if (e.d < R && !e.gone && this.pools[e.k]) { e.m ||= new Float32Array(_m.compose(_p.set(e.x, e.y - .05, e.z), _q.setFromAxisAngle(UP, e.rot), _s.setScalar(e.s)).elements); F.push(e); } }
+      F.sort((a, b) => a.d - b.d); for (const P of this.pools) if (P) P.ns = 0;
+      for (const e of F) { const P = this.pools[e.k]; if (P.ns >= P.cap) continue; const H = P.H * e.s, dx = e.x - x, dy = H * .55, dz = e.z - z, a = dx * sun.x + dy * sun.y + dz * sun.z; if (Math.hypot(dx - sun.x * a, dy - sun.y * a, dz - sun.z * a) > reach * 1.42 + H * .5) continue; P.sh.instanceMatrix.array.set(e.m, P.ns++ * 16); }
+      for (const P of this.pools) if (P) { const m = P.sh; m.count = P.ns; m.visible = P.ns > 0; put(m.instanceMatrix, P.ns); }
+    }
+    for (const P of this.pools) if (P) { P.n = 0; P.sh.boundingSphere.center.set(x, -25, z); }
+    camera.updateMatrixWorld(); _f.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const e of this.near) { const P = this.pools[e.k]; if (e.gone || P.n >= P.cap) continue; const H = P.H * e.s; _b.center.set(e.x, e.y + H * .52, e.z + this.dz); _b.radius = H * .68; if (_f.intersectsSphere(_b)) P.at.array.set(e.m, P.n++ * 16); }
+    for (const P of this.pools) if (P) { for (const m of P.ms) { m.count = P.n; m.visible = P.n > 0; } put(P.at, P.n); }
   }
   /** Take one tree away (knocked down). */
   remove(t) { t.gone = true; this.iP.array[t.i * 4 + 1] = -1e4; this.iP.needsUpdate = true; this._x = undefined; }
