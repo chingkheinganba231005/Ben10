@@ -6,9 +6,10 @@ const HEAD = { lamp: [6.6, 1.72, 9.5, 1, .95], lampPark: [3.62, 0, 6.6, .85, .8]
 const V = new THREE.Vector3(), M = new THREE.Matrix4(), ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 
 export class Lamps {
-  constructor(props, shade) {
+  constructor(props, shade, extra = []) {
     this.shade = shade; this.list = []; this.on = 0;
     for (const o of props.list) { const H = HEAD[o.type]; if (!H) continue; const s = Math.sin(o.rot), c = Math.cos(o.rot), k = o.s; this.list.push({ o, x: o.x + s * H[1] * k, y: o.y + H[0] * k, z: o.z + c * H[1] * k, h: H[0] * k, r: H[2], k: H[3], size: H[4], lit: true }); }
+    for (const l of extra) this.list.push({ o: l, lit: true, ...l }); // lamps that aren't props (on the jetty)
     const g = new THREE.PlaneGeometry(2, 2), m = this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, uniforms: { uOn: { value: 0 } },
       vertexShader: 'varying vec2 vP; varying float vK; void main() { vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0); float s = length(instanceMatrix[0].xyz), d = -c.z; s *= 1.0 + d * 0.012; vP = position.xy; vK = 1.0 / (1.0 + d * 0.006); c.xyz *= 1.0 - min(0.35, d * 0.5) / max(length(c.xyz), 0.01); gl_Position = projectionMatrix * (c + vec4(position.xy * s, 0.0, 0.0)); }',
