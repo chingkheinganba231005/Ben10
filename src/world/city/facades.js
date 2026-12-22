@@ -79,7 +79,7 @@ export class Building {
   frames(w, d) {
     const S = { front: new Frame(this, -w / 2, 0, 1, 0), right: new Frame(this, w / 2, 0, 0, -1), back: new Frame(this, w / 2, -d, -1, 0), left: new Frame(this, -w / 2, -d, 0, 1) }; S.right.name = 'right'; S.left.name = 'left'; return S;
   }
-  room(W, H, D, kind = 0) { return [W, H, D, Math.floor(this.r2() * 97) + kind * 100 + .5]; } // kind 0 home, 1 office, 2 shop, 3 lobby
+  room(W, H, D, kind = 0) { /* kinds from 4 up: shops by trade */ return [W, H, D, Math.floor(this.r2() * 97) + kind * 100 + .5]; } // kind 0 home, 1 office, 2 shop, 3 lobby
 }
 
 // ------------------------------------------------------------------ parts
@@ -150,14 +150,16 @@ function rail(F, u0, u1, v0, w, h = 1, { step = .14, c = C.iron, slope = 0 } = {
   F.q([u0, v0 + h, w + .02], [u1, v0 + slope + h, w + .02], [u1, v0 + slope + h, w - .02], [u0, v0 + h, w - .02], [0, 1, 0], m, 1.2, 2);
   const n = Math.max(1, Math.round(L0 / step)); for (let i = 0; i <= n; i++) { const u = u0 + L0 * i / n, v = v0 + slope * i / n, t = i % 6 === 0 ? .022 : .011; bar(u - t, v, u + t, v, h - .03); bk(u - t, v, u + t, v, h - .03); }
 }
+/** What the shops sell, as often as there are names for it (signs.js): 2 goods on shelves, 4 food, 5 clothes, 6 laundry, 7 salon, 8 greengrocer, 9 showroom, 10 florist. */
+const TRADES = [[2, 18], [4, 25], [5, 12], [6, 2], [7, 3], [8, 4], [9, 15], [10, 2]].flatMap(([k, n]) => Array(n).fill(k));
 /** Ground-floor shop: end piers, stall riser, big panes with a transom, recessed door, sign board, optional awning. */
 function shopfront(F, u0, u1, v0, top, o = {}) {
   const B = F.B, c = o.c || B.pick([C.green, C.black, C.navy, C.wine, C.white, C.teal, C.bronze, C.forest, C.plum, C.blue]), m = [L.planks, c, .8], pl = [L.plaster, c], W = u1 - u0, d = .32;
-  const sb = top - .95, room = B.room(Math.max(5, W), sb - v0 + .3, 7, 2), pier = .3, a = u0 + pier, b = u1 - pier;
+  const trade = TRADES[Math.floor(B.r2() * TRADES.length)], sb = top - .95, room = B.room(Math.max(5, W), sb - v0 + .3, 7, trade), pier = .3, a = u0 + pier, b = u1 - pier;
   F.box(u0, v0, a, top - .1, 0, .1, pl, 'flrt'); F.box(b, v0, u1, top - .1, 0, .1, pl, 'flrt');
   F.box(a, sb, b, top - .1, 0, .09, pl, 'fb'); F.box(u0 - .04, top - .1, u1 + .04, top + .06, 0, .24, pl, 'flrtb', 1.05);
   if (!B.lo) { F.box(u0 + .05, v0 + .15, a - .05, v0 + 1.1, .1, .125, pl, 'flrtb', 1.12); F.box(b + .05, v0 + .15, u1 - .05, v0 + 1.1, .1, .125, pl, 'flrtb', 1.12); }
-  B.signs.push({ F, u: (u0 + u1) / 2, v: (sb + top - .1) / 2, w: .105, W: Math.min(W - .8, 6.4), H: .66, id: o.sign ?? null, bg: c, span: W });
+  B.signs.push({ F, u: (u0 + u1) / 2, v: (sb + top - .1) / 2, w: .105, W: Math.min(W - .8, 6.4), H: .66, id: o.sign ?? null, bg: c, span: W, trade });
   const dw = 1.05, dn = o.door ?? B.pick([0, .5, 1]), du = a + (b - a - dw - .5) * dn + .25, dk = v0 + .02, rise = o.rise ?? .48;
   const panes = (x0, x1) => {
     const n = Math.max(1, Math.round((x1 - x0) / 1.7)), z = -d + .05, tr = sb - .62;
@@ -405,7 +407,7 @@ function sides(B, S, s, h, wall, fh, g0, wm, shop = false) {
 export function makeBuilding(style, spec, seed) {
   const a = new Building(seed), b = new Building(seed, true); a.mural = b.mural = spec.mural;
   STYLES[style](a, spec); STYLES[style](b, spec);
-  const signs = a.signs.map((s) => ({ x: s.F.X(s.u, s.w), y: s.v, z: s.F.Z(s.u, s.w), ux: s.F.ux, uz: s.F.uz, W: s.W, H: s.H, id: s.id, bg: s.bg, span: s.span }));
+  const signs = a.signs.map((s) => ({ x: s.F.X(s.u, s.w), y: s.v, z: s.F.Z(s.u, s.w), ux: s.F.ux, uz: s.F.uz, W: s.W, H: s.H, id: s.id, bg: s.bg, span: s.span, trade: s.trade }));
   const doors = a.doors.map((q) => ({ x: q.F.X(q.u, 0), z: q.F.Z(q.u, 0), nx: q.F.nx, nz: q.F.nz, W: q.W, y: q.y || 0 }));
   return { doors, hi: { f: a.f.build(), g: a.g.v ? a.g.build() : null }, lo: { f: b.f.build(), g: b.g.v ? b.g.build() : null }, h: a.h, signs, stoop: a.stoop, tris: [a.f.tris + a.g.tris, b.f.tris + b.g.tris] };
 }

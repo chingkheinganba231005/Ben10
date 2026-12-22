@@ -4,6 +4,9 @@ import * as THREE from 'three';
 import { CURB, rng } from './plan.js';
 import { cityLit } from './shade.js';
 
+/** The trade behind a name, so that the room behind the window fits it (facades.js TRADES). */
+const TRADE = [[4, /OYSTERS|CHOWDER|Coffee|NOODLE|Kettle|Bakery|Diner|HERON|Kitchen|BEAN|Grain|DELI|GRILL|SLICE|Saffron|STACK|Taco|Ladle|CAFE|Rye|Dip|Pine|Cheese|MEATS/i], [5, /TAILOR|OUTFITTERS|Thrift|Baby|Umbrellas|SOLE|SHOE|Velvet|Fabrics|Ribbon|Surf|Kids/i], [6, /LAUNDRY|Cleaners/i], [7, /CROWN|Nails|DENTAL/i], [10, /MOSS|Florist/i], [8, /Fruit|Grocery|Market/i], [9, /OPTICS|JEWELERS|GALLERY|CAMERAS|FRAMES|Antiques|GUITARS|CLOCK|Kites|Easel|CYCLES|BEDS|Travel|BANK|FITNESS/i]];
+const tradeOf = (n) => (TRADE.find(([, r]) => r.test(n)) || [2])[0];
 /** Collects boxes and quads in the city's coordinates; a side of a box takes the colour at the rim of its picture. */
 class Sheet {
   constructor(w, h) { this.w = w; this.h = h; this.p = []; this.n = []; this.u = []; this.i = []; this.v = 0; }
@@ -32,7 +35,7 @@ export class Signs {
     // the same name never twice in one neighbourhood, and as rarely as possible in the whole city
     const pick = (list, s, fit) => { let best = null, top = -1e9; for (const c of list) { const L0 = used.get(c) || used.set(c, []).get(c); let d = 400; for (const [x, z] of L0) d = Math.min(d, Math.hypot(x - s.x, z - s.z)); const asp = c.r[2] / c.r[3], w = Math.min(fit.H * asp, fit.W), k = d + Math.min(w * 14, 60) - L0.length * 25 + R() * 24 - (fit.W < asp * fit.H * .62 ? 160 : 0); if (k > top) { top = k; best = c; } } used.get(best).push([s.x, s.z]); return best; };
     for (const s of buildings.signs) {
-      if (s.id === 'mural') continue; const list = s.id === 'office' ? offices : s.id === 'shed' ? sheds : shops, c = pick(list, s, s), asp = c.r[2] / c.r[3], w = Math.min(s.W, s.H * asp), h = w / asp; A.board(s.x, s.y, s.z, s.ux, s.uz, w, h, -.02, .035, c.r); this.count.shops++;
+      if (s.id === 'mural') continue; const list = s.id === 'office' ? offices : s.id === 'shed' ? sheds : shops, c = pick(s.trade && list === shops ? shops.filter((q) => tradeOf(q.n) === s.trade) : list, s, s), asp = c.r[2] / c.r[3], w = Math.min(s.W, s.H * asp), h = w / asp; A.board(s.x, s.y, s.z, s.ux, s.uz, w, h, -.02, .035, c.r); this.count.shops++;
       if (list !== shops || !s.span || s.span < 3.6 || R() > .42) continue; // a sign hanging out over the pavement, at one end of the shop
       const b = blades.filter((q) => q.of.includes(c.n))[0] || blades.find((q) => q.n === c.pic); if (!b) continue; const e = R() < .5 ? -1 : 1, u = e * (s.span / 2 - .2), nx = -s.uz, nz = s.ux, S = .8, y = s.y + .525 + .3 + S / 2, o = .16 + S / 2, bx = s.x + s.ux * u + nx * o, bz = s.z + s.uz * u + nz * o;
       A.board(bx, y, bz, nx, nz, S, S, -.03, .03, b.r, b.r); const at = (w0, v) => [s.x + s.ux * u + nx * w0, y + v, s.z + s.uz * u + nz * w0]; for (const [w0, w1, v, t] of [[-.1, 1.05, S / 2 + .07, .035], [-.1, -.06, S / 2 - .2, .3]]) { const p = at((w0 + w1) / 2, v); A.board(p[0], p[1], p[2], nx, nz, w1 - w0, t, -.02, .02, IR, IR); } for (const w0 of [o - .27, o + .27]) { const p = at(w0, S / 2 + .03); A.board(p[0], p[1], p[2], nx, nz, .02, .08, -.01, .01, IR, IR); } this.count.blades++;

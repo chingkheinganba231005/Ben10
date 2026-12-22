@@ -184,6 +184,7 @@ export class CityTraffic {
     if (t.turn !== 's' && c.wait < 9) { this.net.at(t.b, 2.5, C); for (const o of this.obstacles) if (o.path && Math.abs(o.x - C.x) < 5.2 && Math.abs(o.z - C.z) < 5.2) return false; } /* people on the crossing go first */
     for (const o of n.res) if (o.res === t ? false : t.conf.has(o.res)) return false;
     const last = t.b.cars[t.b.cars.length - 1]; let room = last ? last.s - last.len : 99; for (const o of t.cars) room -= o.len + 2; if (last && last.v < 3 && room < c.len + 3) return false; // don't block the box
+    if (dead) { for (const l of n.in) { const o = l.cars[0]; if (l !== c.path && o && !o.res && o.next && o.stopT > c.stopT + .3 && t.conf.has(o.next)) { const q = o.next.b.cars, e = q[q.length - 1]; if (!(e && e.v < 1 && e.s - e.len < o.len + 3)) return false; } } return true; } /* lights out: whoever stopped first goes first */
     // give way: to oncoming traffic when turning left, to the main road at a stop sign
     if (t.turn === 'l' || (!n.sig && axis !== n.major)) for (const l of n.in) { if (l === c.path || (l.seg === c.path.seg && l.dir === c.path.dir)) continue; if (n.sig && l.along !== axis) continue; const o = l.cars[0]; if (!o || o.res || !o.next || !t.conf.has(o.next)) continue; const g = l.len - o.s; if (g < 6 + o.v * 3.2 && (o.v > 1.5 || (n.sig && o.wait < 1)) ) return false; }
     return true;
