@@ -1,0 +1,11 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Car lab</title><style>body{margin:0;background:#8fa3b0}</style></head><body><script type="module">
+import * as THREE from 'three';
+import { CarFleet } from './src/world/city/cars.js'; import { Sky } from './src/world/sky.js'; import { SUN } from './src/world/city/plan.js';
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(innerWidth, innerHeight); r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.05; r.shadowMap.enabled = true; document.body.append(r.domElement);
+const sc = new THREE.Scene(), sky = new Sky(); sky.uniforms.uDay.value = 1; sky.uniforms.uClear.value = 1; sky.uniforms.uSunDir.value.set(...SUN).normalize(); sc.background = new THREE.Color(0x9fb8cc); { const d = new THREE.Mesh(sky.mesh.geometry, sky.mesh.material), s2 = new THREE.Scene(); d.frustumCulled = false; d.scale.setScalar(.5); s2.add(d); sc.environment = new THREE.PMREMGenerator(r).fromScene(s2, .02, .1, 1000).texture; }
+sc.add(new THREE.HemisphereLight(0xbcd4f0, 0x4a4030, 1.25)); const sun = new THREE.DirectionalLight(0xffe9c8, 3); sun.position.set(...SUN).multiplyScalar(40); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, far: 90 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .03; sc.add(sun);
+const fl = new THREE.Mesh(new THREE.PlaneGeometry(400, 400).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x55575c, roughness: .95 })); fl.receiveShadow = true; sc.add(fl);
+const F = window.F = await new CarFleet({ max: 40 }).load(); sc.add(F.group); const cam = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .1, 600);
+window.clearCars = () => { for (const c of F.cars) if (c.on) F.remove(c); };
+window.view = (x, y, z, a, b, c, near = 42) => { F.near = near; for (const q of F.cars) q.moved = true; F.update(0, 0, .1); cam.position.set(x, y, z); cam.lookAt(a, b, c); r.render(sc, cam); return r.info.render.triangles; }; window.ready = true;
+</script></body></html>
