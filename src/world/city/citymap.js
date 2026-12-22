@@ -2,19 +2,20 @@
 // z = CITY_Z; everything inside is in city coordinates (see plan.js).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CITY_Z, CURB, cityGround, inCity } from './plan.js';
+import { CITY_Z, CURB, SUN as SUNV, cityGround, inCity } from './plan.js';
 import { loadArray } from './texarray.js';
 import { buildGround, G } from './ground.js';
 import { CityBuildings } from './buildings.js';
 import { CityShade } from './shade.js';
-import { Land } from './land.js';
+import { Land, BRIDGE, TUNNEL, bridgeY } from './land.js';
 import { TreeField } from './trees.js';
 import { PropField } from './props.js';
 import { Dress } from './dress.js';
+import { Landmarks, MUSEUM } from './landmarks.js';
 import { arrayMaterial } from './ground.js';
 import { cityLit } from './shade.js';
 
-const SUN = new THREE.Vector3(0.42, 0.74, 0.52).normalize();
+const SUN = new THREE.Vector3(...SUNV).normalize();
 
 export class CityMap {
   constructor({ scene, renderer, quality = 1, sky, manager = THREE.DefaultLoadingManager }) {
@@ -42,6 +43,7 @@ export class CityMap {
     this.props = new PropField(); D.land = (x, z) => this.land.heightAt(x, z); D.place(this.trees, this.props);
     await this.trees.build(street.scene, tex.trees, CITY_Z); this.group.add(this.trees.group);
     this.props.build(this.buildings.facadeMat); this.group.add(this.props.mesh);
+    this.marks = new Landmarks(this.buildings.facadeMat, { gas: D.gas0, site: D.site0 }).build(); this.group.add(this.marks.group); this.colliders.push(...this.marks.colliders); this.blockers.push(...this.marks.blockers);
     for (const f of this.buildings.footprints) { const c = { x: f.cx, z: f.cz + CITY_Z, ux: 1, uz: 0, hx: f.hx, hz: f.hz, top: f.h + CURB }; this.colliders.push(c); this.blockers.push({ ...c, h: f.h + CURB }); }
     this.group.visible = false; this.scene.add(this.group); this.group.updateMatrixWorld(true);
     this.shade = new CityShade(this.renderer, { x0: -345, x1: 265, z0: CITY_Z - 545, z1: CITY_Z + 430 }, { size: 2048, sm: this.quality < 1 ? 2048 : 3072 });
@@ -58,11 +60,17 @@ export class CityMap {
     if (this._env) return this._env; const s = this.sky, sc = new THREE.Scene(), dome = new THREE.Mesh(s.mesh.geometry, s.mesh.material), day = s.uniforms.uDay.value; dome.frustumCulled = false; dome.scale.setScalar(0.5); sc.add(dome);
     const pm = new THREE.PMREMGenerator(this.renderer); s.uniforms.uDay.value = 1; this._env = pm.fromScene(sc, 0.02, 0.1, 1000).texture; s.uniforms.uDay.value = day; pm.dispose(); return this._env;
   }
-  relight() { this._casters ||= this.trees.casters(); this._casters.matrixWorld.identity(); this.shade.bake([...this.buildings.batches], [this._casters], this.sunDir); }
-  heightAt(x, z) { const q = z - CITY_Z; return inCity(x, q) ? cityGround(x, q) : this.land.heightAt(x, q); }
+  relight() { this._casters ||= this.trees.casters(); this._casters.matrixWorld.identity(); this.shade.bake([...this.buildings.batches, ...this.marks.casters], [this._casters], this.sunDir); }
+  /** Ground under a point. y (if given) decides between the bridge's deck and what is below it. */
+  heightAt(x, z, y) {
+    const q = z - CITY_Z; if (inCity(x, q)) { if (Math.abs(x) < 17 && q > MUSEUM.z0 && q < MUSEUM.z1) return Math.min(MUSEUM.stepTop, Math.max(CURB, (q - MUSEUM.z0) / 4.4 * MUSEUM.stepTop)); return cityGround(x, q); }
+    if (x > BRIDGE.x0 - 1 && x < BRIDGE.x1 + 28 && Math.abs(q - BRIDGE.z) < BRIDGE.hw + 2) { const b = bridgeY(x); if (y === undefined || y > b - 2.2) return b + (Math.abs(q - BRIDGE.z) > BRIDGE.hw ? .22 : 0); }
+    if (x < TUNNEL.x + 22 && x > TUNNEL.x - 26 && Math.abs(q - TUNNEL.z) < 6.6 && (y === undefined || y < 6)) return 0;
+    return this.land.heightAt(x, q);
+  }
   update(dt, t, camera, focus) {
     this.buildings.update(camera.position.x, camera.position.z - CITY_Z);
-    this.trees.update(t, focus.x, focus.z - CITY_Z); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t);
+    this.trees.update(t, focus.x, focus.z - CITY_Z); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t); this.marks.update(t);
     this.shade.focus(focus, 34, 46);
   }
 }

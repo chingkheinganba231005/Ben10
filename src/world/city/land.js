@@ -46,6 +46,8 @@ export function landHeight(x, z, out) {
     const W = lerp(48, 11, clamp(sw * 1.4, 0, 1)); if (L1 < W && dc > .01) { h = lerp(WATER_Y - .05, h, sm(-1, W, L1)); if (sw < .5) kind = 1; else kind = 3; }
     // level ground beside the outermost roads
     h = lerp(CURB, h, sm(0, 7, Math.max(dc - 1, 0)) || 0);
+    // the way into the tunnel
+    if (x > TUNNEL.x - .5 && x < WEST_X + 1) h = lerp(-.12, h, sm(5.6, 13, Math.abs(z - TUNNEL.z)));
   }
   if (wf > 0) { // the far shore
     const mod = .55 + .9 * fbm(x * .0036 + 20, z * .0036, 3); h2 = WATER_Y + sm(0, 60, L2) * 5 + sm(20, 380, L2) * 78 * clamp(mod, .1, 1.5) + sm(300, 950, L2) * (95 + 210 * clamp(1 - Math.abs(fbm(x * .0021, z * .0021 + 4, 4)) * 1.9, 0, 1)); h = lerp(h, h2, wf);
@@ -65,10 +67,10 @@ export class Land {
   constructor() { this.group = new THREE.Group(); this.group.name = 'land'; }
 
   build(tex, { quality = 1, bridgeTex } = {}) {
-    const f = quality < 1 ? 8 : 6.5, X = this.X = axis([-520, WEST_X, WEST_X - 4, YARD_X, YARD_X - 4, -140, 40, QUAY_X, 330], -860, 700, f, 1.07), Z = this.Z = axis([-640, QUAY_Z, SW_Z - 4, SW_Z, NORTH_Z, NORTH_Z + 4, 560], -900, 860, f, 1.07), nx = X.length, nz = Z.length;
+    const f = quality < 1 ? 8 : 6.5, X = this.X = axis([-520, TUNNEL.x - 2, TUNNEL.x, WEST_X, WEST_X - 4, YARD_X, YARD_X - 4, -140, 40, QUAY_X, 330], -860, 700, f, 1.07), Z = this.Z = axis([-640, QUAY_Z, SW_Z - 4, SW_Z, TUNNEL.z - 11.6, TUNNEL.z - 5.4, TUNNEL.z + 5.4, TUNNEL.z + 11.6, NORTH_Z, NORTH_Z + 4, 560], -900, 860, f, 1.07), nx = X.length, nz = Z.length;
     const H = this.H = new Float32Array(nx * nz), K = new Array(nx * nz), rec = {};
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const e = 1e-3, x = X[i], z = Z[j], k = j * nx + i; // on the town's edge take the height just outside it
-      H[k] = landHeight(x, z, rec); const c = inCity(x + e, z + e) || inCity(x - e, z - e) || inCity(x + e, z - e) || inCity(x - e, z + e); if (c) { H[k] = CURB; rec.dc = 0; rec.L = 50; rec.kind = 0; } K[k] = { ...rec, c }; }
+      H[k] = landHeight(x, z, rec); const c = inCity(x + e, z + e) || inCity(x - e, z - e) || inCity(x + e, z - e) || inCity(x - e, z + e); if (c) { H[k] = x < 0 && Math.abs(z - TUNNEL.z) < 5.5 ? -.12 : CURB; rec.dc = 0; rec.L = 50; rec.kind = 0; } K[k] = { ...rec, c }; }
     // ---- terrain chunks
     const CH = 700, N = (i, j) => { const a = H[j * nx + Math.max(0, i - 1)], b = H[j * nx + Math.min(nx - 1, i + 1)], c = H[Math.max(0, j - 1) * nx + i], d = H[Math.min(nz - 1, j + 1) * nx + i], v = new THREE.Vector3((a - b) / (X[Math.min(nx - 1, i + 1)] - X[Math.max(0, i - 1)]), 1, (c - d) / (Z[Math.min(nz - 1, j + 1)] - Z[Math.max(0, j - 1)])); return v.normalize(); };
     const P = [], NN = [], W = [], T = [], H2 = [];
@@ -88,7 +90,7 @@ export class Land {
     RP.forEach(([x, z], n) => { const e = 9, h = landHeight(x, z, rec), q = { ...rec }, nn = new THREE.Vector3(landHeight(x - e, z) - landHeight(x + e, z), e * 2, landHeight(x, z - e) - landHeight(x, z + e)).normalize(), inside = Math.abs(x - cx0) < hx && Math.abs(z - cz0) < hz; P.push(x, h - (inside ? 3 : 0), z); NN.push(nn.x, nn.y, nn.z); paint(x, z, h, nn, q); H2.push(h); K.push({ ...q, c: false }); });
     this.K = K; const I = new Map(), dep = [], wi = [];
     for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
-      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1, cx = (X[i] + X[i + 1]) / 2, cz = (Z[j] + Z[j + 1]) / 2; if (inCity(cx, cz)) continue;
+      const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1, cx = (X[i] + X[i + 1]) / 2, cz = (Z[j] + Z[j + 1]) / 2; if (inCity(cx, cz) || (cx > TUNNEL.x - 2 && cx < TUNNEL.x && Math.abs(cz - TUNNEL.z) < 11.6)) continue; // (open behind the tunnel's portal)
       const mn = Math.min(H[a], H[b], H[c], H[d]), mx = Math.max(H[a], H[b], H[c], H[d]), inLake = Math.hypot((cx - LAKE.x) / LAKE.rx, (cz - LAKE.z) / LAKE.rz) < 1.7;
       if (inLake ? mn < LAKE.y + .1 : mn < WATER_Y + .1) wi.push([a, b, c, d, inLake]);
       if (mx < WATER_Y - 9) continue; const key = Math.floor(cx / CH) * 99 + Math.floor(cz / CH); (I.get(key) || I.set(key, []).get(key)).push(a, c, b, b, c, d);

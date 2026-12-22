@@ -42,7 +42,7 @@ export class Dress {
       const n = Math.floor((L - 2.4) / BW), v0 = (L - n * BW) / 2; for (let i = 0; i <= n; i++) { const [ax, az] = at(u0 + (dir > 0 ? .3 : 0), v0 + i * BW), [bx, bz] = at(u1 - (dir > 0 ? 0 : .3), v0 + i * BW); this.line(ax, az, bx, bz); }
       for (let i = 0; i < n; i++) {
         const [cx, cz] = at((u0 + u1) / 2, v0 + (i + .5) * BW);
-        if (trees && i % 8 === 4) { const [ax, az] = at(u0 + .2, v0 + i * BW + .25), [bx, bz] = at(u1 - .2, v0 + (i + 1) * BW - .25); add(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), G.lawn, LAWN); this.jobs.push((o) => { o.tree(o.pick([1, 1, 4]), cx, cz, o.r(.75, .95)); o.tree(7, cx + (alongZ ? dir * 1.4 : .4), cz + (alongZ ? .4 : dir * 1.4), o.r(.3, .42)); }); continue; }
+        if (trees && i % 8 === 4) { const [ax, az] = at(u0 + .2, v0 + i * BW + .25), [bx, bz] = at(u1 - .2, v0 + (i + 1) * BW - .25); add(Math.min(ax, bx), Math.min(az, bz), Math.max(ax, bx), Math.max(az, bz), G.lawn, LAWN); this.jobs.push((o) => { o.tree(o.pick([1, 1, 0]), cx, cz, o.r(.75, .95)); o.tree(7, cx + (alongZ ? dir * 1.4 : .4), cz + (alongZ ? .4 : dir * 1.4), o.r(.3, .42)); }); continue; }
         this.bays.push({ x: cx, z: cz, rot: alongZ ? (dir > 0 ? -Math.PI / 2 : Math.PI / 2) : dir > 0 ? Math.PI : 0, full });
       }
     }
@@ -71,7 +71,7 @@ export class Dress {
       const yard = (x0, z0, x1, z1, dx, dz) => { // one garden; (dx, dz) points away from the house
         const w = dz ? x1 - x0 : z1 - z0, d = dz ? z1 - z0 : x1 - x0, hx = dx > 0 ? x0 : x1, hz = dz > 0 ? z0 : z1, P = (u, v) => (dz ? [x0 + u, hz + dz * v] : [hx + dx * v, z0 + u]); const f = (o.k = (o.k || 0) + 1) % 5 === 0 ? 'fence' : 'fenceWood';
         const [a, b1] = P(0, .1), [c, d1] = P(0, d), [e, f1] = P(w, d); o.fence(f, a, b1, c, d1); const gx = c + (e - c) * .5, gz = d1 + (f1 - d1) * .5, k = 1.2 / w; o.fence(f, c, d1, gx - (e - c) * k, gz - (f1 - d1) * k); o.fence(f, gx + (e - c) * k, gz + (f1 - d1) * k, e, f1);
-        const q = o.R(); if (q < .4) { const [x, y] = P(w * o.r(.3, .7), d * o.r(.5, .72)); o.tree(o.pick([1, 1, 4, 0]), x, y, o.r(.55, .8)); } if (o.R() < .3) { const [x, y] = P(1.6, d - 1.6); o.p('shed', x, y, dz ? (dz > 0 ? Math.PI : 0) : dx > 0 ? -Math.PI / 2 : Math.PI / 2, { s: .8 }); }
+        const q = o.R(); if (q < .4) { const [x, y] = P(w * o.r(.3, .7), d * o.r(.5, .72)); o.tree(o.pick([1, 1, 0, 2]), x, y, o.r(.55, .8)); } if (o.R() < .3) { const [x, y] = P(1.6, d - 1.6); o.p('shed', x, y, dz ? (dz > 0 ? Math.PI : 0) : dx > 0 ? -Math.PI / 2 : Math.PI / 2, { s: .8 }); }
         for (let i = 0; i < 2; i++) if (o.R() < .7) { const [x, y] = P(i ? w - .8 : .8, d * o.r(.3, .8)); o.tree(7, x, y, o.r(.28, .46)); } const [tx, ty] = P(w * .5, 2.4); if (q > .55 && q < .72) o.p('picnic', tx, ty, dz ? 0 : Math.PI / 2); else if (q > .72 && q < .9) { o.p('table', tx, ty, 0); o.p('chair', tx + .8, ty, -Math.PI / 2); o.p('chair', tx - .8, ty, Math.PI / 2); if (o.R() < .5) o.p('parasol', tx + .1, ty + .62, 0, { s: .9 }); } const [bx, by] = P(.55, .7); if (o.R() < .5) o.p('binRound', bx, by, 0);
       };
       const cut = (s, p0, p1) => al.some((a) => a.side === s && a.a < p1 - .3 && a.b > p0 + .3);
@@ -131,7 +131,7 @@ export class Dress {
       for (const s of [-1, 1]) {
         for (let i = 0; i < 4; i++) { o.tree(0, s * 23, 153.5 + i * 7, .95, 1); o.tree(0, s * 37, 153.5 + i * 7, .92, 1); } for (let i = 0; i < 3; i++) { o.p('bench', s * 17.2, 152 + i * 9, s > 0 ? -Math.PI / 2 : Math.PI / 2); o.p('lampPark', s * 18.2, 156.5 + i * 9, 0); } o.p('flag', s * 13, 150, 0); o.p('flag', s * 13, 146.5, 0); for (let i = 0; i < 6; i++) o.tree(7, s * (20.6), 151.5 + i * 4.5, .24); o.p('bin', s * 17.4, 158, 0);
         for (let i = 0; i < 9; i++) o.tree(o.pick([2, 3, 0, 1]), s * o.r(50, 88), o.r(154, 190), o.r(.75, .95), 6); for (let i = 0; i < 2; i++) o.p('picnic', s * (58 + i * 16), 170 + i * 8, o.r(0, 3)); o.p('planter', s * 19, 182, 0, { s: 1.2 }); o.tree(7, s * 19, 182, .32, 0, CURB + .6);
-        for (let i = 0; i < 5; i++) o.tree(o.pick([1, 4]), s * (12 + i * 7), 234 + o.r(-3, 3), o.r(.7, .9), 3); for (let i = 0; i < 5; i++) o.p('bollard', s * (3 + i * 2.6), 146.2, 0);
+        for (let i = 0; i < 5; i++) o.tree(o.pick([1, 0]), s * (12 + i * 7), 234 + o.r(-3, 3), o.r(.7, .9), 3); for (let i = 0; i < 5; i++) o.p('bollard', s * (3 + i * 2.6), 146.2, 0);
       }
       o.p('shelter', -28, 146.6, Math.PI); o.p('cart', 27, 147.4, Math.PI);
     });

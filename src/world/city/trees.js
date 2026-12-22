@@ -1,14 +1,15 @@
 // Every tree of the city and its hills. Near the player they are real trees; further out each is one picture on a
 // quad that turns to the camera (all of them in a single draw call). The two dissolve into each other.
 import * as THREE from 'three';
+import { SUN } from './plan.js';
 import { KINDS, SIZE, streetTree } from './treekinds.js';
 import { makeTreeVariant } from '../vegetation.js';
 import { shadeUniforms, SHADE_PARS, cityLit } from './shade.js';
 
-export const light = { uSunDir: { value: new THREE.Vector3(.42, .74, .52).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uGndCol: { value: new THREE.Color() } };
+export const light = { uSunDir: { value: new THREE.Vector3(...SUN).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uGndCol: { value: new THREE.Color() } };
 light.uSunCol.value.setRGB(.96, .80, .58); light.uSkyCol.value.setRGB(.44, .54, .68); light.uGndCol.value.setRGB(.22, .22, .17);
 const U = { uTime: { value: 0 }, uTF: { value: new THREE.Vector4(0, 0, 44, 52) } }; // focus x, z; dissolve from … to
-const TINT = [[.80, .95, .62], [.76, .92, .60], [1, 1, 1], [1, 1, 1], [.72, 1.12, .75], [.95, 1, .95], [.95, 1, .95], [1, 1, 1]]; // summer greens
+const TINT = [[.60, .74, .50], [.60, .72, .46], [1, 1, 1], [1, 1, 1], [.72, 1.12, .75], [.95, 1, .95], [.95, 1, .95], [1, 1, 1]]; // summer greens
 const DITHER = 'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
 
 export class TreeField {

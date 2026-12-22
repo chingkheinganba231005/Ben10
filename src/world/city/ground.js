@@ -1,7 +1,7 @@
 // Streets and blocks: asphalt with painted markings, raised blocks with rounded kerbs, pavements, and whatever each
 // block's inside is made of (paving, lawn, yard). Three meshes for the whole city.
 import * as THREE from 'three';
-import { CURB, CORNER, NODES, SEGS, BLOCKS, AVES, STS, QUAY_X, QUAY_Z, WEST_X, NORTH_Z, SW_Z, YARD_X, WATER_Y } from './plan.js';
+import { CURB, CORNER, NODES, SEGS, BLOCKS, AVES, STS, STUBS, QUAY_X, QUAY_Z, WEST_X, NORTH_Z, SW_Z, YARD_X, WATER_Y } from './plan.js';
 import { PERTURB } from './texarray.js';
 import { cityLit } from './shade.js';
 
@@ -155,6 +155,7 @@ export function buildGround(tex, zones = {}, footprints = []) {
     if (g.along === 'z') rq([[g.c - h, g.a0], [g.c + h, g.a0], [g.c + h, g.a1], [g.c - h, g.a1]], [[-h, 0, L, h], [h, 0, L, h], [h, L, L, h], [-h, L, L, h]], mk);
     else rq([[g.a0, g.c - h], [g.a1, g.c - h], [g.a1, g.c + h], [g.a0, g.c + h]], [[h, 0, L, h], [h, L, L, h], [-h, L, L, h], [-h, 0, L, h]], mk);
   }
+  for (const g of STUBS) { const L = g.x1 - g.x0, h = g.hw, a = [g.x0, g.x1], mk = [g.kind, g.x0 > 0 ? 1 : 2]; rq([[a[0], g.z - h], [a[1], g.z - h], [a[1], g.z + h], [a[0], g.z + h]], [[h, 0, L, h], [h, L, L, h], [-h, L, L, h], [-h, 0, L, h]], mk); }
   const Z4 = [[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1]], plain = (x0, z0, x1, z1) => rq([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], Z4, [0, 0]);
   for (const n of NODES) {
     plain(n.x - n.hx, n.z - n.hz, n.x + n.hx, n.z + n.hz);
@@ -214,15 +215,16 @@ export function buildGround(tex, zones = {}, footprints = []) {
   };
   const bay = AVES.find((a) => a.id === 'bay'), ridge = AVES.find((a) => a.id === 'ridge'), alder = AVES.find((a) => a.id === 'alder'), har = STS.find((s) => s.id === 'harbour'), fou = STS.find((s) => s.id === 'foundry'), park = STS.find((s) => s.id === 'park');
   const bx = bay.x + bay.hw, nz = park.z + park.hw, sz = har.z - har.hw, wx = ridge.x - ridge.hw;
-  edge(bx, sz, QUAY_X, nz, 'w', 4, G.paving, [.98, .97, .95]);           // promenade
+  const [tun, br] = STUBS, side = (x0, x1, z, up) => (up ? arr.wall(x1, z, x0, z, -0.03, CURB, G.concrete, KERBSIDE) : arr.wall(x0, z, x1, z, -0.03, CURB, G.concrete, KERBSIDE)); // kerbs along a stub
+  edge(bx, sz, QUAY_X, br.z - br.hw, 'w', 4, G.paving, [.98, .97, .95]); edge(bx, br.z + br.hw, QUAY_X, nz, 'w', 4, G.paving, [.98, .97, .95]); side(bx, QUAY_X, br.z - br.hw, true); side(bx, QUAY_X, br.z + br.hw, false); // promenade
   edge(YARD_X, QUAY_Z, QUAY_X, sz, 'n', 4, G.concrete, [.70, .70, .69]);  // harbour yard
-  edge(wx - 4, fou.z - fou.hw, wx, nz, 'e', 4, -1);                       // west verge
+  edge(wx - 4, fou.z - fou.hw, wx, tun.z - tun.hw, 'e', 4, -1); edge(wx - 4, tun.z + tun.hw, wx, nz, 'e', 4, -1); side(wx - 4, wx, tun.z - tun.hw, true); side(wx - 4, wx, tun.z + tun.hw, false); // west verge
   edge(wx - 4, nz, QUAY_X, nz + 4, 's', 4, -1);                           // north verge (the park begins behind it)
   edge(wx, fou.z - fou.hw - 4, alder.x - alder.hw, fou.z - fou.hw, 'n', 4, -1); // foundry street's south side
   edge(alder.x - alder.hw - 4, sz, alder.x - alder.hw, fou.z - fou.hw - 4, 'e', 4, -1);
   // sea walls: stone face down to the water, a broad coping stone on top
   const stone = [.74, .73, .71];
-  arr.wall(QUAY_X, nz + 4, QUAY_X, QUAY_Z, WATER_Y - 3, CURB, G.granite, stone); arr.wall(QUAY_X, QUAY_Z, YARD_X, QUAY_Z, WATER_Y - 3, CURB, G.granite, stone);
+  arr.wall(QUAY_X, nz + 4, QUAY_X, br.z + br.hw, WATER_Y - 3, CURB, G.granite, stone); arr.wall(QUAY_X, br.z + br.hw, QUAY_X, br.z - br.hw, WATER_Y - 3, 0, G.granite, stone); arr.wall(QUAY_X, br.z - br.hw, QUAY_X, QUAY_Z, WATER_Y - 3, CURB, G.granite, stone); arr.wall(QUAY_X, QUAY_Z, YARD_X, QUAY_Z, WATER_Y - 3, CURB, G.granite, stone);
   const walk = new THREE.BufferGeometry();
   walk.setAttribute('position', new THREE.Float32BufferAttribute(WP, 3)); walk.setAttribute('shade', new THREE.Float32BufferAttribute(WS, 1));
   walk.setAttribute('normal', new THREE.Float32BufferAttribute(WP.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); walk.setIndex(WI);

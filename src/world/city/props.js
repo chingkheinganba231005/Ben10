@@ -87,10 +87,10 @@ export const PROPS = {
 const TINT = { news: [[.80, .20, .14], [.20, .42, .60], [.90, .70, .22], [.24, .46, .34]], parasol: [[.80, .26, .20], [.24, .44, .54], [.92, .70, .28], [.30, .48, .34]], chair: [[.22, .24, .25], [.62, .24, .18], [.90, .90, .88], [.28, .42, .40]], bike: [[.74, .20, .16], [.18, .36, .52], [.88, .66, .20], [.18, .20, .21], [.36, .58, .52]], container: [[.60, .24, .17], [.18, .34, .46], [.34, .48, .40], [.80, .56, .22], [.70, .71, .70], [.30, .31, .36], [.48, .20, .22]], dumpster: [[.24, .42, .32], [.22, .36, .48], [.42, .32, .24]], barrel: [[.20, .36, .50], [.66, .24, .16], [.34, .40, .30], [.78, .62, .24]] };
 
 export class PropField {
-  constructor() { this.list = []; this.cells = new Map(); this.colliders = []; }
+  constructor() { this.R = rng(4242); this.list = []; this.cells = new Map(); this.colliders = []; }
   /** Place a prop; rot turns its front (+z). Returns its record. */
   add(type, x, z, rot = 0, { y = .15, s = 1, tint = null, lean = 0 } = {}) {
-    const D = PROPS[type]; if (!D) throw new Error('no prop ' + type); const o = { type, D, x, y, z, rot, s, lean, i: this.list.length, tint: tint || (TINT[type] ? TINT[type][(this.list.length * 7 + Math.floor(Math.abs(x * 3 + z))) % TINT[type].length] : null) }; this.list.push(o); return o;
+    const D = PROPS[type]; if (!D) throw new Error('no prop ' + type); const o = { type, D, x, y, z, rot, s, lean, i: this.list.length, tint: tint || (TINT[type] ? TINT[type][Math.floor(this.R() * TINT[type].length)] : null) }; this.list.push(o); return o;
   }
   build(mat, { offsetZ = CITY_Z } = {}) {
     this.dz = offsetZ; const types = [...new Set(this.list.map((o) => o.type))], geos = {}; let nv = 0, ni = 0; this.info = {};

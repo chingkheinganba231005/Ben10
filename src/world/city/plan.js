@@ -2,6 +2,8 @@
 // Local coordinates (add CITY_Z to z for world space): +x is the bay side, +z the museum and the park. The story's
 // avenue is x = 0 and keeps its original position; everything else is laid out around it.
 export const CITY_Z = 3000;
+/** Direction to the sun: from the south-east, so the avenue, the museum's front and the hills are lit. */
+export const SUN = [0.527, 0.70, -0.482];
 export const CURB = 0.15;        // pavement height above the road
 export const CORNER = 5;         // kerb radius at street corners
 
@@ -35,12 +37,16 @@ export const WEST_X = -313.5, NORTH_Z = 259.5, SW_Z = -367.5, YARD_X = -214.5;
 export const WATER_Y = -1.7;
 export const inCity = (x, z) => (x > WEST_X && x < QUAY_X && z > SW_Z && z < NORTH_Z) || (x > YARD_X && x < QUAY_X && z >= QUAY_Z && z <= SW_Z);
 
+/** Short roads leading out of the grid: into the western tunnel, and across the promenade onto the bridge. */
+export const STUBS = [{ z: 28, hw: 5, x0: -357, x1: -309.5, kind: 2, along: 'x' }, { z: -62, hw: 7.2, x0: 211, x1: 234, kind: 1, along: 'x' }];
+
 /** Every crossing of an avenue and a street. */
 export const NODES = [];
 for (const a of AVES) for (const s of STS) {
   if (s.z < a.z0 - 0.1 || s.z > a.z1 + 0.1 || a.x < s.x0 - 0.1 || a.x > s.x1 + 0.1) continue;
   const n = { a, s, x: a.x, z: s.z, hx: a.hw, hz: s.hw, i: NODES.length };
   n.n = s.z < a.z1 - 0.1; n.so = s.z > a.z0 + 0.1; n.e = a.x < s.x1 - 0.1; n.w = a.x > s.x0 + 0.1; // which arms exist
+  if (a.id === 'ridge' && s.id === 'union') n.w = n.tunnel = true; if (a.id === 'bay' && s.id === 'maple') n.e = n.bridge = true;
   NODES.push(n);
 }
 /** Road segments between neighbouring crossings: { road, along: 'x'|'z', from, to, c, a0, a1, hw, kind }. */
@@ -69,6 +75,9 @@ export const block = (id) => BLOCKS.find((b) => b.id === id);
 
 /** Distance in from the nearest kerb: > 0 on the pavement or a block, < 0 on a road. City-local coordinates. */
 export function kerbDist(x, z) {
+  let d = gridDist(x, z); for (const s of STUBS) if (x > s.x0 && x < s.x1) d = Math.min(d, Math.abs(z - s.z) - s.hw); return d;
+}
+function gridDist(x, z) {
   let dx = 1e9, dz = 1e9;
   for (const a of AVES) {
     if (z < a.z0 - 8 || z > a.z1 + 8) continue;

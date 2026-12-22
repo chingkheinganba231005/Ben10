@@ -24,11 +24,12 @@ def detile(c, amt=0.7):
     lo = np.fft.irfft2(f * np.exp(-(kx * kx + ky * ky) / (2 * 2.2 ** 2)), s=(S, S)); m = lo.mean()
     return np.clip(c * (m / np.maximum(lo, 0.02))[..., None] ** amt, 0, 1)
 
-def layer(name, *, tint=None, neutral=None, gain=1.0, rough=None, nrm=1.0, dt=0.6, ao=0.5):
+def layer(name, *, tint=None, neutral=None, gain=1.0, rough=None, nrm=1.0, dt=0.6, ao=0.5, soft=1.0):
     c = detile(rd(name, 'diff'), dt); n = rd(name, 'nor'); a = rd(name, 'arm')
     if a is not None: c = c * (1 - ao + ao * a[..., :1])
     if neutral is not None: c = flat(c, to=neutral)
     if tint is not None: c = c * np.array(tint, np.float32)
+    if soft < 1: c = c.mean((0, 1)) + (c - c.mean((0, 1))) * soft
     c = np.clip(c * gain, 0, 1)
     if n is None: n = np.full((S, S, 3), .5, np.float32)
     xy = np.clip((n[..., :2] - .5) * nrm + .5, 0, 1)
@@ -55,7 +56,7 @@ def fabric():
 FACADE = [
     ('red_brick_03', dict(gain=1.05)), ('red_brick', dict(gain=.92, tint=(1, .95, .92))), ('factory_brick', dict(gain=1.0)),
     ('whitewashed_brick', dict(gain=1.05)), ('brick_wall_10', dict(gain=1.25)), ('painted_brick', dict(neutral=.80)),
-    ('plastered_wall_04', dict(neutral=.84, rough=.82, dt=.9)), ('grey_plaster', dict(neutral=.78, rough=.9, dt=.8)), ('concrete_wall_008', dict(neutral=.76, dt=.8)),
+    ('plastered_wall_04', dict(neutral=.84, rough=.82, dt=.9)), ('grey_plaster', dict(neutral=.78, rough=.9, dt=.9, soft=.5)), ('concrete_wall_008', dict(neutral=.76, dt=.8)),
     ('marble', dict(neutral=.82, rough=.75, nrm=1.3)), ('corrugated_iron', dict(neutral=.80, rough=.5)), ('weathered_planks', dict(neutral=.70, rough=.8)),
     ('asphalt_04', dict(neutral=.55, rough=.95)), ('roof_slates_02', dict(gain=.62)), ('clay_roof_tiles_02', dict(gain=.8)), ('rusty_painted_metal', dict(neutral=.72, rough=.6)), (paint, {}), (fabric, {}),
 ]
@@ -63,7 +64,7 @@ GROUND = [
     ('forrest_ground_01', dict(tint=(.80, 1.02, .62), gain=.92, dt=.9)), ('leafy_grass', dict(tint=(.74, .98, .58), gain=.86, dt=.9)),
     ('forest_leaves_04', dict(gain=.8, dt=.8)), ('rock_face_03', dict(tint=(.92, .98, 1.06), gain=.95, dt=.5, nrm=1.2)),
     ('coast_sand_01', dict(gain=1.25, dt=.8)), ('sandy_gravel', dict(gain=.95, dt=.8)), ('patterned_paving', dict(gain=1.25)), ('granite_tile', dict(gain=1.5, rough=.6)),
-    ('herringbone_pavement', dict(gain=1.25)), ('asphalt_04', dict(gain=.72, dt=.9)), ('hangar_concrete_floor', dict(neutral=.55, rough=.85)), ('weathered_planks', dict(gain=1.35)),
+    ('herringbone_pavement', dict(gain=1.25)), ('asphalt_04', dict(gain=.72, dt=.9)), ('hangar_concrete_floor', dict(neutral=.55, rough=.85, soft=.42, dt=.9)), ('weathered_planks', dict(gain=1.35)),
 ]
 
 def build(name, layers):
