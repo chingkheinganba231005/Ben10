@@ -6,7 +6,8 @@ export class PauseMenu {
     this.g = g; this.o = opts; this.isOpen = false; this.sel = 0;
     const r = this.root = document.createElement('div'); r.id = 'pauseMenu'; r.className = 'hidden'; r.innerHTML = '<div class="pm-box" role="dialog" aria-label="Paused"><h2>Paused</h2><div class="pm-list"></div></div>'; document.body.appendChild(r); this.list = r.querySelector('.pm-list');
     r.addEventListener('mousedown', (e) => { e.stopPropagation(); if (e.target === r) this.close(); }); r.addEventListener('touchstart', (e) => { e.stopPropagation(); if (e.target === r) { e.preventDefault(); this.close(); } }, { passive: false });
-    const b = this.btn = document.getElementById('pauseBtn'); const tap = (e) => { e.preventDefault(); e.stopPropagation(); this.open(); }; b?.addEventListener('touchstart', tap, { passive: false }); b?.addEventListener('click', tap);
+    const b = this.btn = document.getElementById('pauseBtn'), home = b?.parentNode; if (b) { const T = document.getElementById('touch'), place = () => { const to = document.body.classList.contains('touch') ? T : home; if (b.parentNode !== to) to.appendChild(b); }; place(); new MutationObserver(place).observe(document.body, { attributes: true, attributeFilter: ['class'] }); } // (on touch screens the drag areas lie above the HUD, so the button moves up to them)
+    const tap = (e) => { e.preventDefault(); e.stopPropagation(); this.open(); }; b?.addEventListener('touchstart', tap, { passive: false }); b?.addEventListener('click', tap);
     // the browser takes Esc to free the mouse: treat that as a wish to pause
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && g.input.device === 'kb' && !document.hidden) setTimeout(() => { if (!document.pointerLockElement) this.open(); }, 60); });
     window.addEventListener('blur', () => { if (g.input.device !== 'touch') this.open(); });

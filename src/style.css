@@ -119,7 +119,8 @@ body.roam #dialog:not(.hidden) ~ #prompt { opacity: 0; }
 }
 body.touch #fsBtn { display: none; }
 #pauseBtn { right: calc(64px + var(--safe-r)); padding: 0; display: flex; align-items: center; justify-content: center; }
-body.touch #pauseBtn { right: auto; bottom: auto; left: calc(14px + var(--safe-l)); top: calc(16px + var(--safe-t)); width: 36px; height: 36px; opacity: .6; z-index: 6; }
+body.touch #pauseBtn { right: auto; bottom: auto; left: calc(14px + var(--safe-l)); top: calc(16px + var(--safe-t)); width: 40px; height: 40px; opacity: .8; z-index: 6; background: rgba(0,0,0,.5); }
+body.touch.cinematic #pauseBtn { display: none; }
 #pauseMenu { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, rgba(6,12,10,.55), rgba(4,8,7,.82)); }
 #pauseMenu.hidden { display: none; }
 #pauseMenu .pm-box { min-width: min(320px, 80vw); text-align: center; }
