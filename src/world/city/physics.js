@@ -125,7 +125,7 @@ export class CityPhysics {
 
   // ------------------------------------------------------------ blows
   /** Push one prop: dir (unit), J (N·s), at (city coordinates, optional). Returns true if it moved. */
-  push(o, dir, J, { at, vcap = 15, spin = .35 } = {}) {
+  push(o, dir, J, { at, vcap = o.D.kg > 250 ? 11 : 15, spin = .35 } = {}) {
     if (!o.body) return false; if (o.bolted) { if (o.D.fix || J < BOLTED[o.type]) return false; this._tear(o); J *= .75; } const b = o.body, kg = Math.max(1, o.D.kg), dv = Math.min(vcap, J / (kg + 45)); if (dv < .15 || o.D.fix) return false; this._wake(o); this._loosen(o);
     const c = b.worldCom(), h = o.D.h * o.s, y = at ? clamp(at.y - c.y, -h * .5, h * .5) : h * .18; b.applyImpulseAtPoint({ x: dir.x * dv * kg, y: dir.y * dv * kg, z: dir.z * dv * kg }, { x: c.x + (Math.random() - .5) * .08, y: c.y + y * spin, z: c.z + (Math.random() - .5) * .08 }, true); return true;
   }

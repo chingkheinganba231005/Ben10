@@ -142,7 +142,7 @@ export class CityShade {
     if (treeRT) this._draw(trees, cam, treeRT);
     // height of what stands on each spot, from above (for how much sky the ground sees)
     const top = new THREE.OrthographicCamera(-W / 2, W / 2, D / 2, -D / 2, 1, 600); top.position.set(cx, 300, cz); top.up.set(0, 0, -1); top.lookAt(cx, 0, cz); top.updateMatrixWorld(true);
-    const hRT = depthTarget(1024); this._draw(solids, top, hRT);
+    const hRT = depthTarget(1024); this._draw(solids.filter((o) => !o.userData.airy), top, hRT); // (light reaches the floor of an open pavilion from the sides)
     const skyRT = new THREE.WebGLRenderTarget(512, 512, { type: THREE.UnsignedByteType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false, generateMipmaps: false });
     const pr = /* glsl */`varying vec2 vUv; uniform vec4 rect; vec3 ground(){ return vec3(rect.x + vUv.x * rect.z, 0.12, rect.y + vUv.y * rect.w); }`;
     const rect = { value: new THREE.Vector4(x0, z0, W, D) };

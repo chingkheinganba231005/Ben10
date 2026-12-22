@@ -8,7 +8,7 @@ import { shadeUniforms, SHADE_PARS, cityLit } from './shade.js';
 
 export const light = { uSunDir: { value: new THREE.Vector3(...SUN).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uGndCol: { value: new THREE.Color() } };
 light.uSunCol.value.setRGB(.96, .80, .58); light.uSkyCol.value.setRGB(.44, .54, .68); light.uGndCol.value.setRGB(.22, .22, .17);
-const U = { uTime: { value: 0 }, uTF: { value: new THREE.Vector4(0, 0, 44, 52) } }; // focus x, z; dissolve from … to
+const U = { uTime: { value: 0 }, uTF: { value: new THREE.Vector4(0, 0, 44, 52) }, uSee: { value: new THREE.Vector4(0, 0, 0, 0) } }; // focus x, z; dissolve from … to
 const TINT = [[.45, .52, .40], [.47, .50, .36], [.92, .94, .90], [.92, .94, .90], [.70, .98, .72], [.92, .97, .92], [.92, .97, .92], [.9, .92, .88]]; // summer greens
 const UP = new THREE.Vector3(0, 1, 0), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _f = new THREE.Frustum(), _b = new THREE.Sphere();
 const put = (a, n) => { if (!n) return; a.clearUpdateRanges(); a.addUpdateRange(0, n * 16); a.needsUpdate = true; };
@@ -120,21 +120,23 @@ export class TreeField {
     for (const e of this.near) { const P = this.pools[e.k]; if (e.gone || P.n >= P.cap) continue; const H = P.H * e.s; _b.center.set(e.x, e.y + H * .52, e.z + this.dz); _b.radius = H * .68; if (_f.intersectsSphere(_b)) P.at.array.set(e.m, P.n++ * 16); }
     for (const P of this.pools) if (P) { for (const m of P.ms) { m.count = P.n; m.visible = P.n > 0; } put(P.at, P.n); }
   }
+  /** Who the camera must be able to see (a height above the feet), or null in cutscenes. */
+  see(p, h = 1.1) { if (p) U.uSee.value.set(p.x, p.y + h, p.z, 1); else U.uSee.value.w = 0; }
   /** Take one tree away (knocked down). */
   remove(t) { t.gone = true; this.iP.array[t.i * 4 + 1] = -1e4; this.iP.needsUpdate = true; this._x = undefined; }
 }
 
-const FADE = (frag) => frag.replace('#include <common>', `#include <common>\nuniform vec4 uTF; varying vec3 vTW; ${DITHER}`).replace('#include <map_fragment>', '#include <map_fragment>\n{ float td = distance(vTW.xz, uTF.xy); if (td > uTF.z - 2.0 && smoothstep(uTF.z, uTF.w, td) >= ign(gl_FragCoord.xy)) discard; }');
+const FADE = (frag) => frag.replace('#include <common>', `#include <common>\nuniform vec4 uTF, uSee; varying vec3 vTW; ${DITHER}`).replace('#include <map_fragment>', '#include <map_fragment>\n{ float td = distance(vTW.xz, uTF.xy); if (td > uTF.z - 2.0 && smoothstep(uTF.z, uTF.w, td) >= ign(gl_FragCoord.xy)) discard;\nif (uSee.w > 0.0) { vec3 sp = -vViewPosition * mat3(viewMatrix), sd = uSee.xyz - cameraPosition; float sl = length(sd); sd /= sl; float st = dot(sp, sd); if (st < sl - 0.7) { float sr = length(sp - sd * st), hole = mix(0.45, 1.05, clamp(st / sl, 0.0, 1.0)); if (0.10 + 0.9 * smoothstep(hole * 0.55, hole, sr) < ign(gl_FragCoord.xy)) discard; } }\n}'); // a soft hole towards the player when a tree gets in the camera's way
 const TREEPOS = '#include <project_vertex>\nvTW = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;';
 function barkMaterial(src) {
   const m = new THREE.MeshStandardMaterial({ map: src.map, normalMap: src.normalMap || null, color: 0xb8aca0, roughness: 1, envMapIntensity: .5 });
-  m.onBeforeCompile = (sh) => { sh.uniforms.uTF = U.uTF; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTW;').replace('#include <project_vertex>', TREEPOS); sh.fragmentShader = FADE(sh.fragmentShader); };
+  m.onBeforeCompile = (sh) => { sh.uniforms.uTF = U.uTF; sh.uniforms.uSee = U.uSee; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTW;').replace('#include <project_vertex>', TREEPOS); sh.fragmentShader = FADE(sh.fragmentShader); };
   m.customProgramCacheKey = () => 'cityBark'; return cityLit(m);
 }
 function leafMaterial(src, k) {
   const c = TINT[k], m = new THREE.MeshStandardMaterial({ map: src.map, alphaTest: .42, side: THREE.DoubleSide, roughness: .82, envMapIntensity: .5 }); m.color.setRGB(c[0], c[1], c[2]).multiply(src.color);
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uTF = U.uTF; sh.uniforms.uTime = U.uTime; sh.uniforms.uSunDir = light.uSunDir;
+    sh.uniforms.uTF = U.uTF; sh.uniforms.uSee = U.uSee; sh.uniforms.uTime = U.uTime; sh.uniforms.uSunDir = light.uSunDir;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vTW; varying float vCr; uniform float uTime;').replace('#include <project_vertex>', TREEPOS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 ip = instanceMatrix[3].xyz; float ph = ip.x * 0.11 + ip.z * 0.07, h = max(0.0, position.y); transformed.x += sin(uTime * 0.9 + ph) * h * h * 0.0011; transformed += normal * sin(uTime * 3.1 + position.x * 2.0 + position.z * 3.0 + ph) * 0.03; vCr = h; }');
     // leaves seen against the sun glow; the canopy's inside is darker

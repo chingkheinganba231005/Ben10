@@ -189,7 +189,7 @@ export class City {
       S.length = 0; for (const c of this.walkers || []) if (c.root.visible) { const o = this._ob(20 + S.length, c.root.position, 0.36, null); o.solid = true; S.push(o); } if (!h.on && player.char.root.visible) { const o = this._ob(19, player.pos, 0.36, null); o.solid = true; S.push(o); }
       crowd.mode = this.live || this.peopled ? 'on' : 'off'; crowd.max = this.g.gfx?.people || 48; _c.set(_f.x, 0, _f.z - CITY_Z); crowd.update(dt, _c, camera, h, S, this._feet(player)); for (const w of crowd.road) O.push(w);
     }
-    this.fx?.update(dt); this.map.update(dt, t, camera, _f);
+    this.map.trees.see(rig?.mode === 'follow' ? player.pos : null, Math.min(2, (player.spec?.h ?? 1.5) * .7)); this.fx?.update(dt); this.map.update(dt, t, camera, _f);
   }
   /** The sound of the place: streets hum more where there's traffic, waves along the quay, birds where there are trees. */
   _sounds(dt, camera, player) {
