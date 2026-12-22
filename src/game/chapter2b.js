@@ -77,7 +77,11 @@ function removeTarget(g, t) {
 /** A camera position around `c` (looking back at it) whose line of sight isn't blocked by trees or rocks. */
 /** Is the line from the subject out to a camera at angle a, distance dist, height h free of walls, vans and trees? */
 function clearAt(g, c, a, dist, h) {
-  const W = g.world, H = (x, z) => W.terrain.heightAt(x, z);
+  const W = g.world, H = (x, z) => W.terrain.heightAt(x, z), sx = Math.sin(a), sz = Math.cos(a);
+  for (const o of [g.gwen, g.max, ...(g.extra || [])]) { // nobody's back in the picture
+    const r = o?.root; if (!r?.visible || !r.parent || o === g.player.char) continue; const dx = r.position.x - c.x, dz = r.position.z - c.z, along = dx * sx + dz * sz;
+    if (along > 0.5 && along < dist + 0.7 && Math.abs(dx * sz - dz * sx) < (o === g.max ? 0.75 : 0.5) + 0.22 * dist * (1 - along / (dist + 0.7)) * 0.4 && Math.abs(r.position.y - c.y) < 2) return false;
+  }
   for (let s = 0.8; s <= dist + 0.6; s += 0.35) {
     const p = V(c.x + Math.sin(a) * s, 0, c.z + Math.cos(a) * s); p.y = c.y + h * (s / dist);
     if (W.collision.hit(p, H(p.x, p.z), 6) || p.y < H(p.x, p.z) + 0.3) return false;

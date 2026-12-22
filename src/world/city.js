@@ -126,7 +126,7 @@ export class City {
     const { world, scene, rig } = this.g, t = world.terrain, C = world.collision;
     this.group.visible = this.map.group.visible = false; for (const o of this.hidden) o.visible = true;
     t.heightAt = this._h; t.splatAt = this._s; t.scorch = this._sc;
-    world.colliders.length = 0; world.colliders.push(...this._list); C.stepUp = 0; C.flatTops = false; C.moving = null; C.gives = null; this.tidy(); this.live = false;
+    this.people(null); world.colliders.length = 0; world.colliders.push(...this._list); C.stepUp = 0; C.flatTops = false; C.moving = null; C.gives = null; this.tidy(); this.live = false;
     rig.blockers = this._blk; rig.waterAt = null; world.noValley = false; world.city = null; this._quiet();
     world.sky.uniforms.uSunDir.value.copy(this._sun); world.sky.uniforms.uClear.value = 0; world.sky.uniforms.uDusk.value = 0; scene.environment = this._env0; this.map.shade.enable(false);
     for (const l of [world.fireLight, world.porchLight, world.lanternLight]) l.visible = true;
@@ -160,6 +160,9 @@ export class City {
     this.map.setLight(time); this.map.setLamps?.(T.lamps); lavaUniforms.uSunny.value = time === 'day' ? 1 : 0; this.g.particles.fire.uniforms.uDay.value = time === 'day' ? 1 : 0.25;
     this.g.look = { clear: 1, vignette: 0.2 }; this.g.setScene(null, { near: 0.12, far: 3200 });
   }
+
+  /** People in the streets while the story is told: quiet zones [{ x, z, r }] and onlookers [[x, z, yaw]]; null = nobody. */
+  people(quiet, fixed) { this.peopled = !!quiet; this.crowd?.stage(quiet || [], fixed || []); }
 
   /** Each frame, once the camera has moved: detail, culling, traffic and everything else that lives in the streets. */
   frame(dt, t, camera, player, rig) {

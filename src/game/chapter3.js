@@ -120,6 +120,7 @@ async function setupCity(story, S) {
   S.city.enter(); g.city = S.city;
   S.city.walkers = [gwen, max, S.dad, S.kid, S.animo];
   S.city.closeStreet(true); S.city.traffic.setMode('flow'); // the block around the Rust Bucket is closed to cars; the city goes on around it
+  S.city.people([{ x: -2, z: -128, r: 42 }, { x: -9, z: -152, r: 20 }], [[-9.2, -113.4, 1.7], [-10.6, -112.5, 1.75], [-8.9, -108.2, 2.0], [-10.9, -107.4, 1.9], [-10.0, -103.6, 2.2], [8.6, -98.6, 2.9], [9.9, -97.6, 3.05], [-9.4, -99.2, 2.4]]); // the town goes about its day; a few stop and watch the smoke
   parkVan(g, S, -6.35, -150, 0); // along the west kerb; the family stands on the pavement ahead of its nose
   player.setForm('ben'); player.placeAt(-10.7, Z(-142.6), 2.95);
   for (const c of [gwen, max]) { c.setPose(null); c.sitW = 0; c.seatProp = null; c.heldProp = null; c.lookAt(null); }
@@ -296,6 +297,7 @@ async function mmart(story, S, fx) {
   const mm = S.city.spots.mmart, frog = S.frog, animo = S.animo;
   lightFire(story, S, false);
   S.city.cordon.visible = true;   // police have closed the block
+  S.city.people([{ x: -2, z: -120, r: 62 }]); // and sent everybody away
   if (S.fireLight) S.fireLight.intensity = 0;
   // everyone outside the M-Mart
   player.setForm('ben'); player.placeAt(mm.x + 9, mm.z - 4, -Math.PI / 2);
@@ -462,7 +464,7 @@ async function museum(story, S, fx) {
   const O = MUSEUM_IN, trex = S.trex, animo = S.animo;
   // evening falls on the city; the museum front
   await ui.fade(1, 900);
-  parkVan(g, S, null); S.city.cordon.visible = false; S.city.closeStreet(false); S.city.setTime('dusk');
+  parkVan(g, S, null); S.city.cordon.visible = false; S.city.closeStreet(false); S.city.setTime('dusk'); S.city.people([{ x: 0, z: 150, r: 9 }]);
   for (const f of S.fires || []) f.intensity = 0;
   if (S.fireLight) { world.scene.remove(S.fireLight); S.fireLight = null; }
   player.setForm('ben');
@@ -701,7 +703,7 @@ async function birdChase(story, S, fx) {
   const g = story.g, { director: d, ui, player, input, audio, particles, rig, world, gwen, max } = g, H = story.H;
   const bird = S.bird, animo = S.animo;
   await ui.fade(1, 450);
-  parkVan(g, S, null); S.city.setTime('dusk'); S.city.setPlace('street'); S.city.cordon.visible = false; S.city.closeStreet(false);
+  parkVan(g, S, null); S.city.setTime('dusk'); S.city.setPlace('street'); S.city.cordon.visible = false; S.city.closeStreet(false); S.city.people([{ x: 0, z: 165, r: 24 }]);
   if (!S.carry) { // started here (debug)
     S.carry = () => { const t = bird.talons(V(0, 0, 0)); gwen.root.position.set(t.x, t.y - 1.45, t.z); gwen.root.rotation.y = bird.root.rotation.y; };
     g.updaters.add(S.carry); gwen.root.visible = true; gwen.setPose('shock');

@@ -49,6 +49,7 @@ export class Boats {
   /** A boat tied up: top = height of its deck above the water, to stand on. */
   moor(type, x, z, yaw, top) {
     this.list.push({ type, x, z, yaw, moored: true, ph: this.R() * 9 }); const T = this.types[type], s = Math.sin(yaw), c = Math.cos(yaw); this.colliders.push({ x, z: z + CITY_Z, ux: c, uz: -s, hx: T.hi[0] * (type === 'rowing' ? .5 : .82), hz: (T.hi[2] - T.lo[2]) / 2 * .84, top: WATER_Y + top, base: WATER_Y - 1.5, boat: true });
+    if (type !== 'rowing' && type !== 'dinghy') this.blockers.push({ x, z: z + CITY_Z, ux: c, uz: -s, hx: T.hi[0] * .6, hz: (T.hi[2] - T.lo[2]) / 2 * .8, h: WATER_Y + (type === 'fishing' ? 3 : 2.5) }); // the camera stays out of cabins and booms
   }
   /** Invisible lids inside the open boats: the sea is not drawn through them. */
   _lids() {

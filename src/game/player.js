@@ -47,7 +47,7 @@ export class Player {
   }
 
   setForm(name) {
-    const prev = this.char;
+    const prev = this.char; if (this.formName === 'heatblast' && name !== 'heatblast') this.world.fxLight.intensity = 0; // his glow goes with him
     this.formName = name; this.char = this.forms[name];
     for (const [k, c] of Object.entries(this.forms)) c.root.visible = k === name;
     this.char.speed = 0; this.char.pose = null; this.char.poseW = 0;
@@ -192,7 +192,7 @@ export class Player {
       if (!this.swim) emitHeatblastFlames(c, this.particles, dt, 1); // (the water puts him out for the moment)
       lavaUniforms.uTime.value = t;
       const L = this.world.fxLight; L.position.copy(this.pos).setY(this.pos.y + 2.4); // above the flame crown: lights the ground around him without blowing out his own body
-      L.intensity = 2.2 + Math.sin(t * 17) * 0.35 + Math.sin(t * 7) * 0.35; L.distance = 10;
+      L.intensity = (2.2 + Math.sin(t * 17) * 0.35 + Math.sin(t * 7) * 0.35) * (this.swim ? 0.15 : 1); L.distance = 10;
       if (this.grounded && c.speed > 0.5 && Math.random() < dt * 6) this.world.terrain.scorch(this.pos.x, this.pos.z, 0.9, 0.25);
     }
     this._updateProjectiles(dt);

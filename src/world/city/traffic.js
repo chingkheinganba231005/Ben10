@@ -90,15 +90,17 @@ export class CityTraffic {
   paint(i) { return this.colours[i % this.colours.length]; }
 
   // ------------------------------------------------------------ signals
-  phase(n, t = this.time) { const p = ((t / CYCLE + n.off) % 1) * CYCLE; return p < 15 ? ['g', 'r'] : p < 18 ? ['a', 'r'] : p < 20 ? ['r', 'r'] : p < 35 ? ['r', 'g'] : p < 38 ? ['r', 'a'] : ['r', 'r']; } // [z, x]
+  phase(n, t = this.time) { if (n.dark > this.time) return ['-', '-']; const p = ((t / CYCLE + n.off) % 1) * CYCLE; return p < 15 ? ['g', 'r'] : p < 18 ? ['a', 'r'] : p < 20 ? ['r', 'r'] : p < 35 ? ['r', 'g'] : p < 38 ? ['r', 'a'] : ['r', 'r']; } // [z, x]
   light(n, axis) { return n.sig ? this.phase(n)[axis === 'z' ? 0 : 1] : 'g'; }
+  /** A signal with its wiring cut: the crossing goes dark for a while and everybody has to stop and look. */
+  dark(prop, secs = 26) { for (const s of this.signals) if (s.prop === prop) { s.nd.dark = this.time + secs; return s.nd; } return null; }
   _lamps() {
     const S = this.signals; this.lampAt = []; const g = new THREE.CircleGeometry(.115, 12).rotateY(Math.PI / 2), m = new THREE.MeshBasicMaterial({ toneMapped: true }), im = this.lamps = new THREE.InstancedMesh(g, m, Math.max(1, S.length * 3)); im.frustumCulled = false; im.name = 'signal-lamps'; im.count = S.length * 3;
     for (const s of S) s.nd = this.net.nodes[s.node.i]; this._lampKey = '';
   }
   _lampUpdate() {
     let key = ''; const st = new Map(); for (const n of this.net.nodes) if (n.sig) { const p = this.phase(n).join(''); st.set(n, p); key += p; } let gone = 0; for (const s of this.signals) if (s.prop.gone) gone++; key += gone; if (key === this._lampKey) return; this._lampKey = key;
-    const im = this.lamps, m = new THREE.Matrix4(), h = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color(), COL = { g: [.25, 2.6, 1.1], a: [3, 1.5, .12], r: [3.2, .16, .1] }; let i = 0;
+    const im = this.lamps, m = new THREE.Matrix4(), h = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), c = new THREE.Color(), COL = { g: [.25, 2.6, 1.1], a: [3, 1.5, .12], r: [3.2, .16, .1], '-': [.05, .05, .055] }; let i = 0;
     for (const s of this.signals) { const l = st.get(s.nd)[s.axis === 'z' ? 0 : 1], k = l === 'g' ? 0 : l === 'a' ? 1 : 2; m.compose(v.set(s.x, s.prop.y, s.z), q.setFromEuler(e.set(0, s.prop.rot, 0)), one); for (const [x, y, z] of HEADS) { h.makeTranslation(x, y + .18 + k * .33, z).premultiply(m); if (s.prop.gone) h.makeScale(0, 0, 0); im.setMatrixAt(i, h); im.setColorAt(i++, c.setRGB(...COL[l])); } }
     im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
   }
@@ -178,7 +180,8 @@ export class CityTraffic {
   }
   /** May this car enter the crossing now? */
   _may(c, t, end, need) {
-    const n = t.node, axis = c.path.along; if (n.sig) { const ph = this.phase(n), l = ph[axis === 'z' ? 0 : 1], last = t.turn === 'l' && c.wait > 3 && end < 2 && ph[0] !== 'g' && ph[1] !== 'g'; if (last) { for (const o of n.res) if (t.conf.has(o.res)) return false; return true; } if (l === 'r' || (l === 'a' && end > c.v * c.v / 12)) return false; } else if (axis !== n.major && (c.stopT < .5 || end > 3.5)) return false;
+    const n = t.node, axis = c.path.along, dead = n.dark > this.time; if (n.sig && !dead) { const ph = this.phase(n), l = ph[axis === 'z' ? 0 : 1], last = t.turn === 'l' && c.wait > 3 && end < 2 && ph[0] !== 'g' && ph[1] !== 'g'; if (last) { for (const o of n.res) if (t.conf.has(o.res)) return false; return true; } if (l === 'r' || (l === 'a' && end > c.v * c.v / 12)) return false; } else if ((dead || axis !== n.major) && (c.stopT < .5 || end > 3.5)) return false;
+    if (t.turn !== 's' && c.wait < 9) { this.net.at(t.b, 2.5, C); for (const o of this.obstacles) if (o.path && Math.abs(o.x - C.x) < 5.2 && Math.abs(o.z - C.z) < 5.2) return false; } /* people on the crossing go first */
     for (const o of n.res) if (o.res === t ? false : t.conf.has(o.res)) return false;
     const last = t.b.cars[t.b.cars.length - 1]; let room = last ? last.s - last.len : 99; for (const o of t.cars) room -= o.len + 2; if (last && last.v < 3 && room < c.len + 3) return false; // don't block the box
     // give way: to oncoming traffic when turning left, to the main road at a stop sign
