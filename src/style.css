@@ -88,7 +88,7 @@ html, body {
 /* the round map while roaming the city */
 #minimap { display: none; position: absolute; left: calc(18px + var(--safe-l)); bottom: calc(18px + var(--safe-b)); width: clamp(116px, 13vw, 168px); aspect-ratio: 1; border-radius: 50%; opacity: .92; filter: drop-shadow(0 2px 8px rgba(0,0,0,.45)); transition: opacity .25s; }
 body.roam #minimap:not(.off) { display: block; } body.wheel-open #minimap { opacity: .25; }
-body.touch #minimap { left: calc(14px + var(--safe-l)); bottom: auto; top: calc(74px + var(--safe-t)); width: clamp(84px, 11vw, 124px); }
+body.touch #minimap { left: calc(14px + var(--safe-l)); bottom: auto; top: calc(66px + var(--safe-t)); width: clamp(84px, 11vw, 124px); }
 body.roam #fpsMeter { bottom: auto; top: calc(10px + var(--safe-t)); left: 50%; transform: translateX(-50%); }
 #prompt {
   position: absolute; left: 50%; bottom: 26%; transform: translateX(-50%);
@@ -136,7 +136,9 @@ body.touch.cinematic #pauseBtn { display: none; }
 #pauseMenu .pm-list { display: flex; flex-direction: column; gap: 9px; }
 #pauseMenu .btn.small { width: 100%; padding: 12px 18px; font-size: 14px; letter-spacing: 1.4px; }
 #pauseMenu .btn.small.on { background: rgba(109,255,60,.2); border-color: var(--omni); color: #fff; }
+@media (max-height: 520px) { #pauseMenu h2 { margin-bottom: 8px; font-size: 26px; } #pauseMenu .pm-list { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; } #pauseMenu .pm-box { min-width: min(420px, 58vw); } #pauseMenu .btn.small { padding: 11px 8px; font-size: 12px; letter-spacing: .8px; } }
 body.touch #objective { left: calc(62px + var(--safe-l)); }
+body.touch.roam #objective { left: calc(28px + clamp(84px, 11vw, 124px) + var(--safe-l)); max-width: calc(100vw - 142px - clamp(84px, 11vw, 124px) - var(--safe-l) - var(--safe-r)); }
 body.paused #reticle, body.paused #prompt, body.paused #tButtons { opacity: 0; }
 
 /* ---------- Cinematics ---------- */
