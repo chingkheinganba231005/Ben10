@@ -53,6 +53,7 @@ After Chapter 3, or straight from the title screen with **Free roam the city**, 
 - **Everything reacts.** Lamp posts, benches, café tables, hydrants, signs, trees and cars are knocked over, thrown, dented, set alight or blown up, shop windows shatter, and the grass bends away from every blast. What happens depends on the form:
   Four Arms throws cars with a haymaker and leaps, Heatblast's fire makes cars burn and explode, XLR8 runs over water and up walls and stirs up gusts, Diamondhead shoots shards, Wildmutt pounces and climbs, Stinkfly flies and slimes cars to the road, and Grey Matter shorts out engines and traffic lights.
 - **Water.** You can swim in the bay, the harbour and the lake, and climb back out at the quay.
+- **Find your way.** A small round map turns with you as you walk, and the pause menu shows the whole city with its street and place names.
 - **Day or evening.** Choose it in the pause menu; in the evening the street lamps, shop windows and headlights come on.
 
 ## Controls
