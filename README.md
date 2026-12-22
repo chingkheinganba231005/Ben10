@@ -1,7 +1,7 @@
 # Ben 10 — *And Then There Were 10* and *Washington B.C.* (fan game, chapters 1–3)
 
 An unofficial, non-commercial open-world fan retelling of the original *Ben 10* story, built in the browser with three.js.
-Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textured world with a painterly colour grade, from a night-time forest to a full city street and a museum hall. Characters move with motion-capture animation, and the story follows the show's first episodes: three chapters are playable so far.
+Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textured world with a painterly colour grade, from a night-time forest to a whole city by the water. Characters move with motion-capture animation, and the story follows the show's first episodes: three chapters are playable so far.
 
 **▶ Play it in your browser: https://chingkheinganba231005.github.io/Ben10/** (desktop, iPad / phone, or Xbox controller)
 
@@ -45,6 +45,16 @@ Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textur
 - **The rooftop chase.** The mutant bird takes Gwen. As **Stinkfly** you fly over the avenue and slime the bird until it lets go.
 - **Ending.** Animo is stopped outside the museum, with police sirens and a closing conversation.
 
+### Free roam: the city
+After Chapter 3, or straight from the title screen with **Free roam the city**, you can explore a whole city: about 1 km across, designed for this game with its own streets, shops and landmarks.
+- **Districts.** Downtown with a square and fountain, brownstone streets, a mill quarter with rail yard and warehouses, a promenade, a harbour and marina with boats and a jetty you can walk on, the museum plaza and a big park with a lake. The bay, a suspension bridge, wooded hills and mountains close the view on every side.
+- **It's alive.** Cars, taxis and buses drive the whole street grid and obey the traffic lights; townspeople walk, sit, chat, film and wait at crossings, and run when something dangerous happens.
+- **The form wheel.** Press the dial and pick any of the seven forms from a wheel while time almost stops.
+- **Everything reacts.** Lamp posts, benches, café tables, hydrants, signs, trees and cars are knocked over, thrown, dented, set alight or blown up, depending on the form:
+  Four Arms throws cars with a haymaker and leaps, Heatblast's fire makes cars burn and explode, XLR8 runs over water and up walls and stirs up gusts, Diamondhead shoots shards, Wildmutt pounces and climbs, Stinkfly flies and slimes cars to the road, and Grey Matter shorts out engines and traffic lights.
+- **Water.** You can swim in the bay, the harbour and the lake, and climb back out at the quay.
+- **Day or evening.** Choose it in the pause menu; in the evening the street lamps, shop windows and headlights come on.
+
 ## Controls
 | | Keyboard / mouse | Xbox controller | Touch (iPad / phone) |
 |---|---|---|---|
@@ -57,8 +67,9 @@ Anime-style characters (VRM / MToon toon shading) sit in a realistic, PBR-textur
 | Attack (fireball, punch, zap, slime) | Left click / Q (aims at the reticle) | RT / RB | Tap where you want to aim or strike |
 | Advance dialog | Enter / Space / click | A | Tap |
 | Skip cutscene | Hold Esc | Hold Start | Skip button |
+| Pause menu | P / Esc | Start | Pause icon |
 
-On touch screens only the joystick, sprint and jump buttons are shown (plus the Omnitrix dial once Ben has the watch, and a Skip button during cutscenes); there is nothing you have to hold. Everything else is a tap. Use the Fullscreen button on the title screen. On iPhone, use *Share → Add to Home Screen* to get true fullscreen through the web-app manifest.
+On touch screens only the joystick, sprint and jump buttons are shown (plus a small pause icon, the Omnitrix dial once Ben has the watch, and a Skip button during cutscenes); there is nothing you have to hold. Everything else is a tap. Use the Fullscreen button on the title screen. On iPhone, use *Share → Add to Home Screen* to get true fullscreen through the web-app manifest.
 
 ### Voices
 Dialogue is spoken with your device's built-in text-to-speech voices, a different voice for each character. It's a stand-in until there's real voice acting; turn it off with **Voices** on the title screen.
@@ -81,15 +92,18 @@ npm run build      # production build in dist/
 src/
   core/        input (kb/mouse, gamepad, touch), audio (recorded SFX + streamed music), asset loading, noise
   world/       terrain (heightmap + splat-blended PBR ground + crater), sky, forest/grass, RV, pod, layout;
-               the city (avenue, museum hall, street props, moving traffic and traffic lights)
+               the city (world/city/: street plan, facades, signs, lamps, props, traffic, townspeople, boats, water, hills,
+               physics with Rapier in its own lazy chunk; world/city.js ties it together, museum hall included)
   characters/  VRM character (recolouring, mocap animation layers, face, finger bones), anim (retargeted clip runtime),
                Omnitrix, the aliens (Heatblast, Wildmutt, Diamondhead, XLR8, Grey Matter, Four Arms, Stinkfly),
                Dr. Animo, the mutant frog and bird, the T-rex
   fx/          particle pools (fire, smoke, embers), hit impacts, speed trails
   game/        player controller, camera rig, cutscene director, prologue (space battle + drive),
-               story and missions (chapter 1 in story.js, chapter 2 in chapter2*.js, chapter 3 in chapter3.js), Vilgax's ship, HUD
+               story and missions (chapter 1 in story.js, chapter 2 in chapter2*.js, chapter 3 in chapter3.js), Vilgax's ship, HUD,
+               free roam (freeroam.js, wheel.js, powers.js, forms.js) and the pause menu
 public/assets/ models, textures, HDRI, VRM characters, animations, sounds (see CREDITS.md)
-tools/        retarget.py — converts the Quaternius animation library to public/assets/anim/ual.*
+tools/        city/ — bakes the cars, boats, signs, townspeople and distant-tree pictures for the city
+              retarget.py — converts the Quaternius animation library to public/assets/anim/ual.*
               anim/ — downloads and converts the Bandai Namco and CMU motion capture into animation banks
 ```
 

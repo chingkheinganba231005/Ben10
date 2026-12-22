@@ -80,6 +80,22 @@ Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid s
 - [Vite](https://vitejs.dev) — MIT
 - [Rapier](https://rapier.rs) by Dimforge — physics, Apache License 2.0
 
-## City (Chapter 3) — models supplied by the project owner
-- Vehicles: 2001 Crown Victoria taxi, 1971 Oldsmobile Cutlass Supreme sedan, police car, city bus (`public/assets/city/cars/`, decimated and de-rigged for the web).
-- Street trees: `public/assets/city/street_trees.glb`.
+## City (Chapter 3 and free roam)
+The street plan, buildings, shop fronts, shop and street names, signs, murals, bridge, museum hall, fountain, street furniture, hills, water and effects are original work made for this project (`src/world/city/`, `tools/city/`). Models supplied by the project owner, decimated and repacked for the web:
+
+| Asset | Used for | Author | License |
+|---|---|---|---|
+| `city/cars.bin` (taxi, sedan) | Traffic | ["2001 Crown Victoria Taxi Game Prop" by 8sianDude](https://sketchfab.com/3d-models/2001-crown-victoria-taxi-game-prop-2429a825ff1646568e8e6e1453f9c501) | CC-BY-4.0 |
+| `city/cars.bin` (classic sedan) | Traffic | ["Oldsmobile Cutlass Supreme Sedan '71" by Barbo](https://sketchfab.com/3d-models/oldsmobile-cutlass-supreme-sedan-71-78f76d386a4341b0b71745bdc50fd5ab) | CC-BY-4.0 |
+| `city/cars.bin` (police car) | Traffic | ["Police car" by Mateusz Woliński](https://sketchfab.com/3d-models/police-car-9166b13b6ae341f4bfc093edb71d74f4) | CC-BY-4.0 |
+| `city/cars.bin` (city bus) | Traffic | ["City Bus - rigged | РоАЗ-5236" by Yo.Ri](https://sketchfab.com/3d-models/city-bus-rigged-5236-36646fcf41da498ca24a02f4b6fb1d95) | CC-BY-4.0 |
+| `city/cars.bin` (van) | Traffic | ["Volkswagen van T6" by IrisProcess](https://sketchfab.com/3d-models/volkswagen-van-t6-b36c0e9bf97b479f9193cce337f4d4c2) | CC-BY-4.0 |
+| `city/cars.bin` (SUV) | Traffic | ["Generic SUV Snow covered wrecked" by 1d_inc](https://sketchfab.com/3d-models/generic-suv-snow-covered-wrecked-80fa8ee8cb34490390bccd54659d90b3), snow removed and repaired | CC-BY-4.0 |
+| `city/cars.bin` (sports car) | Traffic | ["Sports Lite" by AbdulRahim](https://sketchfab.com/3d-models/sports-lite-e41dae7d6a0945788fa1a47b9bb3563c) | CC-BY-NC-4.0 (non-commercial) |
+| `city/boats.bin` (fishing boat) | Marina | ["Fishing Boat" by masterjack20](https://sketchfab.com/3d-models/fishing-boat-649c006b72e748bf84e7cda011faaff2) | CC-BY-4.0 |
+| `city/boats.bin` (rowing boats) | Marina | ["Rowing Boat" by J.J.West](https://sketchfab.com/3d-models/rowing-boat-748e9f5262a24a489d10af0d87e0e9f7) and ["Wooden Boat" by lpfeffer](https://sketchfab.com/3d-models/wooden-boat-77ac6ee9b69e49179279da0fb2560efa) | CC-BY-4.0 |
+| `city/street_trees.glb` | Street trees | ["oak trees" by DJMaesen](https://sketchfab.com/3d-models/oak-trees-d841c3bcc5324daebee50f45619e05fc) | CC-BY-4.0 |
+
+- **Townspeople** (`city/people.bin`, `people_*.webp`): bodies, hair and clothes recombined and recoloured from the VRoid Project (pixiv) samples "HairSample_Male", "Sakurada Fumiriya", "Base_Male", "AvatarSample_D", "Sendagaya Shino", "Base_Female" and "HairSample_Female" — CC0.
+- **Textures** (`city/tex/`): facades, paving, road and ground packed from CC0 [Poly Haven](https://polyhaven.com) materials.
+- **Lettering on the signs**: Pacifico, Oswald, Alfa Slab One, Bungee, Playfair Display, Righteous, Abril Fatface, Bebas Neue, Lobster Two, Josefin Sans, Limelight, Fredoka and Rye — SIL Open Font License (Google Fonts); the city and street names are made up.
