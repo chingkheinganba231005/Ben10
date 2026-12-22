@@ -23,3 +23,6 @@ export function streetTree(scene, prefix, h) {
   const b = new THREE.Box3().setFromObject(grp, true), k = h / (b.max.y - b.min.y), wrap = new THREE.Group();
   grp.scale.setScalar(k); grp.position.set(-(b.min.x + b.max.x) / 2 * k, -b.min.y * k, -(b.min.z + b.max.z) / 2 * k); wrap.add(grp); wrap.updateMatrixWorld(true); return wrap;
 }
+
+/** Trunk radius in metres at scale 1 (0 = no trunk to bump into). */
+export const TRUNK = [.19, .19, .40, .38, .22, .34, .27, 0];

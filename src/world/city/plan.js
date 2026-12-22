@@ -2,8 +2,8 @@
 // Local coordinates (add CITY_Z to z for world space): +x is the bay side, +z the museum and the park. The story's
 // avenue is x = 0 and keeps its original position; everything else is laid out around it.
 export const CITY_Z = 3000;
-/** Direction to the sun: from the south-east, so the avenue, the museum's front and the hills are lit. */
-export const SUN = [0.527, 0.70, -0.482];
+/** Direction to the sun: high in the south-south-east, so it shines down the avenue, on the museum's front and the hills. */
+export const SUN = [0.30, 0.74, -0.60];
 export const CURB = 0.15;        // pavement height above the road
 export const CORNER = 5;         // kerb radius at street corners
 

@@ -189,7 +189,7 @@ async function load() {
   game.spawnAlien = async (name) => { const m = await import('./characters/aliens.js'); const c = await m.loadAlien(assets, name); scene.add(c.root); game.extra.push(c); return c; };
   game.debugCh2c = async (part) => { const m = await import('./game/chapter2c.js'); game.story.state = 'ch2b'; game.world.setDay(1); const fx = { debris: new (await import('./game/chapter2b.js')).Debris(game.world.scene, game.world.terrain) }; game.updaters.add((dt) => fx.debris.update(dt)); game.story._fx = fx; await m.preload(game); if (part === 'bullies') { await (await import('./game/chapter2b.js')).loadAliens(game); game.player.setForm('xlr8'); game.story.omniTime = 120; await m.bullies(game.story, fx); } else if (part === 'hero') await m.heroChoice(game.story, []); else await m.chapter2c(game.story); };
   game.debugCh2b = async (from) => { const m = await import('./game/chapter2b.js'); game.story.state = 'chapter2'; await m.chapter2b(game.story, from); };
-  game.debugCity = async (at = 'street') => { const m = await import('./world/city.js'); const c = await m.loadCity(game); c.enter(); game.city = c; game.story.state = 'free'; const p = at === 'museum' ? [m.MUSEUM_IN.x, m.MUSEUM_IN.z - 10, 0] : at === 'fire' ? [c.spots.fire.front - 8, c.spots.fire.z, -Math.PI / 2 * -1] : [0, m.CITY_Z - 120, 0]; game.player.placeAt(p[0], p[1], p[2]); game.rig.snapBehind(p[2]); return c; };
+  game.debugCity = async (at = 'street') => { const m = await import('./world/city.js'); game.hold = true; const c = await m.loadCity(game); c.enter(); game.hold = false; game.city = c; game.story.state = 'free'; const p = at === 'museum' ? [m.MUSEUM_IN.x, m.MUSEUM_IN.z - 10, 0] : at === 'fire' ? [c.spots.fire.front - 8, c.spots.fire.z, -Math.PI / 2 * -1] : [0, m.CITY_Z - 120, 0]; game.player.placeAt(p[0], p[1], p[2]); game.rig.snapBehind(p[2]); return c; };
   game.debugCh3 = async (part) => { if (!game.omnitrix.group.parent) game.omnitrix.attachTo(game.ben); const m = await import('./game/chapter3.js'); game.story.state = 'ch3'; await m.chapter3(game.story, part); };
   game.debugVilgax = async () => { const m = await import('./game/vilgaxship.js'); await m.vilgaxCutscene(game.story, new m.VilgaxShip(game).build()); };
   if (!params.has('noprologue')) {
@@ -259,6 +259,7 @@ function frame(ts = 0) {
   t += dt;
   input.update(dt);
   if (!game) { renderer.render(scene, camera); return; }
+  if (game.hold) return; // something big is loading behind a black screen: leave the processor to it
   const { world, particles, player, rig, director, ui, story, gwen, max, omnitrix, pod } = game;
 
   // gamepad "start" on the title screen
@@ -283,15 +284,16 @@ function frame(ts = 0) {
   focus.copy(game.focusOverride || player.pos);
   // trees/rocks between the camera and its subject dissolve (GPU dither): in cutscenes, what the shot frames;
   // in play, Ben (set again after the camera has moved this frame, below)
-  const seeOn = !game.titleCam && !inSpace;
+  const seeOn = !game.titleCam && !inSpace && !world.city;
   if (!inSpace) world.update(dt, t, camera.position, focus, particles);
   // ambience: crickets at night / birds in the morning, the crackle of the campfire when you're near it
   if (game.started && audio.ready) {
     if (!game.ambOn) { game.ambOn = true; audio.loop('crickets', 0); audio.loop('campfire', 0); audio.loop('birds', 0); }
     const fire = world.fires[0] || { pos: camera.position, intensity: 0 }, dF = camera.position.distanceTo(fire.pos), day = world.day || 0;
-    audio.setLoopVolume('crickets', inSpace ? 0 : 0.55 * (1 - day), 1.5);
-    audio.setLoopVolume('birds', inSpace ? 0 : 0.6 * day, 1.5);
-    audio.setLoopVolume('campfire', inSpace ? 0 : Math.min(1, fire.intensity) * 0.9 * Math.max(0, 1 - dF / 16) ** 1.5, 0.4);
+    const wild = !inSpace && !world.city; // the city brings its own sounds
+    audio.setLoopVolume('crickets', wild ? 0.55 * (1 - day) : 0, 1.5);
+    audio.setLoopVolume('birds', wild ? 0.6 * day : 0, 1.5);
+    audio.setLoopVolume('campfire', !wild ? 0 : Math.min(1, fire.intensity) * 0.9 * Math.max(0, 1 - dF / 16) ** 1.5, 0.4);
   }
   particles.update(dt, t);
 
@@ -307,6 +309,7 @@ function frame(ts = 0) {
     if (!director.active) rig.targetDist = player.spec.dist ?? 3.6;
     rig.update(dt, director.active ? null : input, player.pos, player.spec.cam, player.char.speed > 0.5, player.yaw);
   }
+  if (!inSpace && world.city) world.city.frame(dt, t, camera, player, rig);
   if (!inSpace) world.updateLod(camera); // after the camera moved: no frame drawn with last frame's culling
   if (!seeOn) setSeeThrough(false);
   else if (rig.mode === 'cinematic') setSeeThrough(true, camera.position, rig.cine.look);
@@ -320,6 +323,8 @@ function frame(ts = 0) {
   if (aiming && (frameNo & 3) === 0) { player.aimPoint(rig, null, _aimP); reticle.classList.toggle('lock', !!player.aimTarget); }
   grade.uniforms.uTime.value = t % 100;
   grade.uniforms.uWarm.value = world.sky.uniforms.uFireGlow.value * 0.25;
+  renderer.toneMappingExposure = (world.city && world.city.place === 'street' && world.city.exposure) || 1.05;
+  grade.uniforms.uClear.value = game.look?.clear ?? 0; grade.uniforms.uVignette.value = game.look?.vignette ?? 0.32;
 
   composer.render(dt);
   cpuAvg = cpuAvg * 0.95 + (performance.now() - cpu0) * 0.05;

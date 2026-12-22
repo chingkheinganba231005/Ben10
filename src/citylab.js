@@ -21,7 +21,7 @@ Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, n
 const hemi = new THREE.HemisphereLight(0xbcd4f0, 0x4a4030, 1.25); scene.add(hemi);
 const map = new CityMap({ scene, renderer, quality: +P.get('q') || 1, sky, sun, hemi });
 const t0 = performance.now(); await map.build((m) => { document.getElementById('i').textContent = m; });
-map.enter(); scene.fog = map.fog; document.getElementById('i').textContent = ''; const buildMs = Math.round(performance.now() - t0);
+const setTime = (n) => { const T = map.times[n]; map.enter(n); sun.color.setRGB(...T.sunCol); sun.intensity = T.sunI; hemi.color.setRGB(...T.sky); hemi.groundColor.setRGB(...T.ground); hemi.intensity = T.hemi; }; setTime(P.get('time') || 'day'); scene.fog = map.fog; document.getElementById('i').textContent = ''; const buildMs = Math.round(performance.now() - t0);
 const c = (P.get('cam') || '0,1.7,-140,0,4,-60').split(',').map(Number), tgt = new THREE.Vector3(c[3], c[4], c[5]); tgt.z += CITY_Z; cam.position.set(c[0], c[1], c[2] + CITY_Z); cam.lookAt(tgt); // city coordinates
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, cam)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.65, 1.0)); composer.addPass(new OutputPass()); const grade = gradePass(); grade.uniforms.uClear.value = 1; grade.uniforms.uVignette.value = 0.2; composer.addPass(grade);
@@ -33,7 +33,7 @@ function render(dt = 0) {
   focus.copy(cam.position).addScaledVector(f, 14).setY(0); map.update(dt, t, cam, focus); sky.update(t, cam.position);
   sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sky.uniforms.uSunDir.value, 120); renderer.info.reset(); composer.render();
 }
-window.lab = { CITY_Z, sim(sec, x, z, dt = 1 / 15) { const f = new THREE.Vector3(x, 0, z); for (let i = 0; i < sec / dt; i++) map.traffic.update(dt, f, f); }, THREE, scene, cam, map, renderer, render, sky, sun, buildMs,
+window.lab = { CITY_Z, setTime, sim(sec, x, z, dt = 1 / 15) { const f = new THREE.Vector3(x, 0, z); for (let i = 0; i < sec / dt; i++) map.traffic.update(dt, f, f); }, THREE, scene, cam, map, renderer, render, sky, sun, buildMs,
   look(x, y, z, a, b, d, fov = 55) { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(x, y, z + CITY_Z); cam.lookAt(a, b, d + CITY_Z); render(0.016); render(0.016); const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, tex: i.memory.textures, geo: i.memory.geometries }; } };
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 if (auto) (function loop() { requestAnimationFrame(loop); render(Math.min(0.05, clock.getDelta())); document.getElementById('i').textContent = `${renderer.info.render.calls} draws  ${(renderer.info.render.triangles / 1e3) | 0}k tris  ${cam.position.toArray().map((v) => v.toFixed(1))}`; })();

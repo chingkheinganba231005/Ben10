@@ -34,7 +34,7 @@ export class Player {
     this._coreGeo = new THREE.SphereGeometry(0.16, 12, 8); this._coreMat = coreMat;
     for (const c of Object.values(forms)) c.onFootstep = (ch, sp) => {
       const s = world.terrain.splatAt(ch.position.x, ch.position.z);
-      audio.footstep(clamp(sp / 4, 0.4, 1.2) * (ch.isHeatblast ? 1.4 : 1), s.dirt > 0.5 ? 'dirt' : 'leaves');
+      audio.footstep(clamp(sp / 4, 0.4, 1.2) * (ch.isHeatblast ? 1.4 : 1), s.surface || (s.dirt > 0.5 ? 'dirt' : 'leaves'));
       if (ch.isHeatblast) particles.burst(ch.position, 4, [3, 1.2, 0.3], 1.5, 0.4, 0.05, 4);
     };
   }
@@ -150,7 +150,7 @@ export class Player {
         tvy = (input.held('jump') || this.climbT > 0 ? 6.5 : 0) + clamp(-Math.sin(rig.pitch) * 1.6, -1, 1) * Math.max(0, input.move.y) * this.curSpeed;
         if (input.held('interact')) tvy -= 6;
       }
-      if (this.pos.y > this.world.terrain.heightAt(this.pos.x, this.pos.z) + 70) tvy = Math.min(tvy, 0);
+      if (this.pos.y > (this.world.city ? 95 : this.world.terrain.heightAt(this.pos.x, this.pos.z) + 70)) tvy = Math.min(tvy, 0);
       this.vy = damp(this.vy, tvy, 3, dt);
     } else this.vy -= 20 * dt;
     if (input?.device === 'touch' && hb && !this.grounded && input.pressed('jump')) this.hoverOn = true; // touch: tap Jump in the air to hover
@@ -169,7 +169,7 @@ export class Player {
       }
     }
     this.pos.y += this.vy * dt;
-    const gh = Math.max(this.world.terrain.heightAt(this.pos.x, this.pos.z), this.world.collision.groundAt(this.pos.x, this.pos.z));
+    const gh = Math.max(this.world.terrain.heightAt(this.pos.x, this.pos.z, this.pos.y), this.world.collision.groundAt(this.pos.x, this.pos.z, this.pos.y));
     if (this.pos.y <= gh) {
       if (!this.grounded && this.vy < -6) {
         c.playAction('land', 0.35); if (hb) this.particles.burst(this.pos, 20, [3, 1.2, 0.3], 3, 0.5, 0.07, 5);
@@ -214,7 +214,7 @@ export class Player {
     const start = Math.max(1, o.distanceTo(this.pos) * 0.9); // skip the stretch between the camera and Heatblast
     for (let s = start; s < 70; s += 0.5) {
       out.copy(o).addScaledVector(d, s);
-      const g = T.heightAt(out.x, out.z);
+      const g = T.heightAt(out.x, out.z, out.y);
       if (out.y < g || this.world.collision.hit(out, g, 6)) return out;
     }
     return out.copy(o).addScaledVector(d, 70);
@@ -252,9 +252,9 @@ export class Player {
       }
       _pp.copy(p.pos); p.pos.addScaledVector(p.vel, dt);
       this.particles.fireball(p.pos, p.vel);
-      let hit = p.life <= 0 || p.pos.y < T.heightAt(p.pos.x, p.pos.z) + 0.1;
+      const gy = T.heightAt(p.pos.x, p.pos.z, p.pos.y); let hit = p.life <= 0 || p.pos.y < gy + 0.1;
       let target = null;
-      if (!hit && this.world.collision.hit(p.pos, T.heightAt(p.pos.x, p.pos.z), 6)) hit = true;
+      if (!hit && this.world.collision.hit(p.pos, gy, 6)) hit = true;
       for (const b of this.world.burnTargets || []) { // swept: a fast fireball can't skip past a target between frames
         if (b.alive === false) continue;
         _seg.set(_pp, p.pos); _seg.closestPointToPoint(b.pos, true, _cp);

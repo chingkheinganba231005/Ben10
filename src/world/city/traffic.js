@@ -104,6 +104,8 @@ export class CityTraffic {
   }
 
   // ------------------------------------------------------------ driving
+  /** Fill the streets around a place at once, seen or not (black screen, camera cut): far cars go, new ones appear. */
+  refill(x, z) { for (const c of [...this.cars]) if (this.closed.has(c.path.lane ? c.path : c.path.b) || Math.hypot(c.x - x, c.z - z) > this.radius * .8) this._drop(c); this._pop = false; this._px = undefined; }
   setMode(m) { this.mode = m; if (m === 'off') for (const c of [...this.cars]) this._drop(c); }
   _drop(c) { this._leave(c); this.cars.splice(this.cars.indexOf(c), 1); this.fleet.remove(c); }
   _leave(c) { for (const p of [c.path, ...c.prev]) { const i = p.cars.indexOf(c); if (i >= 0) p.cars.splice(i, 1); } if (c.res) { c.res.node.res.delete(c); c.res = null; } }
@@ -121,7 +123,7 @@ export class CityTraffic {
   populate(x, z, cx = x, cz = z, first = false) {
     const N = this.want; let tries = first ? 900 : 14;
     while (this.cars.length < N && tries-- > 0) {
-      let r = this.R() * this.net.total, l; for (l of this.net.lanes) if ((r -= l.w) <= 0) break; if (this.closed.has(l)) continue; const type = pick(MIX, this.R()); if (type === 'bus' && !l.bus) continue; if (Math.abs(l.along === 'z' ? l.x0 - x : l.z0 - z) > 24 && this.R() > .3) continue; const len = this.fleet.types[type].hz * 2, s = len + 2 + this.R() * Math.max(0, l.len - len - 6); this.net.at(l, s, A); const d = Math.hypot(A.x - x, A.z - z); if (d > this.radius || (!first && d < 55)) continue; if (!first && d < 200 && !l.seg.tunnel && !this.hidden(A.x, A.z, cx, cz)) continue; if (this._free(l, s, len)) this.spawn(l, s, type);
+      let r = this.R() * this.net.total, l; for (l of this.net.lanes) if ((r -= l.w) <= 0) break; if (this.closed.has(l)) continue; const type = pick(MIX, this.R()); if (type === 'bus' && !l.bus) continue; if (Math.abs(l.along === 'z' ? l.x0 - x : l.z0 - z) > 24 && this.R() > (first ? .22 : .3)) continue; const len = this.fleet.types[type].hz * 2, s = len + 2 + this.R() * Math.max(0, l.len - len - 6); this.net.at(l, s, A); const d = Math.hypot(A.x - x, A.z - z); if (d > this.radius || (!first && d < 55)) continue; if (!first && d < 200 && !l.seg.tunnel && !this.hidden(A.x, A.z, cx, cz)) continue; if (this._free(l, s, len)) this.spawn(l, s, type);
     }
   }
   /** Position `back` metres behind the front bumper, across the paths already driven. */
@@ -136,6 +138,7 @@ export class CityTraffic {
   update(dt, f, cam) {
     this.time += dt; this._lampUpdate(); if (this.mode === 'off') return;
     if (this._px === undefined || Math.hypot(f.x - this._px, f.z - this._pz) > 9) { this._px = f.x; this._pz = f.z; this.park(f.x, f.z); }
+    if (this._fx !== undefined && Math.hypot(f.x - this._fx, f.z - this._fz) > 90) this.refill(f.x, f.z); this._fx = f.x; this._fz = f.z; // somewhere else at once (a cut, a jump in the story)
     if (!this._pop) { this._pop = true; this.populate(f.x, f.z, cam.x, cam.z, true); } else this.populate(f.x, f.z, cam.x, cam.z);
     if (dt <= 0) return; const steps = dt > .05 ? 2 : 1; for (let k = 0; k < steps; k++) this._step(dt / steps, f, cam);
   }

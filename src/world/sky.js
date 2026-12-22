@@ -16,6 +16,8 @@ export class Sky {
       uDay: { value: 0 },                   // 0 = night, 1 = morning
       uSunDir: { value: new THREE.Vector3(0.62, 0.32, 0.5).normalize() },
       uClear: { value: 0 },                 // by day: 0 = soft morning haze, 1 = clear blue with separate clouds
+      uGrey: { value: 0 },                  // only while the sky is captured as ambient light: less blue, or all shade turns navy
+      uDusk: { value: 0 },                  // by day: 1 = evening, a low sun with the sky burning around it
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -29,7 +31,7 @@ export class Sky {
         }`,
       fragmentShader: /* glsl */`
         varying vec3 vDir;
-        uniform float uTime, uNight, uFlash, uFireGlow, uDay, uClear;
+        uniform float uTime, uNight, uFlash, uFireGlow, uDay, uClear, uDusk, uGrey;
         uniform vec3 uMoonDir, uSunsetDir, uFlashDir, uFireDir, uSunDir;
         float h31(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
@@ -97,8 +99,13 @@ export class Sky {
             }
             float sdn = max(dot(d, uSunDir), 0.0);
             vec3 sh = normalize(vec3(uSunDir.x, 0.0, uSunDir.z));
-            float sa = max(dot(normalize(vec3(d.x, 0.0, d.z)), sh), 0.0);
-            dc += vec3(1.0, 0.62, 0.32) * pow(sa, 5.0) * exp(-max(y, 0.0) * 5.0) * 0.4 * (1.0 - 0.75 * uClear);
+            float sa0 = dot(normalize(vec3(d.x, 0.0, d.z)), sh), sa = max(sa0, 0.0);
+            if (uDusk > 0.0) { // gold at the sun, rose further round, violet-blue opposite and overhead
+              float w = sa0 * 0.5 + 0.5, up = max(y, 0.0);
+              vec3 low = mix(vec3(0.42, 0.34, 0.46), vec3(1.0, 0.52, 0.22), smoothstep(0.35, 1.0, w)), mid2 = mix(vec3(0.30, 0.29, 0.47), vec3(0.78, 0.42, 0.36), smoothstep(0.3, 1.0, w)), hi2 = mix(vec3(0.075, 0.10, 0.27), vec3(0.20, 0.18, 0.34), w);
+              vec3 du = mix(mix(low, mid2, smoothstep(0.0, 0.20, up)), hi2, smoothstep(0.12, 0.80, up)); dc = mix(dc, du, uDusk);
+            }
+            dc += vec3(1.0, 0.62, 0.32) * pow(sa, 5.0) * exp(-max(y, 0.0) * 5.0) * 0.4 * (1.0 - 0.75 * uClear * (1.0 - uDusk));
             dc += vec3(1.0, 0.9, 0.7) * pow(sdn, 14.0) * 0.35 + vec3(1.2, 1.1, 0.95) * smoothstep(0.9993, 0.9997, sdn) * 3.0;
             if (y > 0.0) {
               vec2 cuv = d.xz / (y + 0.12) * 1.4 + vec2(uTime * 0.006, uTime * 0.002);
@@ -106,11 +113,13 @@ export class Sky {
               c = smoothstep(0.1 + 0.16 * uClear, 0.62 - 0.08 * uClear, c) * smoothstep(0.0, 0.25 - 0.12 * uClear, y);
               float lit = 0.8 + 0.2 * fbm(cuv * 2.0 + 3.0);
               vec3 cw = mix(vec3(0.72, 0.76, 0.84), vec3(1.0, 0.97, 0.92), lit) + vec3(1.0, 0.7, 0.45) * pow(sdn, 6.0) * 0.4;
+              cw = mix(cw, mix(vec3(0.34, 0.27, 0.40), vec3(1.05, 0.56, 0.36), smoothstep(0.1, 0.95, sa0 * 0.5 + 0.5)) * (0.72 + 0.4 * lit), uDusk);
               dc = mix(dc, cw, c * 0.85);
             }
             dc = mix(dc, vec3(0.28, 0.33, 0.3), smoothstep(0.0, -0.08, y));
             col = mix(col, dc, uDay);
           }
+          col = mix(col, dot(col, vec3(0.30, 0.50, 0.20)) * vec3(1.08, 1.0, 0.90), uGrey);
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

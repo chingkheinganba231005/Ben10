@@ -95,6 +95,7 @@ export class Director {
 
   /** Instant camera cut. */
   cut(pos, look, fov = 50) {
+    this.rig.cuts = (this.rig.cuts || 0) + 1; // lets the light meter jump instead of drifting
     this._stopCamera();
     this.rig.cine.pos.copy(pos); this.rig.cine.look.copy(look); this.rig.cine.fov = fov;
     this.rig.camera.fov = fov; this.rig.camera.updateProjectionMatrix();

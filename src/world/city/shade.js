@@ -63,7 +63,7 @@ export function cityLit(mat) {
       prev?.call(this, sh, r); Object.assign(sh.uniforms, U);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`)
         .replace('#include <lights_fragment_begin>', `${WORLD} float citySun = cityShade(cityWP, nonPerturbedNormal * mat3(viewMatrix));\n${LIGHTS()}`)
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gCityAO * vec3(1.42, 1.24, 1.02); reflectedLight.indirectSpecular *= mix(gCityAO, 1.0, 0.25);');
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gCityAO * vec3(1.30, 1.24, 1.14); reflectedLight.indirectSpecular *= mix(gCityAO, 1.0, 0.25);');
     };
   }
   mat.customProgramCacheKey = () => pk + '|cityLit';

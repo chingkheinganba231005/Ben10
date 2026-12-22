@@ -30,7 +30,7 @@ export class CameraRig {
     if (this.mode === 'cinematic') {
       cam.position.copy(this.cine.pos).add(shake);
       if (!this.noFloor) {
-        const floor = this.terrain.heightAt(cam.position.x, cam.position.z) + 0.35;
+        const floor = this.terrain.heightAt(cam.position.x, cam.position.z, cam.position.y) + 0.35;
         if (cam.position.y < floor) cam.position.y = floor;
       }
       cam.lookAt(this.cine.look);
@@ -55,31 +55,39 @@ export class CameraRig {
     const d = this.targetDist;
     const dir = _d.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     // collision: march toward desired position, stop above terrain and before blockers
-    let want = d;
+    let want = d; const near = this._near(d);
     for (let i = 1; i <= 12; i++) {
       const k = (i / 12) * d;
       const px = this.smoothTarget.x + dir.x * k, pz = this.smoothTarget.z + dir.z * k, py = this.smoothTarget.y + dir.y * k;
-      if (py < this.terrain.heightAt(px, pz) + 0.3) { want = Math.max(0.8, k - 0.3); break; }
+      if (py < this.terrain.heightAt(px, pz, py) + 0.3) { want = Math.max(0.8, k - 0.3); break; }
       let hit = false;
-      for (const b of this.blockers) {
+      for (const b of near) {
         if (py > b.h) continue;
         if (b.r !== undefined) { if ((px - b.x) ** 2 + (pz - b.z) ** 2 < b.r * b.r) { hit = true; break; } continue; }
         const dx = px - b.x, dz = pz - b.z;
-        if (Math.abs(dx * b.ux + dz * b.uz) < b.hx && Math.abs(-dx * b.uz + dz * b.ux) < b.hz) { hit = true; break; }
+        if (Math.abs(dx * b.ux + dz * b.uz) < b.hx + 0.12 && Math.abs(-dx * b.uz + dz * b.ux) < b.hz + 0.12) { hit = true; break; }
       }
-      if (hit) { want = Math.max(0.8, k - 0.4); break; }
+      if (hit) { want = Math.max(0.8, k - d / 12 - 0.1); break; }
     }
     this.dist = want < this.dist ? damp(this.dist, want, 20, dt) : damp(this.dist, want, 3, dt);
     cam.position.copy(this.smoothTarget).addScaledVector(dir, this.dist);
     // shoulder offset to the right
     const right = _r.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     cam.position.addScaledVector(right, 0.45 * Math.min(1, this.dist / 3));
-    const minY = this.terrain.heightAt(cam.position.x, cam.position.z) + 0.25;
+    const minY = this.terrain.heightAt(cam.position.x, cam.position.z, cam.position.y) + 0.25;
     if (cam.position.y < minY) cam.position.y = minY;
     cam.position.add(shake);
     _l.copy(this.smoothTarget).addScaledVector(right, 0.45 * Math.min(1, this.dist / 3));
     cam.lookAt(_l);
     cam.fov = damp(cam.fov, this.baseFov + this.fovBoost, 4, dt); cam.updateProjectionMatrix();
+  }
+
+  /** The blockers around the subject (the city has hundreds; the list is refreshed as the subject moves). */
+  _near(d) {
+    const B = this.blockers; if (B.length < 40) return B; const T = this.smoothTarget;
+    if (this._nb && this._nbOf === B && this._nbN === B.length && Math.hypot(T.x - this._nx, T.z - this._nz) < 6 && d <= this._nd) return this._nb;
+    this._nbOf = B; this._nbN = B.length; this._nx = T.x; this._nz = T.z; this._nd = d + 2; const R = d + 9;
+    return (this._nb = B.filter((b) => { const m = b.r ?? Math.max(b.hx, b.hz); if (b.r !== undefined) return Math.hypot(b.x - T.x, b.z - T.z) < R + m; const dx = T.x - b.x, dz = T.z - b.z; return Math.abs(dx * b.ux + dz * b.uz) < b.hx + R && Math.abs(-dx * b.uz + dz * b.ux) < b.hz + R; }));
   }
 
   /** Forward direction on the ground plane (for camera-relative movement). */

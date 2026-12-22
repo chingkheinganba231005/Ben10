@@ -9,7 +9,7 @@ import { shadeUniforms, SHADE_PARS, cityLit } from './shade.js';
 export const light = { uSunDir: { value: new THREE.Vector3(...SUN).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uGndCol: { value: new THREE.Color() } };
 light.uSunCol.value.setRGB(.96, .80, .58); light.uSkyCol.value.setRGB(.44, .54, .68); light.uGndCol.value.setRGB(.22, .22, .17);
 const U = { uTime: { value: 0 }, uTF: { value: new THREE.Vector4(0, 0, 44, 52) } }; // focus x, z; dissolve from … to
-const TINT = [[.60, .74, .50], [.60, .72, .46], [1, 1, 1], [1, 1, 1], [.72, 1.12, .75], [.95, 1, .95], [.95, 1, .95], [1, 1, 1]]; // summer greens
+const TINT = [[.45, .52, .40], [.47, .50, .36], [.92, .94, .90], [.92, .94, .90], [.70, .98, .72], [.92, .97, .92], [.92, .97, .92], [.9, .92, .88]]; // summer greens
 const DITHER = 'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
 
 export class TreeField {
@@ -107,7 +107,7 @@ function leafMaterial(src, k) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec3 ip = instanceMatrix[3].xyz; float ph = ip.x * 0.11 + ip.z * 0.07, h = max(0.0, position.y); transformed.x += sin(uTime * 0.9 + ph) * h * h * 0.0011; transformed += normal * sin(uTime * 3.1 + position.x * 2.0 + position.z * 3.0 + ph) * 0.03; vCr = h; }');
     // leaves seen against the sun glow; the canopy's inside is darker
     sh.fragmentShader = FADE(sh.fragmentShader).replace('#include <common>', '#include <common>\nuniform vec3 uSunDir;')
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ vec3 L = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz); float bk = pow(max(dot(-geometryViewDir, L), 0.0), 3.0) * 0.5 + 0.22; reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.96, 0.92, 0.50) * bk * citySun; }');
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ vec3 L = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz); float bk = pow(max(dot(-geometryViewDir, L), 0.0), 3.0) * 0.45 + 0.12; reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[0].color * vec3(0.36, 0.42, 0.26) * bk * citySun; }');
   };
   m.customProgramCacheKey = () => 'cityLeaf'; return cityLit(m);
 }

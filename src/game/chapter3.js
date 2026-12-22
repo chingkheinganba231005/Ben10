@@ -77,7 +77,8 @@ export async function chapter3(story, from = null) {
     await g.ui.fade(1, 400);
     g.ui.caption('CHAPTER 3', 'Loading Washington B.C.…', 0);
   }
-  const S = await pending;
+  g.hold = card; // nothing to draw behind the card: the whole processor goes into loading
+  const S = await pending.finally(() => { g.hold = false; });
   if (card) { g.ui.hideCaption(); if (from) g.ui.fade(0, 600); } // (jumping straight to a later part: no arrival fade-in)
   story.state = 'ch3'; story.ch3 = S;
   const fx = { debris: new Debris(g.world.scene, g.world.terrain) };
@@ -104,18 +105,31 @@ export async function chapter3(story, from = null) {
   await birdChase(story, S, fx);
 }
 
+/** Park the Rust Bucket at (x, z) in city coordinates with its nose turned to `yaw` (0 = north), or take it away (x = null). */
+export function parkVan(g, S, x, z = 0, yaw = 0) {
+  const { world } = g, city = S.city;
+  S.rv ||= world.rv.clone();
+  if (S.rvCol) { world.collision.remove(S.rvCol); S.rvCol = null; }
+  city.standing = [];
+  S.rv.visible = x !== null;
+  if (x === null) return;
+  if (!S.rv.parent) world.scene.add(S.rv);
+  S.rv.position.set(x, 0, Z(z)); S.rv.rotation.set(0, yaw - Math.PI / 2, 0); // the model's nose is +x
+  const s = Math.sin(yaw), c = Math.cos(yaw);
+  world.colliders.push(S.rvCol = { x, z: Z(z), ux: s, uz: c, hx: 4.6, hz: 1.35, top: 3.5 });
+  city.standing = [-3, 0, 3].map((d) => ({ x: x + s * d, y: 0, z: z + c * d, r: 1.6, still: true }));
+}
+
 /** Enter the city: hide the forest, park the Rust Bucket, put everyone on the street. */
 async function setupCity(story, S) {
   const g = story.g, { world, player, gwen, max } = g, H = story.H;
   S.city.enter(); g.city = S.city;
-  if (!S.rv) {
-    S.rv = world.rv.clone(); S.rv.visible = true; S.rv.position.set(-5.2, 0, Z(-150)); S.rv.rotation.set(0, 0, 0); world.scene.add(S.rv);
-    world.colliders.push({ x: -5.2, z: Z(-150), ux: 0, uz: 1, hx: 4.6, hz: 1.35, top: 3.5 });
-    world.colliders.push({ x: -5.2, z: Z(-150), ux: 1, uz: 0, hx: 1.35, hz: 4.6, top: 3.5 });
-  }
-  player.setForm('ben'); player.placeAt(-2.8, Z(-146), Math.PI);
+  S.city.walkers = [gwen, max, S.dad, S.kid, S.animo];
+  S.city.closeStreet(true); S.city.traffic.setMode('flow'); // the block around the Rust Bucket is closed to cars; the city goes on around it
+  parkVan(g, S, -6.35, -150, 0); // along the west kerb; the family stands on the pavement ahead of its nose
+  player.setForm('ben'); player.placeAt(-10.7, Z(-142.6), 2.95);
   for (const c of [gwen, max]) { c.setPose(null); c.sitW = 0; c.seatProp = null; c.heldProp = null; c.lookAt(null); }
-  place(gwen, -0.6, -149.0, -0.5, H); place(max, -2.4, -149.3, 0.2, H);
+  place(gwen, -9.1, -143.4, -1.1, H); place(max, -10.3, -145.0, -0.17, H);
 }
 
 // ------------------------------------------------------------------ 1. arrival
@@ -123,21 +137,21 @@ async function arrive(story, S) {
   const g = story.g, { director: d, ui, audio, gwen, max, player } = g, H = story.H;
   await ui.fade(1, 900);
   await setupCity(story, S);
+  S.city.closeStreet(false); lightFire(story, S, true);
   g.compileAll?.(); // compile the city's shaders while the screen is black, not mid-shot
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   d.begin();
   audio.stopMusic();
   const fire = S.city.spots.fire;
-  S.city.traffic?.setMode('flow');
-  lightFire(story, S, true);
-  d.cut(V(-30, 55, Z(-230)), V(0, 8, Z(-60)), 55);
+  d.cut(V(0, 70, Z(-214)), V(5, 8, Z(-106)), 46);
   ui.fade(0, 1500);
   ui.caption('CHAPTER 3', 'Washington B.C.', 4200);
-  d.move(V(-12, 22, Z(-185)), V(fire.front, 12, fire.z), 7, { fov: 50 });
+  d.move(V(-4, 27, Z(-184)), V(fire.front - 1, 9, fire.z), 7, { fov: 44 });
   await d.wait(6.2);
   ui.hideCaption();
   const ben = player.char;
-  d.cut(V(-3.5, 1.6, Z(-143.6)), V(-1.5, 1.25, Z(-149.2)), 44);
+  S.city.closeStreet(true);
+  d.cut(V(-5.0, 1.5, Z(-140.6)), V(-10.2, 0.78, Z(-143.9)), 40);   // from the street: all three on the pavement, the Rust Bucket's nose beside them
   ben.setExpression('bored', 0.6);
   await d.say('Ben', "Monuments, museums, more monuments. Grandpa, this is the most boring city on the planet.", ben);
   face(max, player.pos);
@@ -151,9 +165,9 @@ async function arrive(story, S) {
   d.cut(V(fire.front - 5.5, 4.2, fire.z - 7.5), V(fire.front - 1.0, 1.0, fire.z + 0.2), 42);
   S.kid.setPose('wave');
   await d.say('Boy', "HELP! My dad's leg is stuck! Somebody help us!", S.kid);
-  d.cut(V(0.2, 1.65, Z(-152.5)), V(-2.8, 1.25, Z(-146)), 38);   // from the street side: the Rust Bucket stays behind Ben, never in front of the lens
+  d.cut(V(-9.5, 1.5, Z(-140.9)), V(-10.2, 0.98, Z(-145.0)), 36);   // past Ben's shoulder to Max
   await d.say('Grandpa Max', "The fire trucks are still blocks away. Kids, stay back — I'll—", max);
-  ben.setPose('watch');
+  ben.setPose('watch'); d.cut(V(-9.4, 1.2, Z(-144.7)), V(-10.7, 0.82, Z(-142.6)), 40);
   await d.say('Ben', "No time, Grandpa. This is a job for a guy who's fireproof!", ben);
   ben.setPose(null); gwen.lookAt(null);
   d.end();
@@ -190,7 +204,6 @@ function lightFire(story, S, on) {
 async function fireRescue(story, S, fx) {
   const g = story.g, { director: d, ui, player, input, audio, particles, rig, world, gwen, max } = g;
   const fire = S.city.spots.fire;
-  S.city.traffic?.setMode('halt');            // the fire stops the street: drivers pull up and watch
   lightFire(story, S, true);
   ui.objective('Use the Omnitrix'); ui.setMarker(null);
   await every(story, () => (input.pressed('omni') ? { done: true } : { prompt: ['omni', 'Press the Omnitrix dial'] }));
@@ -237,7 +250,7 @@ async function fireRescue(story, S, fx) {
   // lift the beam and lead them out
   d.begin({ skippable: false });
   const pp = player.pos.clone();
-  world.colliders.splice(world.colliders.indexOf(S.ringCol), 1);
+  world.collision.remove(S.ringCol);
   player.placeAt(fire.front - 2.2, fire.z + 0.4, -Math.PI / 2 + Math.PI);
   player.yaw = Math.PI / 2; player._sync();
   d.cut(V(fire.front - 6.5, 1.7, fire.z + 3.5), V(fire.front - 1.6, 1.0, fire.z), 42);
@@ -288,7 +301,7 @@ async function mmart(story, S, fx) {
   const g = story.g, { director: d, ui, player, input, audio, particles, rig, world, gwen, max } = g, H = story.H;
   const mm = S.city.spots.mmart, frog = S.frog, animo = S.animo;
   lightFire(story, S, false);
-  S.city.traffic?.setMode('halt'); if (S.city.cordon) S.city.cordon.visible = true;   // police have closed the block
+  S.city.cordon.visible = true;   // police have closed the block
   if (S.fireLight) S.fireLight.intensity = 0;
   // everyone outside the M-Mart
   player.setForm('ben'); player.placeAt(mm.x + 9, mm.z - 4, -Math.PI / 2);
@@ -313,7 +326,7 @@ async function mmart(story, S, fx) {
   gwen.setPose('shock'); ben(g).setPose('shock');
   await d.say('Gwen', "That is NOT a normal frog!", gwen);
   gwen.setPose(null); ben(g).setPose(null);
-  d.cut(animo.root.position.clone().add(V(3.2, 0.9, 1.6)), animo.root.position.clone().add(V(0, 1.4, 0)), 38);
+  d.cut(animo.root.position.clone().add(V(3.4, 1.0, 1.7)), animo.root.position.clone().add(V(0, 0.42, 0)), 40);
   await d.say('Dr. Animo', "Behold! A humble amphibian, perfected by my Transmodulator!", animo);
   await d.say('Dr. Animo', "The Verities committee called my work 'unworthy'. Tonight, Washington will learn what it means to mock Dr. Animo!", animo);
   d.cut(V(mm.x + 5.5, 1.7, mm.z - 6.5), V(mm.x + 10.4, 1.45, mm.z - 3.6), 40);
@@ -455,25 +468,28 @@ async function museum(story, S, fx) {
   const O = MUSEUM_IN, trex = S.trex, animo = S.animo;
   // evening falls on the city; the museum front
   await ui.fade(1, 900);
-  world.setDay(0.45); world.fog.density = 0.006; world.fog.color.set(0x7f8aa0);
+  parkVan(g, S, null); S.city.cordon.visible = false; S.city.closeStreet(false); S.city.setTime('dusk');
   for (const f of S.fires || []) f.intensity = 0;
+  if (S.fireLight) { world.scene.remove(S.fireLight); S.fireLight = null; }
   player.setForm('ben');
   d.begin();
   d.cut(V(0, 3.0, Z(118)), V(0, 12, Z(185)), 50);
+  g.compileAll?.();
   ui.fade(0, 1200);
   ui.caption('That evening', 'The Museum of Natural History', 3000);
   await d.wait(3.2);
   // inside the hall
   await ui.fade(1, 600);
+  S.city.setPlace('hall');
   // the exhibit: the mounted skeleton on its plinth, rope barrier round it; the living T-rex waits hidden
   trex.root.position.set(O.x - 2.5, 0, O.z - 14); trex.root.rotation.y = 0; trex.root.visible = false; trex.speed = 0; trex.frozen = true;
   S.skel.position.set(O.x - 2.5, S.city.plinthTop || 0.15, O.z - 14); S.skel.rotation.y = S.skelYaw ?? S.skel.rotation.y; S.skel.visible = true;
   if (S.city.exhibit) S.city.exhibit.visible = true;
-  world.fog.density = 0.0012; world.fog.color.set(0x8c7c68);   // indoors: no street haze
   player.placeAt(O.x + 1, O.z + 8, Math.PI);
   place(gwen, O.x - 0.6, O.z - CITY_Z + 9, Math.PI, H); place(max, O.x + 2.4, O.z - CITY_Z + 9.6, Math.PI, H);
   animo.root.visible = true; animo.setPose(null); animo.root.position.set(O.x + 3, 0, O.z - 9); animo.root.rotation.y = -2.3;
   d.cut(V(O.x + 4, 1.6, O.z + 14), V(O.x - 1, 3.5, O.z - 10), 52);
+  g.compileAll?.();
   ui.fade(0, 900);
   await d.wait(1.0);
   { // three-shot from the entrance side, looking into the lit hall (not at the dark doors)
@@ -496,7 +512,7 @@ async function museum(story, S, fx) {
   trex.roar(); audio.play('roar', { volume: 1, rate: 0.55 }); rig.shake(0.9); g.input.rumble(1, 900);
   await d.wait(2.4);
   animo.setPose(null);
-  d.cut(V(O.x + 1.4, 1.5, O.z + 6.4), V(O.x + 0.9, 1.3, O.z + 9.3), 44);
+  d.cut(V(O.x + 1.5, 1.45, O.z + 5.4), V(O.x + 0.9, 0.78, O.z + 9.3), 46);
   gwen.setPose('shock');
   await d.say('Gwen', "It's ALIVE! Ben, do something!", gwen);
   gwen.setPose(null);
@@ -650,7 +666,7 @@ async function museum(story, S, fx) {
   ui.boss(null);
   trex.windup = 0; tr.rotation.z = 0; tr.position.y = 0;
   player.onAttack = null; player.onLand = null; ui.setMarker(null); ui.objective(null);
-  world.colliders.splice(world.colliders.indexOf(S.rexCol), 1);
+  world.collision.remove(S.rexCol);
   // the T-rex topples; Animo jumps clear and whistles for his bird
   d.begin({ skippable: false });
   g.updaters.delete(S.back); animo.setPose(null);
@@ -690,14 +706,15 @@ async function museum(story, S, fx) {
 async function birdChase(story, S, fx) {
   const g = story.g, { director: d, ui, player, input, audio, particles, rig, world, gwen, max } = g, H = story.H;
   const bird = S.bird, animo = S.animo;
-  S.city.traffic?.setMode('flow'); if (S.city.cordon) S.city.cordon.visible = false;
+  await ui.fade(1, 450);
+  parkVan(g, S, null); S.city.setTime('dusk'); S.city.setPlace('street'); S.city.cordon.visible = false; S.city.closeStreet(false);
   if (!S.carry) { // started here (debug)
     S.carry = () => { const t = bird.talons(V(0, 0, 0)); gwen.root.position.set(t.x, t.y - 1.45, t.z); gwen.root.rotation.y = bird.root.rotation.y; };
     g.updaters.add(S.carry); gwen.root.visible = true; gwen.setPose('shock');
   }
-  world.setDay(0.45); world.fog.density = 0.005; world.fog.color.set(0x7f8aa0);
   // out on the museum steps
-  player.setForm('ben'); player.placeAt(0, Z(163), Math.PI);
+  player.setForm('ben'); player.placeAt(0, Z(163), Math.PI); rig.snapBehind(Math.PI);
+  g.compileAll?.(); setTimeout(() => ui.fade(0, 700), 60);
   ui.objective('Use the Omnitrix');
   bird.root.visible = true;
   // it circles above the avenue (kept between the buildings, so the chase stays in the open)
@@ -796,9 +813,10 @@ async function birdChase(story, S, fx) {
   d.cut(V(0.9, 1.9, Z(167.8)), V(4, 1.7, Z(172)), 34);
   await d.say('Dr. Animo', "Mark my words — the world will recognise my genius! I DESERVED that award!", animo);
   // sirens: red and blue light washing over the steps
-  const red = new THREE.PointLight(0xff2a2a, 0, 30, 1.5), blue = new THREE.PointLight(0x2a5aff, 0, 30, 1.5);
-  red.position.set(-6, 2, Z(150)); blue.position.set(6, 2, Z(150)); world.scene.add(red, blue);
-  let st = 0; const siren = (dt) => { st += dt; red.intensity = Math.max(0, Math.sin(st * 9)) * 40; blue.intensity = Math.max(0, -Math.sin(st * 9)) * 40; };
+  // (one lamp of the fixed pool changing colour: adding lights would rebuild every shader mid-scene)
+  const lamp = world.fxLight; lamp.distance = 34; lamp.position.set(0, 2.6, Z(152));
+  const cops = [[-7, 151, 1.9], [7.5, 152, -2.1]].map(([x, z, r]) => S.city.fleet.add('police', x, 0.15, z, r, [1, 1, 1])).filter(Boolean); for (const c of cops) { c.state = 'post'; c.siren = 1; }
+  let st = 0; const siren = (dt) => { st += dt; const w = Math.sin(st * 9); lamp.color.setHex(w > 0 ? 0xff2a2a : 0x2a5aff); lamp.intensity = Math.abs(w) * 34; };
   g.updaters.add(siren);
   for (let i = 0; i < 6; i++) setTimeout(() => audio.beep(i % 2 ? 960 : 720, 0.35, 0.05, 'sawtooth'), i * 380);
   await d.wait(1.6);
@@ -808,7 +826,7 @@ async function birdChase(story, S, fx) {
   await d.say('Gwen', "So. Still think Washington's boring?", gwen);
   await d.say('Ben', "Giant frogs, a living T-rex, a mad scientist on a mutant bird? This place rules.", player.char);
   await d.say('Grandpa Max', "Let's get back to the Rust Bucket. I think we've seen enough history for one day.", max);
-  g.updaters.delete(siren); world.scene.remove(red, blue);
+  g.updaters.delete(siren); lamp.intensity = 0; lamp.color.setHex(0xff7a2a); lamp.distance = 14; for (const c of cops) c.siren = 0;
   animo.root.visible = false;
   d.end();
 }

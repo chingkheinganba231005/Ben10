@@ -233,24 +233,39 @@ export class World {
   }
 
   update(dt, t, viewPos, focus, particles) {
-    this._fireSkipSet(false);
-    if (this.fireLight.castShadow && (this._fcT = (this._fcT || 0) - dt) <= 0) { this._fcT = 1; this._markFireCasters(); }
     this.charTime.value = t;
     this.t = t;
     windUniforms.uTime.value = t;
-    this.terrain.uniforms.uTime.value = t;
     this.sky.update(t, viewPos);
+    if (this.city) { this._flames(dt, particles); return; } // the city looks after itself once the camera has moved (city.js frame)
+    this._fireSkipSet(false);
+    if (this.fireLight.castShadow && (this._fcT = (this._fcT || 0) - dt) <= 0) { this._fcT = 1; this._markFireCasters(); }
+    this.terrain.uniforms.uTime.value = t;
     this.grass.update(viewPos, focus);
-    // moon shadow follows the focus point (texel-snapped to avoid shimmering)
-    const ts = 56 / this.moon.shadow.mapSize.x;
-    const fx = Math.round(focus.x / ts) * ts, fz = Math.round(focus.z / ts) * ts;
-    this.moon.target.position.set(fx, focus.y, fz);
-    this.moon.position.set(fx, focus.y, fz).addScaledVector(this.moonDir, 70);
+    this.placeSun(focus);
     // campfire light flicker
     const fl = 0.82 + Math.sin(t * 13.1) * 0.06 + Math.sin(t * 7.3 + 1) * 0.07 + Math.sin(t * 23.7) * 0.04 + (Math.random() - 0.5) * 0.06;
     this.fireLight.intensity = 21 * fl * (this.fires[0]?.intensity ?? 1);
     this.lanternLight.intensity = 3.2 + Math.sin(t * 9) * 0.25;
-    // emit campfire particles
+    this._flames(dt, particles);
+    // firewood glints
+    for (const w of this.firewood) if (!w.taken) { w.glint.material.opacity = 0.45 + Math.sin(t * 4 + w.pos.x) * 0.35; w.glint.position.y = w.pos.y + 0.45 + Math.sin(t * 2) * 0.05; }
+  }
+
+  /** The sun's or moon's shadow follows the focus point (texel-snapped to avoid shimmering). */
+  placeSun(focus) {
+    const S = this.moon.shadow, ts = 2 * S.camera.right / S.mapSize.x, fx = Math.round(focus.x / ts) * ts, fz = Math.round(focus.z / ts) * ts;
+    this.moon.target.position.set(fx, focus.y, fz);
+    this.moon.position.set(fx, focus.y, fz).addScaledVector(this.moonDir, this.sunDist || 70);
+  }
+  /** How far around the focus the realtime shadow reaches (metres), and how far away the light stands. */
+  shadowRange(r, dist = 70) {
+    const c = this.moon.shadow.camera; c.left = c.bottom = -r; c.right = c.top = r; c.far = dist * 2 + 20; c.updateProjectionMatrix(); this.sunDist = dist;
+    this.moon.shadow.normalBias = r > 30 ? 0.05 : 0.04;
+  }
+
+  /** Flames, smoke and embers of every fire that is burning. */
+  _flames(dt, particles) {
     if (particles) {
       for (const f of this.fires) {
         if (f.intensity <= 0.01) continue;
@@ -263,11 +278,8 @@ export class World {
         }
       }
     }
-    // firewood glints
-    for (const w of this.firewood) if (!w.taken) { w.glint.material.opacity = 0.45 + Math.sin(t * 4 + w.pos.x) * 0.35; w.glint.position.y = w.pos.y + 0.45 + Math.sin(t * 2) * 0.05; }
   }
 
-  /** After the camera has moved: swap trees/rocks that block the view to their dissolving variants. */
   /** Night (0) to morning (1): sky, sun, ambient, fog, campfire. */
   setDay(k) {
     this.day = k;
@@ -283,11 +295,12 @@ export class World {
 
   /** After the camera has moved: level of detail and view-cone culling for the forest and scatters. */
   updateLod(camera) {
+    if (this.city) return;
     setViewCone(camera);
     this.forest.update(camera.position);
     for (const s of this.scatters) s.update(camera.position);
   }
-  updateSee() { this.forest.updateSee(); for (const s of this.scatters) s.updateSee(); }
+  updateSee() { if (this.city) return; this.forest.updateSee(); for (const s of this.scatters) s.updateSee(); }
 
   /** A charred, still-smouldering version of a material: blackened wood with glowing ember cracks that breathe. */
   charMaterial(src) {
