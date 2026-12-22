@@ -84,7 +84,7 @@ function flatMaterial(tex, tile, { road = false, env = 0.5 } = {}) {
         vec3 fD = texture2D(tFD, fu).rgb; fN = texture2D(tFN, fu).rgb;
         float mA = texture2D(tFD, vFW.xz * 0.021 + 0.31).g, mB = texture2D(tFD, vFW.zx * 0.0057).g;
         ${road ? /* glsl */`
-        fD = mix(vec3(dot(fD, vec3(0.3, 0.6, 0.1))), fD, 0.35) * vec3(1.0, 1.01, 1.04);
+        fD = mix(vec3(dot(fD, vec3(0.3, 0.6, 0.1))), fD, 0.35) * vec3(1.30, 1.27, 1.22);
         fD *= 0.62 + 2.1 * mA + 1.4 * (mB - 0.11);
         float u = vSeg.x, s = vSeg.y, L = vSeg.z, hw = vSeg.w; vec3 pc = vec3(0.70, 0.69, 0.65);
         if (vMk.x > 0.5) {
@@ -159,7 +159,12 @@ export function buildGround(tex, zones = {}, footprints = []) {
   const Z4 = [[0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1], [0, 0, 1, 1]], plain = (x0, z0, x1, z1) => rq([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], Z4, [0, 0]);
   for (const n of NODES) {
     plain(n.x - n.hx, n.z - n.hz, n.x + n.hx, n.z + n.hz);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const a = n.x + sx * n.hx, b = n.z + sz * n.hz, c = a + sx * (CORNER * 0.32), d = b + sz * (CORNER * 0.32); plain(Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)); }
+    // the wedge between the crossing's corner and the rounded kerb
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const a = n.x + sx * n.hx, b = n.z + sz * n.hz, r = CORNER + .02, N = 6, p = []; for (let k = 0; k <= N; k++) { const t = k / N * Math.PI / 2; p.push([a + sx * (r - Math.sin(t) * r), b + sz * (r - Math.cos(t) * r)]); }
+      const b0 = v; for (const [x, z] of [[a, b], ...p]) { P.push(x, 0, z); S.push(0, 0, 1, 1); M.push(0, 0); v++; }
+      for (let k = 1; k <= N; k++) { const q = p[k - 1], w = p[k], up = (q[0] - a) * (w[1] - b) - (q[1] - b) * (w[0] - a) < 0; I.push(b0, b0 + k + (up ? 0 : 1), b0 + k + (up ? 1 : 0)); }
+    }
   }
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); rg.setAttribute('seg', new THREE.Float32BufferAttribute(S, 4)); rg.setAttribute('mk', new THREE.Float32BufferAttribute(M, 2));

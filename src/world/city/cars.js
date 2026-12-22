@@ -59,7 +59,7 @@ function material(c, m) {
 function blobMaterial() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6,
-    vertexShader: 'varying vec2 vU; void main(){ vU = position.xz * 2.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    vertexShader: 'varying vec2 vU; void main(){ vU = position.xz * 2.0; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 vU; void main(){ vec2 d = max(abs(vU) - vec2(0.62, 0.82), 0.0) / vec2(0.38, 0.18); float a = 1.0 - smoothstep(0.0, 1.0, length(d)); gl_FragColor = vec4(0.012, 0.014, 0.022, a * a * 0.66); }',
   });
 }

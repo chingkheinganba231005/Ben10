@@ -33,7 +33,7 @@ function render(dt = 0) {
   focus.copy(cam.position).addScaledVector(f, 14).setY(0); map.update(dt, t, cam, focus); sky.update(t, cam.position);
   sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sky.uniforms.uSunDir.value, 120); renderer.info.reset(); composer.render();
 }
-window.lab = { THREE, scene, cam, map, renderer, render, sky, sun, buildMs,
+window.lab = { CITY_Z, sim(sec, x, z, dt = 1 / 15) { const f = new THREE.Vector3(x, 0, z); for (let i = 0; i < sec / dt; i++) map.traffic.update(dt, f, f); }, THREE, scene, cam, map, renderer, render, sky, sun, buildMs,
   look(x, y, z, a, b, d, fov = 55) { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(x, y, z + CITY_Z); cam.lookAt(a, b, d + CITY_Z); render(0.016); render(0.016); const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, tex: i.memory.textures, geo: i.memory.geometries }; } };
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 if (auto) (function loop() { requestAnimationFrame(loop); render(Math.min(0.05, clock.getDelta())); document.getElementById('i').textContent = `${renderer.info.render.calls} draws  ${(renderer.info.render.triangles / 1e3) | 0}k tris  ${cam.position.toArray().map((v) => v.toFixed(1))}`; })();

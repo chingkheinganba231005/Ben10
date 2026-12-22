@@ -12,10 +12,12 @@ import { TreeField } from './trees.js';
 import { PropField } from './props.js';
 import { Dress } from './dress.js';
 import { Landmarks, MUSEUM } from './landmarks.js';
+import { CarFleet } from './cars.js';
+import { CityTraffic } from './traffic.js';
 import { arrayMaterial } from './ground.js';
 import { cityLit } from './shade.js';
 
-const SUN = new THREE.Vector3(...SUNV).normalize();
+const SUN = new THREE.Vector3(...SUNV).normalize(), _f = new THREE.Vector3(), _c = new THREE.Vector3();
 
 export class CityMap {
   constructor({ scene, renderer, quality = 1, sky, manager = THREE.DefaultLoadingManager }) {
@@ -33,7 +35,8 @@ export class CityMap {
   }
   async build(say = () => {}) {
     say('Unpacking the city…'); const gl = new GLTFLoader(this.manager);
-    const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb')]); this.tex = tex;
+    const lo = this.quality < 1, fleet = new CarFleet({ max: lo ? 150 : 230, dents: lo ? 5 : 8 }); if (lo) { fleet.near = 24; fleet.far = 300; }
+    const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager)]); this.tex = tex; this.fleet = fleet;
     say('Raising the buildings…'); const t0 = performance.now();
     this.buildings = new CityBuildings().build(downtown.scene, tex, { quality: this.quality }); this.group.add(this.buildings.group); this.genMs = performance.now() - t0;
     const D = this.dress = new Dress(this.buildings); this.zones = D.zones(); this.ground = buildGround(tex, this.zones, this.buildings.footprints); this.group.add(this.ground);
@@ -44,6 +47,7 @@ export class CityMap {
     await this.trees.build(street.scene, tex.trees, CITY_Z); this.group.add(this.trees.group);
     this.props.build(this.buildings.facadeMat); this.group.add(this.props.mesh);
     this.marks = new Landmarks(this.buildings.facadeMat, { gas: D.gas0, site: D.site0 }).build(); this.group.add(this.marks.group); this.colliders.push(...this.marks.colliders); this.blockers.push(...this.marks.blockers);
+    this.group.add(fleet.group); this.traffic = new CityTraffic(fleet, { dress: D, footprints: this.buildings.footprints, moving: lo ? 30 : 56, parked: lo ? 80 : 160 }); this.group.add(this.traffic.lamps);
     for (const f of this.buildings.footprints) { const c = { x: f.cx, z: f.cz + CITY_Z, ux: 1, uz: 0, hx: f.hx, hz: f.hz, top: f.h + CURB }; this.colliders.push(c); this.blockers.push({ ...c, h: f.h + CURB }); }
     this.group.visible = false; this.scene.add(this.group); this.group.updateMatrixWorld(true);
     this.shade = new CityShade(this.renderer, { x0: -345, x1: 265, z0: CITY_Z - 545, z1: CITY_Z + 430 }, { size: 2048, sm: this.quality < 1 ? 2048 : 3072 });
@@ -71,6 +75,7 @@ export class CityMap {
   update(dt, t, camera, focus) {
     this.buildings.update(camera.position.x, camera.position.z - CITY_Z);
     this.trees.update(t, focus.x, focus.z - CITY_Z); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t); this.marks.update(t);
+    _f.set(focus.x, 0, focus.z - CITY_Z); _c.set(camera.position.x, camera.position.y, camera.position.z - CITY_Z); this.traffic.update(dt, _f, _c); this.fleet.update(_c.x, _c.z, t);
     this.shade.focus(focus, 34, 46);
   }
 }
