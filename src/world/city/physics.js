@@ -72,7 +72,7 @@ export class CityPhysics {
     o.dyn = !!(o.loose || o.broken) && !o.bolted; const d = o.dyn ? R.RigidBodyDesc.dynamic() : R.RigidBodyDesc.fixed(), P = o.pose; if (P) d.setTranslation(P[0], P[1], P[2]).setRotation({ x: P[3], y: P[4], z: P[5], w: P[6] }); else d.setTranslation(o.x, o.y, o.z).setRotation(_q.setFromEuler(_e.set(o.lean, o.rot, 0)));
     const b = o.body = W.createRigidBody(d.setSleeping(true).setAngularDamping(.35).setLinearDamping(.05)), g = this._light(o) ? GR.light : GR.heavy, flat = Array.isArray(D.r); o.rc = [];
     const put = (cd, kg) => { const c = W.createCollider(cd.setFriction(.62).setRestitution(.12).setMass(kg).setCollisionGroups(g).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(Math.max(40, D.kg * 55)), b); this.byCol.set(c.handle, { kind: 'prop', o }); o.rc.push(c); };
-    const kg = Math.max(1, D.kg); if (D.solid) for (const [x, z, hx, hz] of D.solid) put(R.ColliderDesc.cuboid(hx * s, h / 2, hz * s).setTranslation(x * s, h / 2, z * s), kg / D.solid.length); else if (flat) put(R.ColliderDesc.cuboid(D.r[0] * s, h / 2, D.r[1] * s).setTranslation(0, h / 2, 0), kg); else put(R.ColliderDesc.cylinder(h / 2, Math.max(.06, D.r * s)).setTranslation(0, h / 2, 0), kg);
+    const kg = Math.max(1, D.kg); if (D.solid) for (const [x, z, hx, hz] of D.solid) put(R.ColliderDesc.cuboid(hx * s, h / 2, hz * s).setTranslation(x * s, h / 2, z * s), kg / D.solid.length); else if (D.shape === 'cone') { put(R.ColliderDesc.cone(h / 2, D.r * s * .82).setTranslation(0, h / 2, 0), kg * .5); put(R.ColliderDesc.cuboid(D.r * s, .02, D.r * s).setTranslation(0, .02, 0), kg * .5); } else if (flat) put(R.ColliderDesc.cuboid(D.r[0] * s, h / 2, D.r[1] * s).setTranslation(0, h / 2, 0), kg); else put(R.ColliderDesc.cylinder(h / 2, Math.max(.06, D.r * s)).setTranslation(0, h / 2, 0), kg);
     const A = ARMS[o.type]; if (A) put(R.ColliderDesc.cuboid(A[3] * s, A[4] * s, A[5] * s).setTranslation(A[0] * s, A[1] * s, A[2] * s), kg * .12); this.act.add(o);
   }
   /** Something is about to touch it: from now on it can move. */
@@ -129,7 +129,7 @@ export class CityPhysics {
     if (!o.body) return false; if (o.bolted) { if (o.D.fix || J < BOLTED[o.type]) return false; this._tear(o); J *= .75; } const b = o.body, kg = Math.max(1, o.D.kg), dv = Math.min(vcap, J / (kg + 45)); if (dv < .15 || o.D.fix) return false; this._wake(o); this._loosen(o);
     const c = b.worldCom(), h = o.D.h * o.s, y = at ? clamp(at.y - c.y, -h * .5, h * .5) : h * .18; b.applyImpulseAtPoint({ x: dir.x * dv * kg, y: dir.y * dv * kg, z: dir.z * dv * kg }, { x: c.x + (Math.random() - .5) * .08, y: c.y + y * spin, z: c.z + (Math.random() - .5) * .08 }, true); return true;
   }
-  _hurt(o, dir, power) { if (power / (o.D.kg + 45) > 9 && SMASH[o.type] && Math.random() < .8) { this.smash(o, dir); return true; } return false; }
+  _hurt(o, dir, power) { if (power / (o.D.kg + 45) > 9 && SMASH[o.type] && (o.D.fix || Math.random() < .8)) { this.smash(o, dir); return true; } return false; }
   /** Light wooden and paper things burst instead of flying off whole. */
   smash(o, dir) { this._loosen(o); if (o.body) { this._save(o); this._dropProp(o); } o.gone = true; this.map.props.mesh.setVisibleAt(o.id, false); this.map.props._seen?.delete(o); this.fx.break(this._W(o.px ?? o.x, o.y + .3, o.pz ?? o.z), o.type, SMASH[o.type], dir); }
 
@@ -249,4 +249,4 @@ export class CityPhysics {
   reset() { for (const o of [...this.loose]) this.restore(o); for (const o of this.darkened || []) o.dark = false; this.darkened = null; for (const c of [...this.cars]) { const l = c.state === 'loose'; this._dropCar(c); if (l) { if (c._spot) c._spot.off = false; this.map.fleet.remove(c); } } for (const f of this.trees) { this._dropTree(f); } this.trees.length = 0; this.jets.length = 0; this.later.length = 0; }
 }
 /** Bursts into pieces when hit hard: what the pieces sound like. */
-const SMASH = { crate: 'wood', carton: 'soft', fruit: 'wood', aboard: 'wood', chair: 'metal', trash: 'soft', fence: 'wood', fenceWood: 'wood', pallet: 'wood', barrierA: 'wood', load: 'wood', picnic: 'wood', bench: 'wood', planterBox: 'wood' };
+const SMASH = { crate: 'wood', carton: 'soft', fruit: 'wood', aboard: 'wood', chair: 'metal', trash: 'soft', fence: 'wood', fenceWood: 'wood', pallet: 'wood', barrierA: 'wood', load: 'wood', picnic: 'wood', bench: 'wood', planterBox: 'wood', bedA: 'stone', bedB: 'stone', bedC: 'stone' };

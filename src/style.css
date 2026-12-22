@@ -151,7 +151,7 @@ body.touch:not(.cinematic) #dialog { bottom: auto; top: calc(90px + var(--safe-t
 #skipHint { position: fixed; z-index: 31; right: calc(20px + var(--safe-r)); top: calc(10vh + 10px); font-size: 12px; opacity: .55; }
 #skipHint span { padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,.2); }
 #caption {
-  position: fixed; z-index: 32; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center;
+  position: fixed; z-index: 45; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center;
   font-family: 'Bangers'; font-size: clamp(30px, 6vw, 72px); letter-spacing: 4px; color: #fff;
   text-shadow: 0 0 30px rgba(109,255,60,.6), 3px 3px 0 #000; animation: capIn 1.2s ease-out;
 }
