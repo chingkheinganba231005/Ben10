@@ -1,0 +1,20 @@
+<!DOCTYPE html><html><body style="margin:0;background:#444"><script type="module">
+// Renders every tree kind to colour + normal pictures for the distance (tools/city/impostors.cjs saves them).
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { makeTreeVariant } from '/src/world/vegetation.js';
+import { streetTree, KINDS } from '/src/world/city/treekinds.js';
+const S = 1024, r = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); r.setSize(S, S); r.setPixelRatio(1); document.body.append(r.domElement);
+const gl = await new GLTFLoader().loadAsync('/assets/city/street_trees.glb');
+const nM = (m) => { const q = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { map: { value: m.map }, at: { value: m.alphaTest || 0 } }, vertexShader: 'varying vec2 vUv; varying vec3 vN; void main(){ vUv = uv; vN = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'uniform sampler2D map; uniform float at; varying vec2 vUv; varying vec3 vN; void main(){ if (at > 0.0 && texture2D(map, vUv).a < at) discard; vec3 n = normalize(vN); if (n.z < 0.0) n = -n; gl_FragColor = vec4(n * 0.5 + 0.5, 1.0); }' }); return q; };
+window.shoot = (i) => {
+  const k = KINDS[i], g = new THREE.Group();
+  if (k.glb) g.add(streetTree(gl.scene, k.glb, k.h)); else { const v = makeTreeVariant(k.ez, 'high'); g.add(new THREE.Mesh(v.bg, v.bark), new THREE.Mesh(v.lg, v.leaves)); }
+  const sc = new THREE.Scene(); sc.add(g); sc.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(g, true), h = b.max.y, w = Math.max(-b.min.x, b.max.x, 0.1) * 2, size = Math.max(h, w) * 1.03, tris = []; let t = 0;
+  g.traverse((m) => { if (m.isMesh) t += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; });
+  const cam = new THREE.OrthographicCamera(-size / 2, size / 2, size * 0.985, -size * 0.015, 0.1, 200); cam.position.set(0, 0, 100);
+  const out = {}; for (const pass of ['d', 'n']) { const old = []; g.traverse((m) => { if (!m.isMesh) return; old.push([m, m.material]); const q = m.material; m.material = pass === 'n' ? nM(q) : new THREE.MeshBasicMaterial({ map: q.map, color: q.color, alphaTest: q.alphaTest, side: THREE.DoubleSide }); }); r.setClearColor(0, 0); r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = pass === 'n' ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace; r.render(sc, cam); out[pass] = r.domElement.toDataURL('image/png'); for (const [m, q] of old) m.material = q; }
+  return { ...out, name: k.name, size, h, w, crown0: 0, tris: t };
+};
+window.count = KINDS.length; window.ready = true;
+</script></body></html>

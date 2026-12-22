@@ -109,7 +109,7 @@ export class CityBuildings {
     for (const it of this.items) if (it.set) { it.h = sizes[it.set].y; it.tint = TINTS[Math.floor(R() * TINTS.length)]; if (/^(linden|main)-south$/.test(it.block)) it.tint = TINTS[0]; }
     for (const [mat, geos] of byMat) {
       const insts = this.items.filter((i) => geos.has(i.set)); let nv = 0, ni = 0; for (const g of geos.values()) { nv += g.attributes.position.count; ni += g.index.count; }
-      const glassy = /glass|window/i.test(mat.name); mat.envMapIntensity = glassy ? .9 : .55; if (mat.map) mat.map.anisotropy = 4;
+      const glassy = /glass|window/i.test(mat.name); mat.envMapIntensity = glassy ? 1 : .75; if (mat.map) mat.map.anisotropy = 4;
       const bm = new THREE.BatchedMesh(insts.length, nv, ni, cityLit(mat)); const ids = new Map(); for (const [k, g] of geos) ids.set(k, bm.addGeometry(g));
       for (const it of insts) { const id = bm.addInstance(ids.get(it.set)); bm.setMatrixAt(id, T.makeRotationY(it.rot).setPosition(it.x, CURB, it.z)); bm.setColorAt(id, col.setRGB(...it.tint)); }
       bm.castShadow = false; bm.receiveShadow = true; bm.frustumCulled = false; bm.name = 'set:' + mat.name; this.group.add(bm); this.batches.push(bm);

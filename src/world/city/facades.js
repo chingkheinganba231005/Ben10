@@ -72,7 +72,7 @@ class Frame {
 }
 
 export class Building {
-  constructor(seed, lo = false) { this.r = rng(seed); this.r2 = rng(seed ^ 0x5bd1e995); /* small details: kept apart so both versions match */ this.f = new Geo(1); this.g = new Geo(4); this.lo = lo; this.signs = []; this.uo = Math.floor(this.r() * 8) / 8; this.h = 0; this.seed = seed; }
+  constructor(seed, lo = false) { this.r = rng(seed); this.r2 = rng(seed ^ 0x5bd1e995); /* small details: kept apart so both versions match */ this.f = new Geo(1); this.g = new Geo(4); this.lo = lo; this.signs = []; this.uo = Math.floor(this.r() * 8) / 8; this.party = [[L.brown, [.95, .92, .90]], [L.pale, [.86, .82, .78]], [L.orange, [.86, .80, .76]], [L.dark, [1, .97, .94]]][Math.floor(this.r() * 4)]; this.h = 0; this.seed = seed; }
   pick(a) { return a[Math.floor(this.r() * a.length)]; }
   chance(p) { return this.r() < p; }
   range(a, b) { return a + (b - a) * this.r(); }
@@ -235,7 +235,8 @@ function tank(F, u, w, y, legs) {
 }
 /** Blank side or back wall: plain brick, maybe a few small windows higher up. */
 function plainWall(F, len, h, m, { wins = 0, fh = 3.3, from = 1 } = {}) {
-  if (!wins || F.B.lo) { F.front(0, 0, len, h, 0, m); return; }
+  if (m[0] === L.paint || m[0] === L.stucco || (m[0] === L.plaster && len < 30)) m = F.B.party;
+  if (!wins) { F.front(0, 0, len, h, 0, m); return; }
   const cols = [], n = Math.max(1, Math.floor(len / 4.6)); for (let i = 0; i < n; i++) { const c = len * (i + .5) / n; cols.push([c - .5, c + .5]); }
   const rows = []; for (let f = from; (f + 1) * fh < h - .4; f++) rows.push([f * fh + 1, f * fh + 2.35]);
   gridWall(F, 0, len, 0, h, cols, rows, m); for (const [a, b] of cols) for (const [c, d] of rows) win(F, a, c, b, d, { d: .14, fr: C.grey, mh: [.5], sill: [L.concrete, C.stone], wall: m });

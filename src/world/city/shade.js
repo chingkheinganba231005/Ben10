@@ -39,6 +39,8 @@ float cityShade(vec3 wp, vec3 wn) {
   return s * mix(1.0, g.b, far * (1.0 - smoothstep(0.5, 3.0, wp.y)));
 }
 `;
+/** For custom shaders: cityShade(worldPos, worldNormal) and gCityAO. */
+export const SHADE_PARS = PARS;
 const WORLD = 'vec3 cityWP = cameraPosition - vViewPosition * mat3(viewMatrix);';
 const LIGHTS = () => THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= citySun;');
 
@@ -156,7 +158,7 @@ export class CityShade {
         vec4 p = M * vec4(ground(), 1.0); float z = p.z - 0.6 / range, a0 = ign(gl_FragCoord.xy) * 6.2831853;
         float blk = 0.0, nb = 0.0;
         for (int i = 0; i < 16; i++) { float r = sqrt((float(i) + 0.5) / 16.0) * 3.2, a = a0 + float(i) * 2.399963; float d = texture2D(tD, p.xy + vec2(cos(a), sin(a)) * r * texel).r; if (d < z) { blk += (z - d) * range; nb += 1.0; } }
-        float w = nb > 0.0 ? clamp(blk / nb * 0.016, 0.35, 2.6) : 0.35, lit = 0.0;
+        float w = nb > 0.0 ? clamp(blk / nb * 0.0065, 0.28, 1.3) : 0.28, lit = 0.0;
         for (int i = 0; i < 32; i++) { float r = sqrt((float(i) + 0.5) / 32.0) * w, a = a0 + float(i) * 2.399963; lit += step(z, texture2D(tD, p.xy + vec2(cos(a), sin(a)) * r * texel).r); }
         float tr = 0.0;
         if (hasTrees > 0.5) for (int i = 0; i < 24; i++) { float r = sqrt((float(i) + 0.5) / 24.0) * 1.1, a = a0 + float(i) * 2.399963; tr += 1.0 - step(z, texture2D(tT, p.xy + vec2(cos(a), sin(a)) * r * texel).r); }

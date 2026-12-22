@@ -39,7 +39,7 @@ const VARIANTS = [
   { preset: 'Aspen Medium', seed: 5, scale: 0.6, weight: 1.5 },
 ];
 
-function makeTreeVariant(v, lod) {
+export function makeTreeVariant(v, lod) {
   const t = new Tree();
   t.loadPreset(v.preset);
   t.options.seed = v.seed;

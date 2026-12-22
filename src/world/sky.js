@@ -15,6 +15,7 @@ export class Sky {
       uFireDir: { value: new THREE.Vector3(-0.5, 0.0, -0.85).normalize() },
       uDay: { value: 0 },                   // 0 = night, 1 = morning
       uSunDir: { value: new THREE.Vector3(0.62, 0.32, 0.5).normalize() },
+      uClear: { value: 0 },                 // by day: 0 = soft morning haze, 1 = clear blue with separate clouds
     };
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -28,7 +29,7 @@ export class Sky {
         }`,
       fragmentShader: /* glsl */`
         varying vec3 vDir;
-        uniform float uTime, uNight, uFlash, uFireGlow, uDay;
+        uniform float uTime, uNight, uFlash, uFireGlow, uDay, uClear;
         uniform vec3 uMoonDir, uSunsetDir, uFlashDir, uFireDir, uSunDir;
         float h31(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
         float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7))) * 43758.5453); }
@@ -91,15 +92,18 @@ export class Sky {
           if (uDay > 0.001) {
             vec3 dc = mix(vec3(0.78, 0.84, 0.9), vec3(0.42, 0.6, 0.9), smoothstep(-0.02, 0.28, y));
             dc = mix(dc, vec3(0.16, 0.34, 0.78), smoothstep(0.28, 0.95, y));
+            if (uClear > 0.0) {
+              vec3 cl = mix(vec3(0.50, 0.66, 0.86), vec3(0.20, 0.41, 0.80), smoothstep(0.0, 0.30, y)); cl = mix(cl, vec3(0.055, 0.17, 0.52), smoothstep(0.25, 1.0, y)); dc = mix(dc, cl, uClear);
+            }
             float sdn = max(dot(d, uSunDir), 0.0);
             vec3 sh = normalize(vec3(uSunDir.x, 0.0, uSunDir.z));
             float sa = max(dot(normalize(vec3(d.x, 0.0, d.z)), sh), 0.0);
-            dc += vec3(1.0, 0.62, 0.32) * pow(sa, 5.0) * exp(-max(y, 0.0) * 5.0) * 0.4;
+            dc += vec3(1.0, 0.62, 0.32) * pow(sa, 5.0) * exp(-max(y, 0.0) * 5.0) * 0.4 * (1.0 - 0.75 * uClear);
             dc += vec3(1.0, 0.9, 0.7) * pow(sdn, 14.0) * 0.35 + vec3(1.2, 1.1, 0.95) * smoothstep(0.9993, 0.9997, sdn) * 3.0;
             if (y > 0.0) {
               vec2 cuv = d.xz / (y + 0.12) * 1.4 + vec2(uTime * 0.006, uTime * 0.002);
               float c = fbm(cuv) * 1.1 - 0.35 + fbm(cuv * 3.1 + 7.0) * 0.25;
-              c = smoothstep(0.1, 0.62, c) * smoothstep(0.0, 0.25, y);
+              c = smoothstep(0.1 + 0.16 * uClear, 0.62 - 0.08 * uClear, c) * smoothstep(0.0, 0.25 - 0.12 * uClear, y);
               float lit = 0.8 + 0.2 * fbm(cuv * 2.0 + 3.0);
               vec3 cw = mix(vec3(0.72, 0.76, 0.84), vec3(1.0, 0.97, 0.92), lit) + vec3(1.0, 0.7, 0.45) * pow(sdn, 6.0) * 0.4;
               dc = mix(dc, cw, c * 0.85);

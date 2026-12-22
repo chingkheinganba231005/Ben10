@@ -15,7 +15,7 @@ vec3 pal(float k) { return 0.5 + 0.5 * cos(6.2832 * (k + vec3(0.0, 0.33, 0.67)))
 vec3 shelves(vec2 q, float sd, float det) {
   float row = floor(q.y / 0.44), fy = fract(q.y / 0.44); float w = 0.13 + 0.16 * gh(row + sd), col = floor(q.x / w), fx = fract(q.x / w);
   float id = gh2(vec2(col + sd * 7.0, row)); float tall = 0.45 + 0.4 * gh2(vec2(col, row + sd));
-  vec3 good = mix(vec3(0.62, 0.5, 0.36), pal(id), 0.45) * (0.45 + 0.6 * gh(id * 9.0)); float on = step(0.12, fx) * step(fx, 0.93) * step(0.1, fy) * step(fy, tall) * step(0.14, id);
+  vec3 good = mix(vec3(0.50, 0.42, 0.33), pal(id), 0.24) * (0.35 + 0.65 * gh(id * 9.0)); float on = step(0.12, fx) * step(fx, 0.93) * step(0.1, fy) * step(fy, tall) * step(0.14, id);
   vec3 c = mix(vec3(0.17, 0.12, 0.08), good, on); c = mix(c, vec3(0.42, 0.33, 0.24), step(fy, 0.08));
   return mix(vec3(0.33, 0.27, 0.21), c, det);
 }
@@ -45,17 +45,17 @@ vec3 interior(out float bright) {
     // a counter standing in the room
     float zc = sz.z * 0.42, tc = (zc - ro.z) / rd.z; vec3 q = ro + rd * tc; if (tc < t && q.y < 0.95 && q.x > sz.x * 0.2 && q.x < sz.x * 0.62) { c = mix(vec3(0.40, 0.28, 0.19), 0.35 + 0.3 * pal(h1 + 0.2), 0.3) * (q.y > 0.88 ? 1.5 : 1.0); depth = 0.42; }
     // things on show behind the glass
-    float zd = 0.55, td = zd / rd.z; q = ro + rd * td; if (td < t) { float cell = floor(q.x / 0.62), fx = fract(q.x / 0.62) - 0.5, hh = 0.18 + 0.55 * gh2(vec2(cell, sd)), wd = 0.16 + 0.12 * gh2(vec2(cell, sd + 3.0)); if (abs(fx) * 0.62 < wd && q.y - 0.55 < hh && gh2(vec2(cell, sd + 9.0)) > 0.3) { c = mix(vec3(0.6, 0.5, 0.4), pal(gh2(vec2(cell, sd + 5.0))), 0.55) * (0.65 + 0.35 * smoothstep(-0.5, 0.5, fx)); depth = 0.05; } else if (q.y < 0.55) { c = vec3(0.45, 0.36, 0.28); depth = 0.05; } }
+    float zd = 0.55, td = zd / rd.z; q = ro + rd * td; if (td < t) { float cell = floor(q.x / 0.62), fx = fract(q.x / 0.62) - 0.5, hh = 0.18 + 0.55 * gh2(vec2(cell, sd)), wd = 0.16 + 0.12 * gh2(vec2(cell, sd + 3.0)); if (abs(fx) * 0.62 < wd && q.y - 0.55 < hh && gh2(vec2(cell, sd + 9.0)) > 0.3) { c = mix(vec3(0.52, 0.46, 0.40), pal(gh2(vec2(cell, sd + 5.0))), 0.28) * (0.65 + 0.35 * smoothstep(-0.5, 0.5, fx)); depth = 0.05; } else if (q.y < 0.55) { c = vec3(0.45, 0.36, 0.28); depth = 0.05; } }
   } else { // lobbies
     bright = 1.0; c = vec3(0.62, 0.56, 0.47); if (flr) c = vec3(0.46, 0.43, 0.38) * (0.9 + 0.15 * det * step(0.5, fract(p.x * 0.8)) ); else if (ceil_) { vec2 g = abs(fract(p.xz / 2.2) - 0.5); c = vec3(0.6, 0.57, 0.5) + smoothstep(0.12, 0.05, length(g)) * vec3(2.0, 1.7, 1.2); }
     else if (back) { c = mix(vec3(0.34, 0.24, 0.17), vec3(0.42, 0.30, 0.21), step(0.5, fract(p.x * 1.4))); float el = step(abs(abs(p.x - sz.x * 0.5) - 1.1), 0.55) * step(p.y, 2.3); c = mix(c, vec3(0.55, 0.52, 0.46), el); }
   }
-  float day = mix(0.62, 0.16, sqrt(depth)); vec3 lit = vec3(day) * vec3(0.9, 0.97, 1.06) + lamp * bright * (kind > 1.5 ? 0.62 : 0.55); c *= lit;
+  float day = mix(kind < 1.5 ? 0.34 : 0.5, kind < 1.5 ? 0.05 : 0.14, sqrt(depth)); vec3 lit = vec3(day) * vec3(0.9, 0.97, 1.06) + lamp * bright * (kind > 1.5 ? 0.5 : 0.42); c *= lit;
   // curtains and blinds just behind the pane
   if (kind < 1.5) {
     float cx = clamp((vRU.x - 0.8) / max(0.4, sz.x - 1.6), 0.0, 1.0), cy = (vRU.y - 0.8) / max(0.5, sz.y - 1.1);
-    if (kind < 0.5) { float a = h2 > 0.88 ? 0.52 : 0.08 + 0.2 * h2; float dr = step(min(cx, 1.0 - cx), a) * step(0.22, h0); vec3 cc = mix(vec3(0.80, 0.77, 0.70), 0.5 + 0.3 * pal(h1), 0.35) * (0.74 + 0.26 * mix(1.0, sin(cx * 90.0 + h0 * 6.0), 0.5 * det)); c = mix(c, cc * 0.52, dr); }
-    else { float dn = h1 > 0.55 ? 0.0 : h2 * 0.75; float bl = step(1.0 - dn, cy); c = mix(c, vec3(0.62, 0.63, 0.62) * (0.62 + 0.2 * mix(0.5, step(0.4, fract(vRU.y * 22.0)), det)), bl); }
+    if (kind < 0.5) { float a = h2 > 0.88 ? 0.52 : 0.08 + 0.2 * h2; float dr = step(min(cx, 1.0 - cx), a) * step(0.22, h0); vec3 cc = mix(vec3(0.80, 0.77, 0.70), 0.5 + 0.3 * pal(h1), 0.35) * (0.74 + 0.26 * mix(1.0, sin(cx * 90.0 + h0 * 6.0), 0.5 * det)); c = mix(c, cc * 0.40, dr); }
+    else { float dn = h1 > 0.55 ? 0.0 : h2 * 0.75; float bl = step(1.0 - dn, cy); c = mix(c, vec3(0.62, 0.63, 0.62) * (0.62 + 0.2 * mix(0.5, step(0.4, fract(vRU.y * 22.0)), det)) * 0.62, bl); }
   }
   return c * uRoomGain;
 }`;
@@ -73,8 +73,8 @@ export function glassMaterial({ env = 1.0 } = {}) {
         gw = modelMatrix * gw; gn = normalize(mat3(modelMatrix) * gn); vec3 gu = vec3(gn.z, 0.0, -gn.x), gv = gw.xyz - cameraPosition; vRay = vec3(dot(gv, gu), gv.y, -dot(gv, gn)); vRU = uv; vRoom = room; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${ROOM}`)
       .replace('#include <emissivemap_fragment>', 'float lampOn; vec3 inside = interior(lampOn);')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.075, 0.085, 0.09);')
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float fr = 0.08 + 0.92 * pow(1.0 - saturate(dot(normal, geometryViewDir)), 5.0); totalEmissiveRadiance += inside * (1.0 - fr) * vec3(0.86, 0.95, 0.93) * 0.8; }');
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.12, 0.13, 0.135);')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float fr = 0.10 + 0.90 * pow(1.0 - saturate(dot(normal, geometryViewDir)), 5.0); totalEmissiveRadiance += inside * (1.0 - fr) * vec3(0.86, 0.95, 0.93) * 0.8; }');
   };
   m.customProgramCacheKey = () => 'cityGlass';
   return cityLit(m);
