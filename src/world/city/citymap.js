@@ -9,6 +9,10 @@ import { CityBuildings } from './buildings.js';
 import { CityShade } from './shade.js';
 import { Land } from './land.js';
 import { TreeField } from './trees.js';
+import { PropField } from './props.js';
+import { Dress } from './dress.js';
+import { arrayMaterial } from './ground.js';
+import { cityLit } from './shade.js';
 
 const SUN = new THREE.Vector3(0.42, 0.74, 0.52).normalize();
 
@@ -31,16 +35,18 @@ export class CityMap {
     const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb')]); this.tex = tex;
     say('Raising the buildings…'); const t0 = performance.now();
     this.buildings = new CityBuildings().build(downtown.scene, tex, { quality: this.quality }); this.group.add(this.buildings.group); this.genMs = performance.now() - t0;
-    this.ground = buildGround(tex, this.zones(), this.buildings.footprints); this.group.add(this.ground);
+    const D = this.dress = new Dress(this.buildings); this.zones = D.zones(); this.ground = buildGround(tex, this.zones, this.buildings.footprints); this.group.add(this.ground);
+    const pm = new THREE.Mesh(D.paint.build(), cityLit(arrayMaterial(tex.ground, { macro: 0.3, offset: true }))); pm.name = 'paint'; pm.receiveShadow = true; this.group.add(pm);
     say('Growing the hills…'); this.land = new Land().build(tex.ground, { quality: this.quality }); this.group.add(this.land.group);
     this.trees = new TreeField(); this.land.plant((k, x, y, z, s, r, t) => this.trees.add(k, x, y, z, s, r, t), this.quality);
+    this.props = new PropField(); D.land = (x, z) => this.land.heightAt(x, z); D.place(this.trees, this.props);
     await this.trees.build(street.scene, tex.trees, CITY_Z); this.group.add(this.trees.group);
+    this.props.build(this.buildings.facadeMat); this.group.add(this.props.mesh);
     for (const f of this.buildings.footprints) { const c = { x: f.cx, z: f.cz + CITY_Z, ux: 1, uz: 0, hx: f.hx, hz: f.hz, top: f.h + CURB }; this.colliders.push(c); this.blockers.push({ ...c, h: f.h + CURB }); }
     this.group.visible = false; this.scene.add(this.group); this.group.updateMatrixWorld(true);
     this.shade = new CityShade(this.renderer, { x0: -345, x1: 265, z0: CITY_Z - 545, z1: CITY_Z + 430 }, { size: 2048, sm: this.quality < 1 ? 2048 : 3072 });
     return this;
   }
-  zones() { return {}; }
   enter() {
     this.group.visible = true; this.group.updateMatrixWorld(true);
     if (this.sky) { this.sky.uniforms.uSunDir.value.copy(this.sunDir); this.sky.uniforms.uClear.value = 1; }
@@ -56,7 +62,7 @@ export class CityMap {
   heightAt(x, z) { const q = z - CITY_Z; return inCity(x, q) ? cityGround(x, q) : this.land.heightAt(x, q); }
   update(dt, t, camera, focus) {
     this.buildings.update(camera.position.x, camera.position.z - CITY_Z);
-    this.trees.update(t, focus.x, focus.z - CITY_Z); this.land.update(t);
+    this.trees.update(t, focus.x, focus.z - CITY_Z); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t);
     this.shade.focus(focus, 34, 46);
   }
 }

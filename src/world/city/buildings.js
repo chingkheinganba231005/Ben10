@@ -10,33 +10,33 @@ import { cityLit } from './shade.js';
 const FILL = { // width, floors and depth ranges per generated type; gap between neighbours; setback from the pavement
   rowhouse: { w: [5.7, 6.9], f: [3, 4], d: [12, 13], back: 1.6 }, shop: { w: [7.2, 11.5], f: [3, 5], d: [14, 16] }, shoplow: { style: 'shop', w: [7, 10], f: [2, 3], d: [13, 15] },
   loft: { w: [17, 26], f: [4, 6], d: [20, 25] }, office: { w: [19, 27], f: [6, 11], d: [22, 27] }, apartment: { w: [19, 28], f: [5, 9], d: [17, 21] }, glass: { w: [25, 32], f: [13, 21], d: [26, 31] },
-  shed: { w: [20, 32], f: [1, 1], d: [26, 31], gap: 2.5 }, house: { w: [9, 11], f: [2, 2], d: [8.5, 9.5], gap: 4.5, back: 5.5 },
+  shed: { w: [20, 32], f: [1, 1], d: [26, 31], gap: 2.5 }, house: { w: [9, 11], f: [2, 2], d: [8.5, 9.5], gap: 4.5, back: 5.5 }, gap: { w: [5, 5.4], f: [1, 1], d: [1, 1] },
 };
 // What stands on each block, listed along +z (w, e sides) or +x (s, n sides). 'type*' repeats to fill the row;
 // names of the downtown set are placed as they are; { k, at } pins a building's start (the story's places).
 const PLAN = {
   'alder-harbour': { w: ['shed*'], e: ['shed*'] }, 'linden-harbour': { w: ['shed*'], e: ['shed', 'loft', 'shed*'] }, 'dock-harbour': { w: ['loft', 'shed*'], e: ['shed*'] }, 'mercer-harbour': { w: ['loft*'], e: ['apartment*'] },
-  'ridge-foundry': { w: ['house*'], e: ['house*'] }, 'alder-foundry': { w: ['shop', 'loft*'], e: ['loft*'], s: ['shoplow*'], n: ['shop*'] }, 'linden-foundry': { w: ['loft*'], s: ['shoplow*'] },
-  'dock-foundry': { w: ['shop*'], e: ['loft', 'shop*'], s: ['shoplow*'], n: ['shop*'] }, 'mercer-foundry': { w: ['shop', 'apartment*'], e: ['apartment*'], s: ['shop*'], n: ['shop*'] },
-  'ridge-flatiron': { w: ['house*'], e: ['rowhouse*'], s: ['rowhouse*'], n: ['rowhouse*'] }, 'alder-flatiron': { w: ['rowhouse*'], e: ['shop*'], s: ['rowhouse*'], n: ['rowhouse*'] },
-  'linden-flatiron': { w: ['ClassicOffice_1', 'shop*'], e: ['office', 'shop', 'ModernOffice_1'], s: ['shop*', 'office', 'shop*'] }, 'mercer-flatiron': { w: ['shop', 'office*'], e: ['ModernOffice_5_B', 'apartment*'], s: ['shop*'], n: ['shop*'] },
-  'ridge-south': { w: ['rowhouse*'], e: ['rowhouse*'], s: ['rowhouse*'], n: ['rowhouse*'] }, 'alder-south': { w: ['rowhouse*'], e: ['shop', 'BrownstoneOffice_1', 'shop*'], s: ['shop*'], n: ['shop*'] },
+  'ridge-foundry': { w: ['house*'], e: ['house*'] }, 'alder-foundry': { w: ['shop', 'loft*'], e: ['loft*'], s: ['shoplow*', 'gap', 'shoplow*'], n: ['shop*'] }, 'linden-foundry': { w: ['loft*'], s: ['shoplow*'] },
+  'dock-foundry': { w: ['shop*'], e: ['loft', 'shop*'], s: ['shoplow*', 'gap', 'shoplow*'], n: ['shop*', 'gap', 'shop*'] }, 'mercer-foundry': { w: ['shop', 'apartment*'], e: ['apartment*'], s: ['shop*', 'gap'], n: ['shop*', 'gap'] },
+  'ridge-flatiron': { w: ['house*'], e: ['rowhouse*'], s: ['rowhouse*', 'gap', 'rowhouse*'], n: ['rowhouse*'] }, 'alder-flatiron': { w: ['rowhouse*'], e: ['shop*', 'gap', 'shop*'], s: ['rowhouse*'], n: ['rowhouse*', 'gap', 'rowhouse*'] },
+  'linden-flatiron': { w: ['ClassicOffice_1', 'shop*'], e: ['office', 'shop', 'ModernOffice_1'], s: ['shop*', 'gap', 'office', 'gap', 'shop*'] }, 'mercer-flatiron': { w: ['shop', 'office*'], e: ['ModernOffice_5_B', 'apartment*'], s: ['shop*', 'gap'], n: ['gap', 'shop*'] },
+  'ridge-south': { w: ['rowhouse*'], e: ['rowhouse*', 'gap', 'rowhouse*'], s: ['rowhouse*'], n: ['rowhouse*', 'gap', 'rowhouse*'] }, 'alder-south': { w: ['rowhouse*'], e: ['shop', 'BrownstoneOffice_1', 'shop*'], s: ['shop*', 'gap', 'shop*'], n: ['shop*', 'gap', 'shop*'] },
   'linden-south': { e: [{ k: 'ModernOffice_5_B', at: -165 }, { k: 'Mall_1', at: -126.3 }, { k: 'ArtDeco_1', at: -91.6 }], w: ['shop*', 'ModernOffice_1_B', 'shop*'] },
   'main-south': { w: [{ k: 'ModernOffice_4', at: -165 }, { k: 'BrownstoneOffice_2', at: -123.28 }, { k: 'Residential_2', at: -105.56 }], e: ['office', 'shop*', 'ModernOffice_1'] },
-  'mercer-south': { w: ['shop', 'Residential_4', 'shop*', 'office'], e: ['glass', 'apartment*', 'glass'], s: ['shop*'], n: ['shop*'] },
-  'ridge-maple': { w: ['rowhouse*'], e: ['rowhouse*'], s: ['rowhouse*'], n: ['rowhouse*'] }, 'alder-maple': {},
+  'mercer-south': { w: ['shop', 'Residential_4', 'shop*', 'office'], e: ['glass', 'apartment*', 'glass'], s: ['gap', 'shop*'], n: ['shop*', 'gap'] },
+  'ridge-maple': { w: ['rowhouse*'], e: ['rowhouse*', 'gap', 'rowhouse*'], s: ['rowhouse*'], n: ['rowhouse*'] }, 'alder-maple': {},
   'linden-maple': { e: ['PublicBuilding_1', 'Residential_3'], w: ['shop*'] }, 'main-maple': { w: ['ClassicOffice_1', 'ModernOffice_2', 'shop*'], e: ['shop', 'office*'] },
-  'mercer-maple': { w: ['office', 'shop*', 'ArtDeco_1'], e: ['glass', 'apartment*'], s: ['shop*'], n: ['shop*'] },
-  'ridge-union': { w: ['rowhouse*'], e: ['shoplow', 'rowhouse*', 'shoplow'], s: ['rowhouse*'], n: ['rowhouse*'] }, 'alder-union': { w: ['shop*'], e: ['shop*'], s: ['shop*'], n: ['shop*'] },
+  'mercer-maple': { w: ['office', 'shop*', 'ArtDeco_1'], e: ['glass', 'apartment*'], s: ['shop*', 'gap'], n: ['shop*', 'gap'] },
+  'ridge-union': { w: ['rowhouse*'], e: ['shoplow', 'rowhouse*', 'shoplow'], s: ['rowhouse*', 'gap', 'rowhouse*'], n: ['rowhouse*', 'gap', 'rowhouse*'] }, 'alder-union': { w: ['shop*'], e: ['shop*', 'gap', 'shop*'], s: ['shop*'], n: ['shop*', 'gap', 'shop*'] },
   'linden-union': { e: ['Brutal_1', 'ModernOffice_1', 'shop*'], w: ['shop', 'loft', 'shop*'] }, 'main-union': { w: ['ModernOffice_5', 'Residential_4', 'shop*'], e: ['office', 'shop*', 'office'] },
-  'mercer-union': { w: ['shop', 'office', 'shop*'], e: ['glass', 'office', 'glass'], s: ['shop*'], n: ['shop*'] },
-  'ridge-north': { w: ['house*'], e: ['house*'] }, 'alder-north': { e: ['shop', 'PublicBuilding_1', 'shop*'], w: ['rowhouse*'] }, 'linden-north': {}, 'mercer-north': { w: ['shop*'], e: ['apartment*', 'office'], s: ['shop*'] },
+  'mercer-union': { w: ['shop', 'office', 'shop*'], e: ['glass', 'office', 'glass'], s: ['gap', 'shop*'], n: ['shop*', 'gap'] },
+  'ridge-north': { w: ['house*'], e: ['house*'] }, 'alder-north': { e: ['shop', 'PublicBuilding_1', 'shop*'], w: ['rowhouse*'] }, 'linden-north': {}, 'mercer-north': { w: ['shop*'], e: ['apartment*', 'office'], s: ['shop*', 'gap'] },
 };
 const ROT = { w: -Math.PI / 2, e: Math.PI / 2, n: 0, s: Math.PI };
 
 /** Decide every building: { set | style, x, z, rot, w, d, floors, left, right, block } in city coordinates. */
 export function layBuildings(sizes) {
-  const out = [], R = rng(20260);
+  const out = [], R = rng(20260); out.alleys = [];
   const pickIn = ([a, b]) => a + (b - a) * R();
   for (const b of BLOCKS) {
     const P = PLAN[b.id] || {}, X0 = b.x0 + b.wx0, X1 = b.x1 - b.wx1, Z0 = b.z0 + b.wz0, Z1 = b.z1 - b.wz1, depth = { w: [], e: [] };
@@ -45,7 +45,7 @@ export function layBuildings(sizes) {
       const items = []; let need = 0;
       for (const it of list) {
         const name = typeof it === 'string' ? it : it.k, star = name.endsWith('*'), t = star ? name.slice(0, -1) : name;
-        if (FILL[t]) items.push({ t, star }); else { const s = sizes['Downtown_' + t]; items.push({ set: 'Downtown_' + t, w: s.x, d: s.z, at: it.at }); }
+        if (FILL[t]) items.push({ t, star }); else { const s = sizes['Downtown_' + t]; items.push({ set: 'Downtown_' + t, w: s.x, d: s.z, at: typeof it === 'string' ? undefined : it.at }); }
       }
       // fixed widths first, then as many of the repeating types as fit, all scaled to close the row exactly
       const one = (t) => { const F = FILL[t]; return { t, w: pickIn(F.w), d: pickIn(F.d), f: Math.round(pickIn([F.f[0] - .45, F.f[1] + .45])), gap: F.gap || 0 }; };
@@ -62,6 +62,7 @@ export function layBuildings(sizes) {
       let p = a0; const total = row.reduce((q, o) => q + o.w + (o.set ? 1.2 : o.gap), 0); if (!row.some((o) => o.at !== undefined)) p += Math.max(0, (L - total) / 2);
       row.forEach((o, k) => {
         if (o.at !== undefined) p = o.at;
+        if (o.t === 'gap') { out.alleys.push({ block: b.id, side, a: p, b: p + o.w }); p += o.w; return; } // a way into the yard
         const c = p + o.w / 2, F = FILL[o.t] || {}, back = o.set ? .6 : (F.back || .02), first = k === 0 && p - a0 < 4, end = k === row.length - 1 && a1 - p - o.w < 4;
         const it = { set: o.set, style: F.style || o.t, w: o.w, d: o.d, floors: o.f, rot: ROT[side], block: b.id, side, gap: o.gap };
         // right-hand neighbour: +z on the west side, -z on the east, +x on the north, -x on the south
@@ -98,7 +99,7 @@ export class CityBuildings {
     const sets = new Map(); downtown.traverse((m) => { if (!m.isMesh) return; const k = (m.name.match(/^Downtown_[A-Za-z]+_\d+(_B)?/) || [])[0]; if (!k) return; const e = sets.get(k) || sets.set(k, { meshes: [], box: new THREE.Box3() }).get(k); e.meshes.push(m); e.box.expandByObject(m, true); });
     for (const [k, e] of [...sets]) { if (!k.endsWith('_B')) continue; const base = sets.get(k.slice(0, -2)); if (base && base.box.intersectsBox(e.box)) { base.meshes.push(...e.meshes); base.box.union(e.box); sets.delete(k); } }
     const sizes = {}; for (const [k, e] of sets) sizes[k] = e.box.getSize(new THREE.Vector3());
-    this.items = layBuildings(sizes);
+    this.items = layBuildings(sizes); this.alleys = this.items.alleys;
     const used = new Set(this.items.filter((i) => i.set).map((i) => i.set)), byMat = new Map(), M = new THREE.Matrix4();
     for (const k of used) {
       const e = sets.get(k), c = e.box.getCenter(new THREE.Vector3()), off = new THREE.Matrix4().makeTranslation(-c.x, -e.box.min.y, -e.box.max.z), mm = new Map();
@@ -127,6 +128,7 @@ export class CityBuildings {
     pack('f', this.facadeMat, 'facades'); pack('g', this.glassMat, 'glass');
     gen.forEach((it, k) => { const m = made[k], s = Math.sin(it.rot), c = Math.cos(it.rot); it.tris = m.tris; tris += m.tris[0]; const W = (x, z) => [it.x + x * c + z * s, it.z - x * s + z * c]; it.near = -1;
       for (const q of m.signs) { const [x, z] = W(q.x, q.z), ux = q.ux * c + q.uz * s, uz = -q.ux * s + q.uz * c; this.signs.push({ ...q, x, z, y: q.y + CURB, ux, uz, item: it }); }
+      it.doors = (m.doors || []).filter((q) => q.nz > .5).map((q) => { const [x, z] = W(q.x, q.z); return { x, z, W: q.W, y: q.y }; });
       if (m.stoop) { const [x0, z0] = W(m.stoop.u0, 0), [x1, z1] = W(m.stoop.u1, m.stoop.out); it.stoop = { x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: Math.min(z0, z1), z1: Math.max(z0, z1) }; } });
     this.genTris = tris; this.count = { set: this.items.length - gen.length, gen: gen.length };
     this.footprints = this.items.map((it) => Object.assign(footprintOf(it), { h: it.h, it, solid: !it.set })); // solid: the walls fill the footprint, so the ground below can be left out

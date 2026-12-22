@@ -5,8 +5,8 @@ import * as THREE from 'three';
 import { rng } from './plan.js';
 
 /** Layers of the facade texture array and the size of one tile in metres. */
-export const L = { red: 0, orange: 1, brown: 2, pale: 3, dark: 4, paint: 5, plaster: 6, stucco: 7, concrete: 8, ashlar: 9, corr: 10, planks: 11, roof: 12, slate: 13, clay: 14, metal: 15 };
-const T = [1.35, 1.6, 1.4, 2.1, 1.75, 1.4, 3, 3.4, 3.8, 2.7, 2.2, 1.7, 4, 2.6, 2.4, 2.6];
+export const L = { red: 0, orange: 1, brown: 2, pale: 3, dark: 4, paint: 5, plaster: 6, stucco: 7, concrete: 8, ashlar: 9, corr: 10, planks: 11, roof: 12, slate: 13, clay: 14, rust: 15, metal: 16, cloth: 17 };
+export const T = [1.35, 1.6, 1.4, 2.1, 1.75, 1.4, 3, 3.4, 3.8, 2.7, 2.2, 1.7, 4, 2.6, 2.4, 2.6, 1.5, .6];
 export const C = {
   white: [.94, .93, .90], cream: [.93, .88, .76], butter: [.93, .84, .60], rose: [.86, .67, .61], sage: [.67, .74, .63], sky: [.67, .76, .83], grey: [.74, .74, .73], warm: [.88, .83, .75],
   terra: [.77, .48, .38], ochre: [.84, .66, .40], teal: [.40, .60, .60], navy: [.24, .30, .42], brown: [.48, .35, .27], mauve: [.68, .60, .67], stone: [.80, .76, .69], sand: [.84, .77, .64],
@@ -15,7 +15,7 @@ export const C = {
 };
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
-class Geo {
+export class Geo {
   constructor(extra) { this.p = []; this.n = []; this.uv = []; this.x = []; this.i = []; this.v = 0; this.extra = extra; }
   get tris() { return this.i.length / 3; }
   build() {
@@ -72,7 +72,7 @@ class Frame {
 }
 
 export class Building {
-  constructor(seed, lo = false) { this.r = rng(seed); this.r2 = rng(seed ^ 0x5bd1e995); /* small details: kept apart so both versions match */ this.f = new Geo(1); this.g = new Geo(4); this.lo = lo; this.signs = []; this.uo = Math.floor(this.r() * 8) / 8; this.party = [[L.brown, [.95, .92, .90]], [L.pale, [.86, .82, .78]], [L.orange, [.86, .80, .76]], [L.dark, [1, .97, .94]]][Math.floor(this.r() * 4)]; this.h = 0; this.seed = seed; }
+  constructor(seed, lo = false) { this.r = rng(seed); this.r2 = rng(seed ^ 0x5bd1e995); /* small details: kept apart so both versions match */ this.f = new Geo(1); this.g = new Geo(4); this.lo = lo; this.signs = []; this.doors = []; this.uo = Math.floor(this.r() * 8) / 8; this.party = [[L.brown, [.95, .92, .90]], [L.pale, [.86, .82, .78]], [L.orange, [.86, .80, .76]], [L.dark, [1, .97, .94]]][Math.floor(this.r() * 4)]; this.h = 0; this.seed = seed; }
   pick(a) { return a[Math.floor(this.r() * a.length)]; }
   chance(p) { return this.r() < p; }
   range(a, b) { return a + (b - a) * this.r(); }
@@ -121,7 +121,7 @@ const band = (F, u0, u1, v, h, out, m) => { if (!F.B.lo) F.box(u0, v, u1, v + h,
 function awning(F, u0, u1, v, out, drop, c0, c1) {
   const n = Math.max(3, Math.round((u1 - u0) / (F.B.lo ? 1.4 : .42))), s = (u1 - u0) / n, nl = Math.hypot(out, drop), nv = out / nl, nw = drop / nl;
   for (let i = 0; i < n; i++) {
-    const a = u0 + i * s, b = a + s, m = [L.plaster, i % 2 ? c1 : c0];
+    const a = u0 + i * s, b = a + s, m = [L.cloth, i % 2 ? c1 : c0];
     F.q([a, v - drop, out], [b, v - drop, out], [b, v, .02], [a, v, .02], [0, nv, nw], m, 1.04, 0);
     F.q([a, v, .015], [b, v, .015], [b, v - drop - .01, out - .01], [a, v - drop - .01, out - .01], [0, -nv, -nw], m, .5, 0);
     if (F.B.lo) { F.front(a, v - drop - .22, b, v - drop, out, m, .95); continue; }
@@ -129,11 +129,11 @@ function awning(F, u0, u1, v, out, drop, c0, c1) {
     F.q([a, vb, out], [mid, vb - .09, out], [mid, v - drop, out], [a, v - drop, out], [0, 0, 1], m, .95); F.q([mid, vb - .09, out], [b, vb, out], [b, v - drop, out], [mid, v - drop, out], [0, 0, 1], m, .95);
   }
   if (F.B.lo) return;
-  for (const [u, e] of [[u0, -1], [u1, 1]]) { const p = [[u, v - drop, 0], [u, v - drop, out], [u, v, .02], [u, v - drop * .5, 0]]; if (e > 0) p.reverse(); F.q(...p, [e, 0, 0], [L.plaster, c0], .85, 1); }
+  for (const [u, e] of [[u0, -1], [u1, 1]]) { const p = [[u, v - drop, 0], [u, v - drop, out], [u, v, .02], [u, v - drop * .5, 0]]; if (e > 0) p.reverse(); F.q(...p, [e, 0, 0], [L.cloth, c0], .85, 1); }
 }
 /** Panelled or glazed door in a recess. */
 function door(F, u0, v0, u1, v1, d, c, { glass = .5, transom = .45, surround = null, room } = {}) {
-  const B = F.B, m = [L.planks, c, .7];
+  const B = F.B, m = [L.planks, c, .7]; B.doors.push({ F, u: (u0 + u1) / 2, W: u1 - u0, y: v0 });
   if (B.lo) { F.front(u0, v0, u1, v1, .02, m, .9); return; }
   F.hole(u0, v0, u1, v1, 0, -d, surround || [L.plaster, C.white], [L.concrete, C.grey]);
   const top = v1 - transom, w = -d; if (transom) { F.glass(u0, top + .06, u1, v1, w, room || B.room(3, 3.2, 5, 3), .5, 2.2); F.front(u0, top, u1, top + .06, w + .02, m, 1.05); }
@@ -173,6 +173,7 @@ function shopfront(F, u0, u1, v0, top, o = {}) {
   // door set deeper, tiled threshold
   const D = B.lo ? .02 : 1.0;
   if (!B.lo) { F.box(du, v0, du + dw, dk, -D, 0, [L.ashlar, C.grey, .3], 'ft'); F.q([du, v0, 0], [du, v0, -D], [du, sb, -D], [du, sb, 0], [1, 0, 0], pl, .55, 1); F.q([du + dw, v0, -D], [du + dw, v0, 0], [du + dw, sb, 0], [du + dw, sb, -D], [-1, 0, 0], pl, .55, 1); F.q([du, sb, -D], [du + dw, sb, -D], [du + dw, sb, 0], [du, sb, 0], [0, -1, 0], pl, .4, 2); }
+  B.doors.push({ F, u: du + dw / 2, W: dw });
   const G = F.sub(0, -D); G.front(du, dk, du + dw, sb, 0, m, .9); G.glass(du + .12, dk + .5, du + dw - .12, dk + 2.15, .012, room, du - u0, .7); G.glass(du + .05, dk + 2.35, du + dw - .05, sb - .06, .012, room, du - u0, 2.4);
   if (!B.lo) G.box(du + dw - .2, dk + .95, du + dw - .15, dk + 1.35, .01, .08, [L.metal, C.ochre], 'flrtb');
   const aw = o.awn ?? B.chance(.55); if (aw) awning(F, a - .05, b + .05, sb + .02, B.range(1.0, 1.45), .55, o.a0 || c, o.a1 || B.pick([C.white, C.cream, C.white]));
@@ -404,5 +405,6 @@ export function makeBuilding(style, spec, seed) {
   const a = new Building(seed), b = new Building(seed, true);
   STYLES[style](a, spec); STYLES[style](b, spec);
   const signs = a.signs.map((s) => ({ x: s.F.X(s.u, s.w), y: s.v, z: s.F.Z(s.u, s.w), ux: s.F.ux, uz: s.F.uz, W: s.W, H: s.H, id: s.id, bg: s.bg }));
-  return { hi: { f: a.f.build(), g: a.g.v ? a.g.build() : null }, lo: { f: b.f.build(), g: b.g.v ? b.g.build() : null }, h: a.h, signs, stoop: a.stoop, tris: [a.f.tris + a.g.tris, b.f.tris + b.g.tris] };
+  const doors = a.doors.map((q) => ({ x: q.F.X(q.u, 0), z: q.F.Z(q.u, 0), nx: q.F.nx, nz: q.F.nz, W: q.W, y: q.y || 0 }));
+  return { doors, hi: { f: a.f.build(), g: a.g.v ? a.g.build() : null }, lo: { f: b.f.build(), g: b.g.v ? b.g.build() : null }, h: a.h, signs, stoop: a.stoop, tris: [a.f.tris + a.g.tris, b.f.tris + b.g.tris] };
 }

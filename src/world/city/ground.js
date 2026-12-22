@@ -39,8 +39,8 @@ export class Surf {
 }
 
 /** Standard material reading colour/normal/roughness from the two texture arrays; tint.a = layer. */
-export function arrayMaterial(tex, { env = 0.6, bump = 1, side = THREE.FrontSide, macro = 0.35, grime = 0 } = {}) {
-  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: env, side });
+export function arrayMaterial(tex, { env = 0.6, bump = 1, side = THREE.FrontSide, macro = 0.35, grime = 0, offset = false } = {}) {
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: env, side }); if (offset) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   m.onBeforeCompile = (sh) => {
     sh.uniforms.tArD = { value: tex.d }; sh.uniforms.tArN = { value: tex.n };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 tint; varying vec2 vArUv; varying vec3 vTint; flat varying float vLay; varying vec3 vArW;')
