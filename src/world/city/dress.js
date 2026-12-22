@@ -3,6 +3,7 @@
 import { BLOCKS, SEGS, NODES, block, rng, CURB, QUAY_X, QUAY_Z, NORTH_Z, SW_Z, YARD_X, WEST_X } from './plan.js';
 import { G, Surf } from './ground.js';
 import { TRUNK } from './treekinds.js';
+import { JETTY } from './boats.js';
 
 const ASPH = [.66, .66, .68], CONC = [.80, .79, .77], LAWN = [.92, 1, .88], PAINT = [.93, .92, .88], YEL = [.86, .62, .16], STONE = [.95, .93, .90];
 const HOUSES = new Set(['ridge-north', 'ridge-foundry']), YARDS = new Set(['ridge-south', 'ridge-maple', 'ridge-union', 'ridge-flatiron', 'alder-flatiron']);
@@ -236,7 +237,7 @@ export class Dress {
   /** Sea front: two rows of trees, benches looking at the water, lamps, stalls, railing along the wall. */
   promenade() {
     const z0 = -455, z1 = NORTH_Z + 3, gap = (z) => z > -73 && z < -51; // the bridge crosses here
-    this.fence('fenceIron', QUAY_X - .35, QUAY_Z + .4, QUAY_X - .35, -73); this.fence('fenceIron', QUAY_X - .35, -51, QUAY_X - .35, z1);
+    this.fence('fenceIron', QUAY_X - .35, QUAY_Z + .4, QUAY_X - .35, -73); this.fence('fenceIron', QUAY_X - .35, -51, QUAY_X - .35, JETTY.z - JETTY.gate); this.fence('fenceIron', QUAY_X - .35, JETTY.z + JETTY.gate, QUAY_X - .35, z1); /* (a gap at the gangway) */
     for (let z = z0 + 4, i = 0; z < z1 - 3; z += 9, i++) { if (gap(z)) continue; if (i % 2 === 0) { this.tree(0, 217.5, z, this.r(.9, 1.02)); this.p('grate', 217.5, z, 0); } if (i % 2) { this.tree(1, 224.5, z, this.r(.85, 1)); this.p('grate', 224.5, z, 0); } if (i % 2 === 0) this.p('lampPark', 231.6, z + 2, 0, { s: 1.1 }); this.p('bench', 230.6, z + (i % 2 ? 0 : 5.5), Math.PI / 2); if (i % 4 === 1) this.p('bin', 230.8, z + 2, 0); if (i % 5 === 2) { this.p('planter', 221, z + 2, 0, { s: 1.15 }); this.tree(7, 221, z + 2, .3, 0, CURB + .58); } }
     for (const [z, n] of [[-392, 3], [-226, 4], [-130, 3], [8, 4], [86, 3], [190, 4]]) for (let i = 0; i < n; i++) { const x = 221 + (i % 2) * 3.4, q = z + i * 2.6; this.p('table', x, q, 0); this.p('chair', x + .8, q, -Math.PI / 2); this.p('chair', x - .8, q, Math.PI / 2); this.p('parasol', x + .06, q + .6, 0, { s: .95 }); }
     for (const [z, t] of [[-398, 0], [-232, 1], [-136, 0], [2, 1], [80, 0], [184, 1]]) this.p('cart', 227, z, -Math.PI / 2 + t * .1); for (const z of [-300, -180, 40, 140, 230]) { this.p('rack', 213.6, z, 0); this.p('bike', 213.8, z, .05); this.p('rack', 213.6, z + 1, 0); this.p('rack', 213.6, z + 2, 0); this.p('bike', 213.8, z + 2, -.04); }

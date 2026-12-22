@@ -18,6 +18,7 @@ import { CarFleet } from './cars.js';
 import { CityTraffic } from './traffic.js';
 import { arrayMaterial } from './ground.js';
 import { People } from './people.js';
+import { Boats } from './boats.js';
 import { Crowd } from './crowd.js';
 import { cityLit } from './shade.js';
 
@@ -48,7 +49,7 @@ export class CityMap {
   async build(say = () => {}) {
     say('Unpacking the city…'); const gl = new GLTFLoader(this.manager);
     const lo = this.quality < 1, fleet = new CarFleet({ max: lo ? 150 : 230, dents: lo ? 5 : 8 }); if (lo) { fleet.near = 24; fleet.far = 300; }
-    const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager), People.load('./assets/city/', lo ? 64 : 84, this.manager).then((p) => (this.people = p))]); this.tex = tex; this.fleet = fleet;
+    const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager), People.load('./assets/city/', lo ? 64 : 84, this.manager).then((p) => (this.people = p)), Boats.load('./assets/city/', this.manager).then((b) => (this.boats = b))]); this.tex = tex; this.fleet = fleet;
     say('Raising the buildings…'); const t0 = performance.now();
     this.buildings = new CityBuildings().build(downtown.scene, tex, { quality: this.quality }); this.group.add(this.buildings.group); this.genMs = performance.now() - t0;
     const D = this.dress = new Dress(this.buildings); this.zones = D.zones(); this.ground = buildGround(tex, this.zones, this.buildings.footprints); this.group.add(this.ground);
@@ -59,6 +60,7 @@ export class CityMap {
     await this.trees.build(street.scene, tex.trees, CITY_Z); this.group.add(this.trees.group);
     this.props.build(this.buildings.facadeMat); this.group.add(this.props.mesh);
     this.marks = new Landmarks(this.buildings.facadeMat, { gas: D.gas0, site: D.site0 }).build(); this.group.add(this.marks.group); this.colliders.push(...this.marks.colliders); this.blockers.push(...this.marks.blockers);
+    this.boats.build(this.buildings.facadeMat); this.group.add(this.boats.group); this.colliders.push(...this.boats.colliders); this.blockers.push(...this.boats.blockers);
     this.group.add(fleet.group); this.traffic = new CityTraffic(fleet, { dress: D, footprints: this.buildings.footprints, moving: lo ? 30 : 56, parked: lo ? 80 : 160 }); this.group.add(this.traffic.lamps);
     for (const f of this.buildings.footprints) { const c = { x: f.cx, z: f.cz + CITY_Z, ux: 1, uz: 0, hx: f.hx, hz: f.hz, top: f.h + CURB }; this.colliders.push(c); this.blockers.push({ ...c, h: f.h + CURB }); }
     this.colliders.push(...this.props.colliders); this._solids();
@@ -128,6 +130,7 @@ export class CityMap {
   heightAt(x, z, y) {
     const q = z - CITY_Z; if (inCity(x, q)) { if (Math.abs(x) < 17 && q > MUSEUM.z0 && q < MUSEUM.z1) return Math.min(MUSEUM.stepTop, Math.max(CURB, (q - MUSEUM.z0) / 4.4 * MUSEUM.stepTop)); return Math.max(cityGround(x, q), this.stairs(x, q)); }
     if (x > BRIDGE.x0 - 1 && x < BRIDGE.x1 + 28 && Math.abs(q - BRIDGE.z) < BRIDGE.hw + 2) { const b = bridgeY(x); if (y === undefined || y > b - 2.2) return b + (Math.abs(q - BRIDGE.z) > BRIDGE.hw ? .22 : 0); }
+    const j = this.boats?.heightAt(x, q, y); if (j !== undefined) return j;
     if (x < TUNNEL.x + 22 && x > TUNNEL.x - 26 && Math.abs(q - TUNNEL.z) < 6.6 && (y === undefined || y < 6)) return 0;
     return this.land.heightAt(x, q);
   }
@@ -137,7 +140,7 @@ export class CityMap {
   }
   update(dt, t, camera, focus) {
     this.buildings.update(camera.position.x, camera.position.z - CITY_Z);
-    this.trees.update(t, focus.x, focus.z - CITY_Z); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t); this.marks.update(t);
+    this.trees.update(t, focus.x, focus.z - CITY_Z); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t); this.marks.update(t); this.boats.update(dt, t, camera.position.x, camera.position.z - CITY_Z);
     _f.set(focus.x, 0, focus.z - CITY_Z); _c.set(camera.position.x, camera.position.y, camera.position.z - CITY_Z); this.traffic.update(dt, _f, _c); this.fleet.update(_c.x, _c.z, t);
     this.shade.focus(focus, this.shadowR * .75, this.shadowR * 1.02);
   }
