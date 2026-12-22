@@ -376,7 +376,7 @@ async function mmart(story, S, fx) {
     busy = false; cool = 0.5 + Math.random() * 0.7;
   };
   player.onAttack = (form) => {
-    if (form !== 'greymatter' || done) return;
+    if (form !== 'greymatter' || done || hits >= NEEDED) return; // it's over after the last hit
     player.attackCooldown = 0.5;
     const f = frog.root.position, dist = Math.hypot(player.pos.x - f.x, player.pos.z - f.z);
     if (dist < 7) { player.yaw = Math.atan2(f.x - player.pos.x, f.z - player.pos.z); player._sync(); }
