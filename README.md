@@ -50,7 +50,7 @@ After Chapter 3, or straight from the title screen with **Free roam the city**, 
 - **Districts.** Downtown with a square and fountain, brownstone streets, a mill quarter with rail yard and warehouses, a promenade, a harbour and marina with boats and a jetty you can walk on, the museum plaza and a big park with a lake. The bay, a suspension bridge, wooded hills and mountains close the view on every side.
 - **It's alive.** Cars, taxis and buses drive the whole street grid and obey the traffic lights; townspeople walk, sit, chat, film and wait at crossings, and run when something dangerous happens.
 - **The form wheel.** Press the dial and pick any of the seven forms from a wheel while time almost stops.
-- **Everything reacts.** Lamp posts, benches, café tables, hydrants, signs, trees and cars are knocked over, thrown, dented, set alight or blown up, depending on the form:
+- **Everything reacts.** Lamp posts, benches, café tables, hydrants, signs, trees and cars are knocked over, thrown, dented, set alight or blown up, shop windows shatter, and the grass bends away from every blast. What happens depends on the form:
   Four Arms throws cars with a haymaker and leaps, Heatblast's fire makes cars burn and explode, XLR8 runs over water and up walls and stirs up gusts, Diamondhead shoots shards, Wildmutt pounces and climbs, Stinkfly flies and slimes cars to the road, and Grey Matter shorts out engines and traffic lights.
 - **Water.** You can swim in the bay, the harbour and the lake, and climb back out at the quay.
 - **Day or evening.** Choose it in the pause menu; in the evening the street lamps, shop windows and headlights come on.
