@@ -5,6 +5,7 @@ import { loadCity, CITY_Z } from '../world/city.js';
 import { FORM_INFO, infoOf, loadForms } from './forms.js';
 import { FormWheel } from './wheel.js';
 import { Powers } from './powers.js';
+import { MiniMap } from './minimap.js';
 import { parkVan } from './chapter3.js';
 import { impact } from '../fx/impact.js';
 
@@ -42,7 +43,7 @@ export async function freeRoam(story, { time = 'day' } = {}) {
   if (!omnitrix.group.parent) omnitrix.attachTo(g.ben); omnitrix.setState('idle');
   player.setForm('ben'); player.placeAt(START.x, START.z + CITY_Z, START.yaw); rig.mode = 'follow'; g.titleCam = false; rig.snapBehind(START.yaw); rig.pitch = 0.12;
   g.compileAll?.(); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-  const roam = new Roam(story, city); g.roam = roam; story.ext = (dt) => roam.update(dt);
+  const roam = new Roam(story, city); g.roam = roam; const mini = (g.minimap ||= new MiniMap(g, city.map)); mini.pins = [{ x: VAN.x, z: VAN.z, kind: 'van' }]; mini.show(g.pauseMenu?.o.store.get('ben10.map') !== '0'); story.ext = (dt) => roam.update(dt);
   g.input.setTouchButton('omni', true); document.body.classList.add('roam'); audio.stopMusic(); ui.hideCaption(); ui.caption('Free roam', 'Washington B.C.', 4200);
   // a look down the avenue from above, then down behind him
   const d = g.director, S0 = V(START.x, H(START.x, START.z + CITY_Z), START.z + CITY_Z), back = V(-Math.sin(START.yaw), 0, -Math.cos(START.yaw)), W = (x, y, z) => V(x, y, z + CITY_Z);
@@ -76,7 +77,7 @@ class Roam {
     } else if (!this.busy) {
       if (this.charge > 0) { this.charge -= dt; ui.omni(true, 1 - this.charge / RECHARGE, 'RECHARGING'); if (this.charge <= 0) { omnitrix.setState('idle'); g.audio.beep(1480, 0.18, 0.08, 'sine'); } } else ui.omni(true, 1, ''); if (this._hue !== 'ben') { this._hue = 'ben'; ui.el.omniLabel.style.color = ''; ui.el.omniLabel.style.textShadow = ''; }
     }
-    this.powers.update(dt); this._edge(dt);
+    this.powers.update(dt); this._edge(dt); g.minimap?.update(dt);
     // ---- a word with the family
     this.chat -= dt; for (const [c, lines] of [[g.gwen, GWEN], [g.max, MAX]]) { const d = c.root.position.distanceTo(player.pos); c.lookAt(d < 4.5 ? player.char.bones.head : null); if (d < 2.6 && !prompt) { prompt = ['interact', `Talk to ${c.name}`]; if (input.pressed('interact') && this.chat <= 0) { this.chat = 1.6; const k = player.isAlien ? 'alien' : 'ben', l = lines[k]; c._li = ((c._li ?? -1) + 1) % l.length; this.story.bark(c.name, l[c._li], c); } } }
     return g.menu ? null : prompt || this.powers.prompt();

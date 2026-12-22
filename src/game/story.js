@@ -290,7 +290,7 @@ export class Story {
     player.yaw = Math.atan2(toC.x, toC.z); player._sync();
     const AT = (f, s, y) => V(bp.x + toC.x * f + side.x * s, bp.y + y, bp.z + toC.z * f + side.z * s);
     // over-the-shoulder, looking up at the sky above the crash
-    d.cut(AT(-1.7, 0.55, 1.1), AT(10, -0.8, 7.5), 52);
+    d.cut(AT(-1.7, 0.55, 1.1), AT(30, -3.6, 33), 54, { clear: 12 }); // (over the treetops; the crowns in the way fade out)
     ben.lookAt(AT(40, 0, 60));
     // orbital battle flashes
     const sky = world.sky.uniforms;
@@ -315,7 +315,7 @@ export class Story {
     const hc = H(CRASH.x - toC.x * 70 + side.x * 45, CRASH.y - toC.z * 70 + side.z * 45);
     const skyCam = V(CRASH.x - toC.x * 70 + side.x * 45, Math.max(hc, H(CRASH.x, CRASH.y)) + 48, CRASH.y - toC.z * 70 + side.z * 45);
     const skyCam2 = skyCam.clone().add(V(0, -6, 0)).addScaledVector(toC, 14);
-    d.cut(skyCam, start.clone().lerp(end, 0.3), 55);
+    d.cut(skyCam, start.clone().lerp(end, 0.3), 55, { clear: 9 });
     const L = world.fxLight2; L.color.setHex(0x8dff6a); L.distance = 90;
     await d.tween(3.0, (k) => {
       meteor.position.lerpVectors(start, end, k);

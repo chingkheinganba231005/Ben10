@@ -37,8 +37,8 @@ export function addSeeThrough(material) {
           float s = dot(vSeeWP - uSeeA, dir);              // distance along the line of sight
           if (s < L - 0.35) {                              // only in front of the subject
             float d = length(vSeeWP - (uSeeA + dir * max(s, 0.0)));
-            float r = mix(0.55, uSeeR, clamp(s / L, 0.0, 1.0));
-            float fade = (1.0 - smoothstep(r * 0.5, r, d)) * 0.92;
+            float r = mix(max(0.55, uSeeR * 0.6), uSeeR, clamp(s / L, 0.0, 1.0));
+            float fade = (1.0 - smoothstep(r * (uSeeR > 2.0 ? 0.8 : 0.5), r, d)) * (uSeeR > 2.0 ? 1.1 : 0.92);
             float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             if (fade > ign) discard;
           }
@@ -48,8 +48,9 @@ export function addSeeThrough(material) {
   material.needsUpdate = true;
 }
 
-export function setSeeThrough(on, cam, look) {
-  seeUniforms.uSeeOn.value = on ? 1 : 0;
+/** wide: radius of the clear tube in metres; some cutscene shots want a whole view cleared of leaves, not just the subject. */
+export function setSeeThrough(on, cam, look, wide = 0) {
+  seeUniforms.uSeeOn.value = on ? 1 : 0; seeUniforms.uSeeR.value = wide || 0.9;
   if (on) { seeUniforms.uSeeA.value.copy(cam); seeUniforms.uSeeB.value.copy(look); }
 }
 
@@ -59,12 +60,13 @@ export function seeBlocks(x, z, r, y0, y1) {
   const a = seeUniforms.uSeeA.value, b = seeUniforms.uSeeB.value;
   const dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz || 1e-6;
   let k = ((x - a.x) * dx + (z - a.z) * dz) / L2;
+  const w = Math.max(1, seeUniforms.uSeeR.value + 0.1);
   if (k > 1) return false;
-  if (k < 0) return Math.hypot(x - a.x, z - a.z) < r + 0.8; // right beside / around the camera
+  if (k < 0) return Math.hypot(x - a.x, z - a.z) < r + w - 0.2; // right beside / around the camera
   const px = a.x + dx * k, pz = a.z + dz * k;
-  if (Math.hypot(x - px, z - pz) > r + 1.0) return false;
+  if (Math.hypot(x - px, z - pz) > r + w) return false;
   const y = a.y + (b.y - a.y) * k;
-  return y > y0 - 1.0 && y < y1 + 1.0;
+  return y > y0 - w && y < y1 + w;
 }
 
 /** A copy of a material that dissolves near the line of sight (only these copies pay for the discard). */

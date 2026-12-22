@@ -821,7 +821,7 @@ export class Character {
       if (name === this.pose && def.vary) { // occasional variations so long holds don't loop visibly
         this.poseVarNext -= dt;
         if (!this.poseVar && this.poseVarNext < 0) {
-          const opts = def.vary.filter((v) => v !== this._lastVar);
+          const opts = def.vary.length > 1 ? def.vary.filter((v) => v !== this._lastVar) : def.vary; // (a pose with a single variation may repeat it)
           let r = Math.random() * opts.reduce((a, v) => a + (v.w || 1), 0), v = opts[0];
           for (const o of opts) { r -= o.w || 1; if (r <= 0) { v = o; break; } }
           this._lastVar = v; this.poseVar = { ...v, t: 0, dur: v.dur || R.clip(v.clip).dur };

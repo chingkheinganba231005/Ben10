@@ -18,6 +18,7 @@ export class PauseMenu {
   _items() {
     const g = this.g, L = [['Resume', () => this.close()]], city = g.roam && g.city;
     if (city) L.push([`Time of day: ${city.time === 'dusk' ? 'Evening' : 'Day'}`, () => { city.setTime(city.time === 'dusk' ? 'day' : 'dusk'); this._draw(); }]);
+    if (g.roam && g.minimap) { const on = this.o.store.get('ben10.map') !== '0'; L.push([`Map: ${on ? 'On' : 'Off'}`, () => { this.o.store.set('ben10.map', on ? '0' : '1'); g.minimap.show(!on); this._draw(); }]); }
     L.push([`Graphics: ${this.o.gfx()}`, () => { this.o.nextGfx(); this._draw(); }]);
     if (g.ui.voice?.synth) L.push([`Voices: ${g.ui.voice.enabled ? 'On' : 'Off'}`, () => { g.ui.voice.setEnabled(!g.ui.voice.enabled); this._draw(); }]);
     L.push([`Sound: ${this.sound ? 'On' : 'Off'}`, () => { this.sound = !this.sound; this.o.store.set('ben10.sound', this.sound ? '1' : '0'); this._volume(); this._draw(); }]);
@@ -27,7 +28,7 @@ export class PauseMenu {
     this.items = this._items(); this.list.innerHTML = ''; this.items.forEach(([t, fn], i) => { const b = document.createElement('button'); b.className = 'btn small'; b.textContent = t; b.addEventListener('click', (e) => { e.stopPropagation(); this.sel = i; this.g.audio.beep?.(720, 0.04, 0.05, 'triangle'); fn(); }); b.addEventListener('mousemove', () => { if (this.sel !== i) this._mark(i); }); this.list.appendChild(b); }); this._mark(Math.min(this.sel, this.items.length - 1));
   }
   _mark(i) { this.sel = i; [...this.list.children].forEach((b, k) => b.classList.toggle('on', k === i)); }
-  open() { if (!this.can) return; const g = this.g; this.isOpen = true; g.menu = true; g.timeScale = 0; this.sel = 0; this._draw(); this.root.classList.remove('hidden'); document.body.classList.add('paused'); document.pointerLockElement && document.exitPointerLock(); this._t = performance.now(); }
+  open() { if (!this.can) return; const g = this.g; this.isOpen = true; g.menu = true; g.timeScale = 0; this.sel = 0; this._draw(); this.root.classList.remove('hidden'); if (g.roam && g.minimap) { if (!this.map) { this.map = document.createElement('canvas'); this.map.className = 'pm-map'; this.map.setAttribute('aria-label', 'Map of the city'); this.root.appendChild(this.map); } g.minimap.big(this.map); } document.body.classList.add('paused'); document.pointerLockElement && document.exitPointerLock(); this._t = performance.now(); }
   close() { if (!this.isOpen) return; const g = this.g; this.isOpen = false; g.menu = false; g.timeScale = 1; g.inputBlock = 3; this.root.classList.add('hidden'); document.body.classList.remove('paused'); if (g.input.device === 'kb') g.input.canvas?.requestPointerLock?.()?.catch?.(() => {}); }
   /** Every frame. */
   update() {

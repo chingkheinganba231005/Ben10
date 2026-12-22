@@ -85,6 +85,11 @@ html, body {
 @keyframes objIn { 0% { transform: translateX(-30px); opacity: 0; } 100% { transform: none; opacity: 1; } }
 .obj-label { font: 800 11px 'Nunito'; letter-spacing: 3px; color: var(--omni); }
 #objText { font-size: 17px; font-weight: 800; text-shadow: 0 1px 4px #000; }
+/* the round map while roaming the city */
+#minimap { display: none; position: absolute; left: calc(18px + var(--safe-l)); bottom: calc(18px + var(--safe-b)); width: clamp(116px, 13vw, 168px); aspect-ratio: 1; border-radius: 50%; opacity: .92; filter: drop-shadow(0 2px 8px rgba(0,0,0,.45)); transition: opacity .25s; }
+body.roam #minimap:not(.off) { display: block; } body.wheel-open #minimap { opacity: .25; }
+body.touch #minimap { left: calc(14px + var(--safe-l)); bottom: auto; top: calc(74px + var(--safe-t)); width: clamp(84px, 11vw, 124px); }
+body.roam #fpsMeter { bottom: auto; top: calc(10px + var(--safe-t)); left: 50%; transform: translateX(-50%); }
 #prompt {
   position: absolute; left: 50%; bottom: 26%; transform: translateX(-50%);
   padding: 8px 18px; border-radius: 24px; background: var(--panel); border: 1px solid rgba(109,255,60,.5);
@@ -123,6 +128,9 @@ body.touch #pauseBtn { right: auto; bottom: auto; left: calc(14px + var(--safe-l
 body.touch.cinematic #pauseBtn { display: none; }
 #pauseMenu { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, rgba(6,12,10,.55), rgba(4,8,7,.82)); }
 #pauseMenu.hidden { display: none; }
+#pauseMenu { gap: clamp(18px, 4vw, 56px); }
+#pauseMenu .pm-map { height: min(84vh, 860px); aspect-ratio: 694 / 990; border-radius: 10px; border: 2px solid rgba(6,14,11,.9); box-shadow: 0 0 0 1px rgba(201,214,190,.4), 0 10px 34px rgba(0,0,0,.55); }
+@media (max-width: 620px), (max-aspect-ratio: 1/1) { #pauseMenu .pm-map { display: none; } }
 #pauseMenu .pm-box { min-width: min(320px, 80vw); text-align: center; }
 #pauseMenu h2 { margin: 0 0 14px; font: 400 clamp(30px, 6vh, 46px)/1 'Bangers', sans-serif; letter-spacing: 3px; color: var(--omni); text-shadow: 0 3px 10px #000; }
 #pauseMenu .pm-list { display: flex; flex-direction: column; gap: 9px; }

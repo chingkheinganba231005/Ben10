@@ -322,7 +322,7 @@ function frame(ts = 0) {
   if (!inSpace && world.city) world.city.frame(dt, t, camera, player, rig);
   if (!inSpace) world.updateLod(camera); // after the camera moved: no frame drawn with last frame's culling
   if (!seeOn) setSeeThrough(false);
-  else if (rig.mode === 'cinematic') setSeeThrough(true, camera.position, rig.cine.look);
+  else if (rig.mode === 'cinematic') setSeeThrough(true, camera.position, rig.cine.look, rig.cine.clear || 0);
   else setSeeThrough(true, camera.position, _clearLook.copy(player.pos).setY(player.pos.y + player.spec.cam * 0.72));
   if (!inSpace) world.updateSee();
   ui.update(camera, player.pos);

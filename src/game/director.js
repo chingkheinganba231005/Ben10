@@ -93,8 +93,9 @@ export class Director {
     } });
   }
 
-  /** Instant camera cut. */
-  cut(pos, look, fov = 50) {
+  /** Instant camera cut. clear: metres of leaves and branches to take out of the way around the line of sight. */
+  cut(pos, look, fov = 50, { clear = 0 } = {}) {
+    this.rig.cine.clear = clear;
     this.rig.cuts = (this.rig.cuts || 0) + 1; // lets the light meter jump instead of drifting
     this._stopCamera();
     this.rig.cine.pos.copy(pos); this.rig.cine.look.copy(look); this.rig.cine.fov = fov;
