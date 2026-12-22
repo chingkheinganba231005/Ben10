@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { cityLit } from './shade.js';
 
-export const glassUniforms = { uLit: { value: 0.12 }, uRoomGain: { value: 1 }, uDayIn: { value: 1 } }; // share of rooms with the lamps on; brightness; daylight coming in
+export const glassUniforms = { uLit: { value: 0.12 }, uRoomGain: { value: 1 }, uDayIn: { value: 1 }, uHoleN: { value: 0 }, uHole: { value: Array.from({ length: 10 }, () => new THREE.Vector4(0, -99, 0, 1)) } }; // share of rooms with the lamps on; brightness; daylight coming in
 
 const ROOM = /* glsl */`
 uniform float uLit, uRoomGain, uDayIn;
@@ -99,6 +99,23 @@ vec3 fitted(float k, vec3 ro, vec3 rd, vec3 sz, vec3 p, float t, bool back, bool
   }
   return c;
 }
+uniform int uHoleN; uniform vec4 uHole[10]; varying vec3 vGW;
+// Broken panes. Round every hit the glass is gone in a jagged star, with splinters still standing at its edge and cracks
+// running on from there. Returns how much glass is left at this point (1 or 0); line: the bright edges of cracks.
+float shattered(vec3 n, out float line) {
+  float left = 1.0; line = 0.0; float px = max(length(dFdx(vGW)), length(dFdy(vGW)));
+  for (int i = 0; i < 10; i++) {
+    if (i >= uHoleN) break; vec3 d = vGW - uHole[i].xyz; float R = uHole[i].w; if (abs(dot(d, n)) > 0.5 || dot(d, d) > R * R * 7.0) continue;
+    vec2 q = vec2(dot(d, vec3(n.z, 0.0, -n.x)), d.y); float r = length(q) + 1e-4, sd = fract(uHole[i].x * 3.7 + uHole[i].z * 5.3) * 40.0, N = 17.0;
+    float a = (atan(q.y, q.x) / 6.28319 + 0.5) * N; a += 0.32 * sin(a * 2.1 + sd); float k = floor(a), f = a - k, k1 = mod(k + 1.0, N); k = mod(k, N);
+    float r0 = R * (mod(k, 2.0) < 0.5 ? 0.78 + 0.42 * gh(k + sd) : 0.42 + 0.30 * gh(k + sd)), r1 = R * (mod(k1, 2.0) < 0.5 ? 0.78 + 0.42 * gh(k1 + sd) : 0.42 + 0.30 * gh(k1 + sd)), D = 6.28319 / N, rim = r0 * r1 * sin(D) / (r0 * sin(f * D) + r1 * sin((1.0 - f) * D)); // (a straight edge from one point of the star to the next)
+    left *= step(rim, r); float w = 0.0035 + px * 0.7, side = min(f, 1.0 - f) * r * 6.28319 / N, on = step(rim, r);
+    float len = R * (1.15 + 1.3 * gh((f < 0.5 ? k : k1) + sd + 9.0)), crack = (1.0 - smoothstep(w * 0.4, w, side)) * step(r, len);
+    float ring = R * (1.22 + 0.55 * gh(k + sd + 21.0)), web = (1.0 - smoothstep(w * 0.4, w, abs(r * cos((f - 0.5) * D) - ring * (1.0 + (f - 0.5) * 0.12)))) * step(0.35, gh(k + sd + 33.0));
+    line = max(line, on * max(max(crack, web) * 0.55, 1.0 - smoothstep(w, w * 2.6, r - rim)));
+  }
+  return left;
+}
 vec3 interior(out float bright) {
   vec3 rd = normalize(vRay); rd.z = max(rd.z, 0.03); vec3 sz = vRoom.xyz, ro = vec3(vRU, 0.0);
   vec3 t3 = (step(vec3(0.0), rd) * sz - ro) / (rd + vec3(1e-5)); float t = min(t3.x, min(t3.y, t3.z)); vec3 p = clamp(ro + rd * t, vec3(0.0), sz);
@@ -147,17 +164,17 @@ export function glassMaterial({ env = 1.0 } = {}) {
   const m = new THREE.MeshStandardMaterial({ color: 0x050607, roughness: 0.06, metalness: 0, envMapIntensity: env });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, glassUniforms);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 room; varying vec2 vRU; flat varying vec4 vRoom; varying vec3 vRay;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 room; varying vec2 vRU; flat varying vec4 vRoom; varying vec3 vRay, vGW;')
       .replace('#include <project_vertex>', `#include <project_vertex>
         { vec4 gw = vec4(transformed, 1.0); vec3 gn = objectNormal;
         #ifdef USE_BATCHING
           gw = batchingMatrix * gw; gn = mat3(batchingMatrix) * gn;
         #endif
-        gw = modelMatrix * gw; gn = normalize(mat3(modelMatrix) * gn); vec3 gu = vec3(gn.z, 0.0, -gn.x), gv = gw.xyz - cameraPosition; vRay = vec3(dot(gv, gu), gv.y, -dot(gv, gn)); vRU = uv; vRoom = room; }`);
+        gw = modelMatrix * gw; gn = normalize(mat3(modelMatrix) * gn); vec3 gu = vec3(gn.z, 0.0, -gn.x), gv = gw.xyz - cameraPosition; vRay = vec3(dot(gv, gu), gv.y, -dot(gv, gn)); vRU = uv; vRoom = room; vGW = gw.xyz; }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${ROOM}`)
-      .replace('#include <emissivemap_fragment>', 'float lampOn; vec3 inside = interior(lampOn);')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.12, 0.13, 0.135);')
-      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float fr = 0.10 + 0.90 * pow(1.0 - saturate(dot(normal, geometryViewDir)), 5.0); totalEmissiveRadiance += inside * (1.0 - fr) * vec3(0.86, 0.95, 0.93) * 0.8; }');
+      .replace('#include <emissivemap_fragment>', 'float lampOn, crackE = 0.0, glassOn = 1.0; vec3 inside = interior(lampOn); if (uHoleN > 0) glassOn = shattered(normalize(cross(dFdx(vGW), dFdy(vGW)) * (gl_FrontFacing ? 1.0 : -1.0)), crackE);')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.12, 0.13, 0.135) * glassOn;')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\n{ float fr = 0.10 + 0.90 * pow(1.0 - saturate(dot(normal, geometryViewDir)), 5.0); totalEmissiveRadiance += glassOn > 0.5 ? inside * (1.0 - fr) * vec3(0.86, 0.95, 0.93) * 0.8 : inside * 0.86; if (glassOn < 0.5) { reflectedLight.directSpecular *= 0.0; reflectedLight.indirectSpecular *= 0.0; } totalEmissiveRadiance += crackE * vec3(0.52, 0.60, 0.62) * (0.18 + 0.72 * uDayIn); }');
   };
   m.customProgramCacheKey = () => 'cityGlass';
   return cityLit(m);

@@ -123,7 +123,7 @@ export class CityBuildings {
     let tris = 0; const pack = (part, mat, name) => {
       let nv = 0, ni = 0, n = 0; for (const m of made) for (const l of ['hi', 'lo']) { const g = m[l][part]; if (g) { nv += g.attributes.position.count; ni += g.index.count; n++; } }
       const bm = new THREE.BatchedMesh(made.length, nv, ni, mat); bm.frustumCulled = false; bm.receiveShadow = true; bm.castShadow = false; bm.name = name;
-      made.forEach((m, k) => { const it = gen[k], h = m.hi[part], l = m.lo[part]; if (!h) return; const gh = bm.addGeometry(h), gl = l ? bm.addGeometry(l) : gh, id = bm.addInstance(gl); bm.setMatrixAt(id, T.makeRotationY(it.rot).setPosition(it.x, CURB, it.z)); (it.lod ||= []).push([bm, id, gh, gl]); it.h = m.h; h.dispose(); l?.dispose(); });
+      made.forEach((m, k) => { const it = gen[k], h = m.hi[part], l = m.lo[part]; if (!h) return; const gh = bm.addGeometry(h), gl = l ? bm.addGeometry(l) : gh, id = bm.addInstance(gl); bm.setMatrixAt(id, T.makeRotationY(it.rot).setPosition(it.x, CURB, it.z)); (it.lod ||= []).push([bm, id, gh, gl]); if (part === 'g') it.panes = [bm, gh]; it.h = m.h; h.dispose(); l?.dispose(); });
       this.group.add(bm); this.batches.push(bm); return bm;
     };
     this.facadeMat = cityLit(arrayMaterial(tex.facade, { env: .45, macro: .3, grime: .3 })); this.glassMat = glassMaterial();
@@ -145,6 +145,20 @@ export class CityBuildings {
       const c = Math.cos(it.rot), s = Math.sin(it.rot), d = it.d; for (const [side, e] of [['right', 1], ['left', -1]]) { if (it[side] || d < 10) continue; const nx = e * c, nz = -e * s, x = it.x + nx * it.w / 2 - s * d / 2, z = it.z + nz * it.w / 2 - c * d / 2; let open = 0; for (let t = 1; t <= 40; t += 1.5) { const px = x + nx * t, pz = z + nz * t; if (F.some((f, j) => j !== k && px > f.x0 - 1 && px < f.x1 + 1 && pz > f.z0 - 1 && pz < f.z1 + 1)) break; open = t; } if (open > 2.6) cand.push({ it, side, x, z, q: Math.min(open, 16) * 2 + Math.min(d, 18) + Math.min(it.floors, 6) * 3 }); }
     });
     cand.sort((a, b) => b.q - a.q); const got = []; for (const c of cand) { if (got.length >= 10) break; if (c.it.mural || got.some((g) => Math.hypot(g.x - c.x, g.z - c.z) < 60)) continue; c.it.mural = c.side; got.push(c); } this.murals = got.map(({ x, z, side, it }) => [Math.round(x), Math.round(z), side, it.style, it.floors]);
+  }
+
+  /** Panes of glass within r of a point (city coordinates), nearest first: { d, x, y, z (nearest point on the glass), w, h, cx, cy, cz, nx, nz }. */
+  glassNear(x, y, z, r, out = []) {
+    out.length = 0; for (const f of this.footprints) {
+      if (Math.abs(x - f.cx) > f.hx + r || Math.abs(z - f.cz) > f.hz + r || y > f.h + r || !f.it.panes) continue; const it = f.it, [bm, g] = it.panes, G = bm.getGeometryRangeAt(g), P = bm.geometry.attributes.position, s = Math.sin(it.rot), c = Math.cos(it.rot);
+      const dx = x - it.x, dz = z - it.z, lx = dx * c - dz * s, ly = y - CURB, lz = dx * s + dz * c; // the point as the building sees it
+      for (let i = G.vertexStart, e = G.vertexStart + G.vertexCount; i < e; i += 4) {
+        const y0 = P.getY(i), y1 = P.getY(i + 2); if (ly < y0 - r || ly > y1 + r) continue; const ax = P.getX(i), az = P.getZ(i), bx = P.getX(i + 1), bz = P.getZ(i + 1); let ux = bx - ax, uz = bz - az; const L = Math.hypot(ux, uz); if (L < .25 || y1 - y0 < .3) continue; ux /= L; uz /= L;
+        const t = Math.max(0, Math.min(L, (lx - ax) * ux + (lz - az) * uz)), px = ax + ux * t, pz = az + uz * t, py = Math.max(y0, Math.min(y1, ly)), d = Math.hypot(lx - px, ly - py, lz - pz); if (d > r) continue;
+        const W = (a, b) => [it.x + a * c + b * s, it.z - a * s + b * c], [wx, wz] = W(px, pz), [cx, cz] = W((ax + bx) / 2, (az + bz) / 2), nx = -uz, nz = ux; out.push({ d, x: wx, y: py + CURB, z: wz, w: L, h: y1 - y0, cx, cy: (y0 + y1) / 2 + CURB, cz, nx: nx * c + nz * s, nz: -nx * s + nz * c });
+      }
+    }
+    return out.sort((a, b) => a.d - b.d);
   }
 
   /** Swap generated buildings between their detailed and light versions by distance (with a little slack). */

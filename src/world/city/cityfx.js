@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { glowTexture } from '../../game/space.js';
 import { CITY_Z } from './plan.js';
+import { glassUniforms } from './glass.js';
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _e = new THREE.Euler(), _c = new THREE.Color();
 const rnd = (a = 1, b = 0) => b + Math.random() * (a - b), pick = (a) => a[Math.floor(Math.random() * a.length)], clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -40,7 +41,7 @@ class Chips {
   /** n pieces of stuff at p, thrown along dir (or all round). */
   spawn(p, n, stuff, { dir = null, speed = 4, spread = .4, size = 1, tint = null, fire = 0, up = 1 } = {}) {
     const S = STUFF[stuff] || STUFF.metal; for (let i = 0; i < n; i++) { if (this.list.length >= this.max) this.list.shift(); const a = rnd(6.283), v = speed * rnd(1.2, .35), k = size * rnd(1.5, .6);
-      this.list.push({ x: p.x + rnd(spread, -spread), y: p.y + rnd(spread, -spread) * .7, z: p.z + rnd(spread, -spread), vx: Math.cos(a) * v * (dir ? .5 : 1) + (dir ? dir.x * speed : 0), vy: (rnd(1.1, .25) * speed * .7 + 1.2) * up, vz: Math.sin(a) * v * (dir ? .5 : 1) + (dir ? dir.z * speed : 0), rx: rnd(6.28), ry: rnd(6.28), wx: rnd(16, -16), wy: rnd(16, -16), sx: S.s[0] * k, sy: S.s[1] * k, sz: S.s[2] * k, c: tint !== null && Math.random() < .6 ? tint : pick(S.c), life: rnd(3.4, 1.8), g: stuff === 'leaf' ? 2.2 : 13, h: null, fire: i < fire }); }
+      this.list.push({ x: p.x + rnd(spread, -spread), y: p.y + rnd(spread, -spread) * .7, z: p.z + rnd(spread, -spread), vx: Math.cos(a) * v * (dir ? .5 : 1) + (dir ? dir.x * speed : 0), vy: (rnd(1.1, .25) * speed * .7 + 1.2) * up, vz: Math.sin(a) * v * (dir ? .5 : 1) + (dir ? dir.z * speed : 0), rx: rnd(6.28), ry: rnd(6.28), wx: rnd(16, -16), wy: rnd(16, -16), sx: S.s[0] * k, sy: S.s[1] * k, sz: S.s[2] * k, c: tint !== null && Math.random() < .6 ? tint : pick(S.c), life: rnd(3.4, 1.8) * (stuff === 'glass' ? 3 : 1), g: stuff === 'leaf' ? 2.2 : 13, h: null, fire: i < fire }); }
   }
   update(dt, particles) {
     const L = this.list, M = this.mesh; let n = 0; for (const q of L) {
@@ -67,19 +68,30 @@ export class CityFX {
   }
 
   // ---- blows
-  hit(p, kind, k = .4) { this.say(pick(SOUND[kind] || SOUND.metal), p, .25 + k * .75, rnd(1.15, .85) - k * .12); if (k > .3) { const P = this.g.particles; if (kind === 'metal' || kind === 'car') P.burst(p, Math.round(6 + k * 16), [3, 2.2, 1.1], 4 + k * 5, .4, .045, 9); this._dust(p, k, .5); if (k > .45) this.chips.spawn(p, Math.round(k * 9), kind === 'car' ? 'paint' : kind, { speed: 3 + k * 4 }); } }
+  hit(p, kind, k = .4) { if (k > .34) this.panes(p, .7, 1, .3 + k * .8, k); this.say(pick(SOUND[kind] || SOUND.metal), p, .25 + k * .75, rnd(1.15, .85) - k * .12); if (k > .3) { const P = this.g.particles; if (kind === 'metal' || kind === 'car') P.burst(p, Math.round(6 + k * 16), [3, 2.2, 1.1], 4 + k * 5, .4, .045, 9); this._dust(p, k, .5); if (k > .45) this.chips.spawn(p, Math.round(k * 9), kind === 'car' ? 'paint' : kind, { speed: 3 + k * 4 }); } }
   /** Someone is hit (land = false) or hits the ground: a dull thud, and a little dust where they land. */
   body(p, k, land = false) { this.say(pick(SOUND.soft), p, .2 + k * .6, rnd(1.05, .8), { gap: .06 }); if (land && k > .2) for (let i = 0; i < 2 + k * 3; i++) this.g.particles.smokePuff(_p.copy(p).add(_s.set(rnd(.4, -.4), rnd(.08, 0), rnd(.4, -.4))), .28 + k * .3, .6, .07 + k * .08); }
   _dust(p, k = .5, tone = .55) { for (let i = 0; i < 2 + k * 5; i++) this.g.particles.smokePuff(_p.copy(p).add(_s.set(rnd(.5, -.5), rnd(.2, -.1), rnd(.5, -.5))), .5 + k * .9, tone, .16 + k * .14); }
   break(p, type, snd = 'metal', dir = null) { const T = TYPE[type] || [snd === 'soft' ? 'soft' : snd]; this.say(pick(FALL[snd] || FALL.metal), p, .75, rnd(1.1, .85), { gap: .09 }); this.chips.spawn(p, type === 'tree' ? 34 : T[0] === 'metal' ? 9 : 16, T[0], { dir, speed: 3.6, size: T[0] === 'metal' ? 1 : 1.25, tint: T[1] ?? null, up: type === 'tree' ? 1.6 : 1 }); this._dust(p, .5); if (type === 'tree') this.chips.spawn(p, 10, 'wood', { speed: 3 }); }
-  crash(p, k) { this.say(k > .45 ? pick(['crash1', 'crash2']) : pick(SOUND.car), p, .3 + k * .8, rnd(1.12, .88) - k * .06, { gap: k > .45 ? .28 : .07, reach: 16 }); const P = this.g.particles; P.burst(p, Math.round(8 + k * 26), [3, 2.1, 1], 4 + k * 6, .45, .045, 9); if (k > .35) { this.chips.spawn(p, Math.round(4 + k * 10), 'glass', { speed: 3.5 + k * 3 }); this.chips.spawn(p, Math.round(k * 7), 'paint', { speed: 3 + k * 3 }); if (Math.random() < k) this.say(pick(SOUND.glass), p, .5, rnd(1.1, .9), { gap: .25 }); } this._shake(p, k * .35); }
+  crash(p, k) { this.say(k > .45 ? pick(['crash1', 'crash2']) : pick(SOUND.car), p, .3 + k * .8, rnd(1.12, .88) - k * .06, { gap: k > .45 ? .28 : .07, reach: 16 }); const P = this.g.particles; P.burst(p, Math.round(8 + k * 26), [3, 2.1, 1], 4 + k * 6, .45, .045, 9); if (k > .35) { this.chips.spawn(p, Math.round(4 + k * 10), 'glass', { speed: 3.5 + k * 3 }); this.chips.spawn(p, Math.round(k * 7), 'paint', { speed: 3 + k * 3 }); if (Math.random() < k) this.say(pick(SOUND.glass), p, .5, rnd(1.1, .9), { gap: .25 }); } if (k > .22) this.panes(p, 1.1, k > .6 ? 2 : 1, .6 + k * 1.5, k); this._shake(p, k * .35); }
   _shake(p, k) { const d = this._dist(p); if (d < 34) { this.g.rig.shake(k * Math.min(1, 9 / Math.max(4, d))); this.g.input?.rumble?.(Math.min(1, k * 1.4 * Math.min(1, 8 / d)), 140 + k * 160); } }
   sparks(p, n = 30) { this.g.particles.burst(p, n, [2.4, 2.8, 3.4], 5, .5, .05, 8); this.say('hit_metal2', p, .3, 1.7); this.g.audio?.beep?.(1700, .05, .06); }
   alarm(p) { for (let i = 0; i < 5; i++) setTimeout(() => this.say('horn2', p, .5, 1.12, { gap: 0 }), i * 620); }
   honk(p, i = 0) { this.say('horn' + (1 + i % 3), p, .5, rnd(1.03, .97), { gap: .5, reach: 14 }); }
 
+  /** A window breaks at p (world), its hole about r across, the splinters flying along dir. Ten broken places at most; the one farthest off is glazed anew. */
+  shatter(p, r, dir, k = .5, loud = true) {
+    const H = this.holes ||= []; for (const h of H) if (h.p.distanceTo(p) < Math.max(h.r, r) * .55) { if (h.r < 2.4) { h.r = Math.min(2.4, h.r + r * .3); this._glaze(); } return false; }
+    if (H.length >= 10) { let f = 0, m = -1; H.forEach((h, i) => { const d = this._dist(h.p); if (d > m) { m = d; f = i; } }); H.splice(f, 1); } H.push({ p: p.clone(), r }); this._glaze();
+    this.chips.spawn(p, Math.round(8 + k * 16), 'glass', { dir, speed: 1.6 + k * 3.2, spread: r * .55, size: 1.5, up: .7 }); this.g.particles.burst(p, Math.round(6 + k * 10), [1.5, 1.7, 1.8], 2.5 + k * 3, .5, .035, 9); if (loud) this.say(pick(SOUND.glass), p, .5 + k * .45, rnd(1.12, .86), { gap: .07, reach: 18 }); return true;
+  }
+  _glaze() { const U = glassUniforms.uHole.value, H = this.holes; H.forEach((h, i) => U[i].set(h.p.x, h.p.y, h.p.z, h.r)); glassUniforms.uHoleN.value = H.length; }
+  /** Glass near a blow or a bang gives way: up to n panes within r of p (world). */
+  panes(p, r, n, size, k, dir) {
+    const L = this.map.buildings.glassNear(p.x, p.y, p.z - CITY_Z, r, this._pl ||= []); let c = 0; for (let i = 0; i < L.length && c < n; i++) { const g = L[i]; if (g.cy > p.y + r * .8) continue; const near = g.d < .5, q = _p.set(near ? g.x : g.cx, Math.min(near ? g.y : g.cy, 60), (near ? g.z : g.cz) + CITY_Z), R = Math.min(size, Math.max(.35, Math.min(g.w, g.h) * .62)); if (this.shatter(q.clone(), R, dir || _r.set(g.nx, 0, g.nz).clone(), k, c < 2)) c++; } return c;
+  }
   /** A wall takes a punch or a fireball. n: facing out. */
-  wall(p, n, k, heat = false) { if (heat) this.scorch.add(p, n, 1.6 + k * 2.2); else { this.cracks.add(p, n, .9 + k * 1.9); this.chips.spawn(p.clone().addScaledVector(n, .15), Math.round(6 + k * 14), 'stone', { dir: n, speed: 2.4 + k * 2.4, size: 1 + k * .6 }); this._dust(p.clone().addScaledVector(n, .3), k); this.say(pick(['hit_stone1', 'fall_stone1']), p, .5 + k * .5, rnd(1, .75)); } }
+  wall(p, n, k, heat = false) { if (this.panes(p, .75, 1 + (k > .7), .5 + k * 1.1, k, n)) { if (heat) this.scorch.add(p, n, 1.2 + k * 1.6); return; } if (heat) this.scorch.add(p, n, 1.6 + k * 2.2); else { this.cracks.add(p, n, .9 + k * 1.9); this.chips.spawn(p.clone().addScaledVector(n, .15), Math.round(6 + k * 14), 'stone', { dir: n, speed: 2.4 + k * 2.4, size: 1 + k * .6 }); this._dust(p.clone().addScaledVector(n, .3), k); this.say(pick(['hit_stone1', 'fall_stone1']), p, .5 + k * .5, rnd(1, .75)); } }
 
   explode(p, size = 1.6) {
     const { particles: P, world } = this.g, H = this.map.heightAt(p.x, p.z, p.y + .5); this._flash(p, 7 * size, [3.2, 2.2, 1.2], .16); this._flash(p, 4.2 * size, [2.6, 1.2, .35], .42); this._shock(p, H, size);
@@ -88,6 +100,7 @@ export class CityFX {
     for (let i = 0; i < 18; i++) { const a = i / 18 * 6.283; P.smoke.spawn({ pos: { x: p.x + Math.cos(a) * .9, y: H + .25, z: p.z + Math.sin(a) * .9 }, vel: { x: Math.cos(a) * 6.5 * size, y: .7, z: Math.sin(a) * 6.5 * size }, life: rnd(1.7, .9), size: [.7 * size, 2.5 * size], color: [.5, .46, .41], color2: [.6, .57, .52], alpha: [.34, 0], drag: 3.4, buoyancy: .2, spin: 1 }); }
     P.burst(p, Math.round(54 * size), [3.4, 1.9, .6], 11 * size, 1, .075, 10); this.chips.spawn(p, 20, 'metal', { speed: 9, spread: .9, size: 1.5, fire: 5, up: 1.25 }); this.chips.spawn(p, 14, 'glass', { speed: 8 }); this.chips.spawn(p, 9, 'paint', { speed: 8, size: 1.4 });
     const L = world.fxLight2, I = 62 * size; L.color.setHex(0xff9340); L.position.copy(p).setY(p.y + 1.6); L.distance = 20 * size; L.intensity = I; let t = 0; const f = (dt) => { t += dt; L.intensity = Math.max(0, I * (1 - t / .5) ** 2); if (t >= .5) { L.intensity = 0; this.g.updaters.delete(f); } }; this.g.updaters.add(f);
+    this.panes(p, 7.5 * size, 5, 2.1, 1); this.map.lawn?.wave(p.x, p.z - CITY_Z, 1.4);
     this.scorch.add(_p.set(p.x, H, p.z), _r.set(0, 1, 0), 3.9 * size); this.say('city_boom', p, 1, rnd(1.06, .92), { gap: .08, reach: 40, reverb: .4 }); this.say(pick(SOUND.glass), p, .6, .95, { gap: .1, reach: 16 }); this._shake(p, .95);
   }
   _flash(p, size, col, life) { this.tex ||= glowTexture(); const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex, color: _c.setRGB(...col).clone(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); m.position.copy(p); this.group.add(m); this.flashes.push({ m, size, life, t: 0 }); }

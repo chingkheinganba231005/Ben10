@@ -135,7 +135,7 @@ export class CityPhysics {
 
   /** An explosion or a slam: everything around is thrown outwards. opts: up, heat, except, by, dir. */
   blast(pos, radius, power, { up = .45, heat = 0, except = null, by = '', dir = null } = {}) {
-    const x = pos.x, y = pos.y, z = pos.z - CITY_Z; let n = 0;
+    const x = pos.x, y = pos.y, z = pos.z - CITY_Z; let n = 0; this.map.lawn?.wave(x, z, clamp(power / 7000, .15, 1.4));
     for (const o of [...this.act]) { const p = o.body.worldCom(), dx = p.x - x, dz = p.z - z, dy = p.y - y, r = Array.isArray(o.D.r) ? Math.min(...o.D.r) : o.D.r, d = Math.max(0, Math.hypot(dx, dz) - r * o.s); if (d > radius || Math.abs(dy) > radius + o.D.h * .5) continue; const k = 1 - d / radius * .8, l = Math.hypot(dx, dz) || 1; _w.set(dx / l, up, dz / l); if (dir) _w.addScaledVector(dir, 1.4); _w.normalize(); if (this._hurt(o, _w, power * k)) { n++; continue; } if (this.push(o, _w, power * k, { spin: .8 })) n++; }
     for (const c of [...this.cars]) { if (c === except || !c.on) continue; const P = this._onCar(c, x, y, z); if (P.d > radius) continue; const k = 1 - P.d / radius * .8, l = Math.hypot(c.x - x, c.z - z) || 1, J = power * k; if (J / c.T.kg < (heat ? .12 : .45)) continue; const jv = Math.min(J, c.T.kg * 9) * (c.dead ? .4 : heat ? 1.1 : 1); /* a wreck has nothing left to blow up */ _w.set((c.x - x) / l, up * .8, (c.z - z) / l).normalize(); if (heat && J / c.T.kg < 1.2 && c.state !== 'loose' && c.type === 'bus') { this.damage(c, 30 * k, heat); continue; } this.hitCar(c, { x: _w.x * jv, y: _w.y * jv, z: _w.z * jv }, P, { dmg: heat ? 26 + 34 * k * Math.min(2, power / 3000) : J / c.T.kg * 9, heat, dent: J / c.T.kg > .8 }); n++; }
     for (const t of [...this._treeSet || []]) if (Math.hypot(t.x - x, t.z - z) < radius * .7 && power > 9000) { _w.set(t.x - x, 0, t.z - z).normalize(); if (this.fell(t, _w, power * .5)) n++; }
@@ -159,7 +159,7 @@ export class CityPhysics {
     return best;
   }
   /** A gust of wind: light things tumble away. */
-  gust(pos, dir, range, power) { const x = pos.x, z = pos.z - CITY_Z; for (const o of [...this.act]) { const p = o.body.worldCom(), dx = p.x - x, dz = p.z - z, a = dx * dir.x + dz * dir.z, l = Math.abs(dx * dir.z - dz * dir.x); if (a < 0 || a > range || l > .8 + a * .5) continue; _w.set(dir.x, .35, dir.z).normalize(); this.push(o, _w, power * (1 - a / range * .7), { vcap: 9, spin: .9 }); } this.people?.gust(pos, dir, range, power); }
+  gust(pos, dir, range, power) { const x = pos.x, z = pos.z - CITY_Z; this.map.lawn?.wave(x, z, .9); for (const o of [...this.act]) { const p = o.body.worldCom(), dx = p.x - x, dz = p.z - z, a = dx * dir.x + dz * dir.z, l = Math.abs(dx * dir.z - dz * dir.x); if (a < 0 || a > range || l > .8 + a * .5) continue; _w.set(dir.x, .35, dir.z).normalize(); this.push(o, _w, power * (1 - a / range * .7), { vcap: 9, spin: .9 }); } this.people?.gust(pos, dir, range, power); }
   /** Slime: cars it lands on are stuck for a while. */
   goo(pos, r) { const x = pos.x, z = pos.z - CITY_Z; for (const c of this.map.fleet.cars) { if (!c.on || Math.abs(c.x - x) > 9 || Math.abs(c.z - z) > 9) continue; const P = this._onCar(c, x, pos.y, z); if (P.d < r) c.stuck = 8; } this.people?.goo(pos, r); }
   /** Tiny fingers in the wiring: the nearest machine dies in a shower of sparks. */
