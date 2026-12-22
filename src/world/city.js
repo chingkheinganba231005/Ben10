@@ -10,7 +10,7 @@ import { buildHall, MUSEUM_IN } from './museumhall.js';
 import { lavaUniforms } from '../characters/heatblast.js';
 
 export { CITY_Z, MUSEUM_IN };
-const V = (x, y, z) => new THREE.Vector3(x, y, z), _d = new THREE.Vector3(), _f = new THREE.Vector3();
+const V = (x, y, z) => new THREE.Vector3(x, y, z), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3();
 
 export class City {
   constructor(g) {
@@ -68,6 +68,15 @@ export class City {
   /** What is underfoot, for footsteps. */
   surfaceAt(x, z) { return z < 1000 ? 'stone' : this.map.surfaceAt(x, z); }
 
+  // ------------------------------------------------------------------ things that move and break
+  get phys() { return this.map.phys; }
+  /** Load the physics and the effects that go with it (once), and the city's sounds. */
+  startPhysics() {
+    return (this._physP ||= Promise.all([this.map.startPhysics(this.g.world.collision), import('./city/cityfx.js'), this.g.audio.addCity()]).then(([phys, m]) => { this.fx = new m.CityFX(this.g, this.map); this.fx.attach(phys); this.traffic.onHonk = (c) => this.fx.honk(_v.set(c.x, c.y + 1, c.z + CITY_Z), c.slot); return phys; }));
+  }
+  /** Everything back where it belongs, no fires, no wrecks. */
+  tidy() { this.phys?.reset(); this.fx?.clear(); }
+
   // ------------------------------------------------------------------ coming and going
   /** Show the city, hide the forest, swap ground height, colliders, camera blockers and lighting. */
   enter() {
@@ -87,7 +96,7 @@ export class City {
     t.splatAt = (x, z) => ({ dirt: 1, leaves: 0, burn: 0, surface: this.surfaceAt(x, z) });
     t.scorch = () => {};
     this._list = world.colliders.splice(0); world.colliders.push(...this.colliders);
-    const C = world.collision; C.stepUp = 0.36; C.flatTops = true; C.moving = (x, z, r) => this.map.carBoxes(x, z, r);
+    const C = world.collision; C.stepUp = 0.36; C.flatTops = true; C.moving = (x, z, r) => this.map.carBoxes(x, z, r); C.gives = (c) => !!this.map.phys?.gives(c);
     this._blk = rig.blockers; rig.blockers = this.blockers;
     world.noValley = true; world.city = this;
     this._sun = world.sky.uniforms.uSunDir.value.clone(); this._env0 = scene.environment;
@@ -107,11 +116,11 @@ export class City {
 
   /** Back to the forest. */
   leave() {
-    if (!this.active) return; this.active = false; lavaUniforms.uSunny.value = 0;
+    if (!this.active) return; this.active = false; lavaUniforms.uSunny.value = 0; this.g.particles.fire.uniforms.uDay.value = 0;
     const { world, scene, rig } = this.g, t = world.terrain, C = world.collision;
     this.group.visible = this.map.group.visible = false; for (const o of this.hidden) o.visible = true;
     t.heightAt = this._h; t.splatAt = this._s; t.scorch = this._sc;
-    world.colliders.length = 0; world.colliders.push(...this._list); C.stepUp = 0; C.flatTops = false; C.moving = null;
+    world.colliders.length = 0; world.colliders.push(...this._list); C.stepUp = 0; C.flatTops = false; C.moving = null; C.gives = null; this.tidy(); this.live = false;
     rig.blockers = this._blk; world.noValley = false; world.city = null;
     world.sky.uniforms.uSunDir.value.copy(this._sun); world.sky.uniforms.uClear.value = 0; world.sky.uniforms.uDusk.value = 0; scene.environment = this._env0; this.map.shade.enable(false);
     for (const l of [world.fireLight, world.porchLight, world.lanternLight]) l.visible = true;
@@ -124,7 +133,7 @@ export class City {
     if (p === this.place && !force) return; this.place = p;
     const { world, scene } = this.g, out = p === 'street';
     this.map.group.visible = out; this.group.visible = !out; world.sky.mesh.visible = true;
-    this.map.shade.enable(out); lavaUniforms.uSunny.value = 0;
+    this.map.shade.enable(out); lavaUniforms.uSunny.value = 0; this.g.particles.fire.uniforms.uDay.value = 0;
     if (out) this.setTime(this.time || 'day', true);
     else {
       world.setDay(0.45); scene.environment = this._env0; scene.environmentIntensity = 0.7;
@@ -142,7 +151,7 @@ export class City {
     world.hemi.color.setRGB(...T.sky); world.hemi.groundColor.setRGB(...T.ground); world.hemi.intensity = T.hemi;
     scene.environment = this.map.dayEnv(time); scene.environmentIntensity = T.env;
     world.fog.color.copy(T.fog); world.fog.density = T.fogD;
-    this.map.setLight(time); this.map.setLamps?.(T.lamps); lavaUniforms.uSunny.value = time === 'day' ? 1 : 0;
+    this.map.setLight(time); this.map.setLamps?.(T.lamps); lavaUniforms.uSunny.value = time === 'day' ? 1 : 0; this.g.particles.fire.uniforms.uDay.value = time === 'day' ? 1 : 0.25;
     this.g.look = { clear: 1, vignette: 0.2 }; this.g.setScene(null, { near: 0.12, far: 3200 });
   }
 
@@ -162,7 +171,11 @@ export class City {
     if (player.char.root.visible) O.push(this._ob(0, player.pos, player.spec.r, player.vel));
     let i = 1; for (const c of this.walkers || []) if (c.root.visible) O.push(this._ob(i++, c.root.position, 0.4, null));
     for (const o of this.standing || []) O.push(o);
-    this.map.update(dt, t, camera, _f);
+    if (this.live && this.phys) { // free roam: whatever is near him can be knocked about
+      const w = this._who ||= { pos: player.pos, vel: null, speed: 0, form: 'ben', r: .3, on: true, onHit: (o, J) => { rig.shake(Math.min(.35, J / 9000 + .04)); this.g.input.rumble?.(Math.min(.8, J / 4000 + .1), 120); } };
+      w.pos = player.pos; w.vel = player.vel; w.speed = player.curSpeed; w.form = player.formName; w.r = player.spec.r; w.on = player.char.root.visible && rig.mode !== 'cinematic'; this.phys.update(dt, w); for (const o of this.phys.obstacles) O.push(o);
+    }
+    this.fx?.update(dt); this.map.update(dt, t, camera, _f);
   }
   _ob(i, p, r, v) { const o = (this._obs ||= [])[i] ||= {}; o.x = p.x; o.y = p.y; o.z = p.z - CITY_Z; o.r = r; o.vx = v?.x || 0; o.vz = v?.z || 0; return o; }
 }

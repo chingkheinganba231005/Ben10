@@ -8,7 +8,7 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z);
 
 export class Powers {
   constructor(g, city) { this.g = g; this.city = city; this.debris = new Debris(g.world.scene, g.world.terrain); this.shots = []; this.combo = 0; this.last = -9; this.t = 0; this.used = {}; }
-  attach() { const p = this.g.player; p.onAttack = (f, rig, tap) => this.attack(f, rig, tap); p.onLand = (f, vy) => this.land(f, vy); p.onFireballHit = (pos) => this.phys?.blast(pos, 3, 1400, { heat: 1 }); }
+  attach() { const p = this.g.player; p.onAttack = (f, rig, tap) => this.attack(f, rig, tap); p.onLand = (f, vy) => this.land(f, vy); p.onFireballHit = (pos) => { this.phys?.blast(pos, 3, 1400, { heat: 1 }); const w = this.phys?.face(pos, 0.7); if (w) this.city.fx?.wall(w.point, w.normal, 0.5, true); else if (pos.y - this.g.world.terrain.heightAt(pos.x, pos.z, pos.y + 0.5) < 0.6) this.city.fx?.scorch.add(pos.clone().setY(this.g.world.terrain.heightAt(pos.x, pos.z, pos.y + 0.5)), V(0, 1, 0), 1.9); }; }
   detach() { const p = this.g.player; p.onAttack = p.onLand = p.onFireballHit = null; }
   reset() { this.combo = 0; this.pound = 0; }
   get phys() { return this.city.phys; }
@@ -30,13 +30,13 @@ export class Powers {
   punch() {
     const { player, audio } = this.g; if (this.t - this.last > 0.95) this.combo = 0; this.last = this.t; const n = this.combo++ % 4, big = n === 3;
     player.attackCooldown = big ? 0.6 : 0.3; player.char.playAction(big ? 'haymaker' : n % 2 ? 'cross' : 'jab', big ? 0.6 : 0.38); audio.play('whoosh', { volume: big ? 0.55 : 0.35, rate: big ? 0.7 : 1.1 + Math.random() * 0.2 });
-    this.after(big ? 0.26 : 0.15, () => { const at = player.pos.clone().addScaledVector(this.fwd, 1.9).setY(player.pos.y + 1.5), hit = this.phys?.strike(player.pos, this.fwd, big ? 2.9 : 2.4, big ? 16000 : 6500, { up: big ? 0.45 : 0.22, by: 'fourarms' }); if (hit) { impact(this.g, hit.point || at, { size: big ? 2.8 : 1.7, stop: big ? 0.11 : 0.05, shake: big ? 0.7 : 0.35, rumble: big ? 1 : 0.5 }); } });
+    this.after(big ? 0.26 : 0.15, () => { const at = player.pos.clone().addScaledVector(this.fwd, 1.9).setY(player.pos.y + 1.5), hit = this.phys?.strike(player.pos, this.fwd, big ? 2.9 : 2.4, big ? 16000 : 6500, { up: big ? 0.45 : 0.22, by: 'fourarms' }); if (hit) { impact(this.g, hit.point || at, { size: big ? 2.8 : 1.7, stop: big ? 0.11 : 0.05, shake: big ? 0.7 : 0.35, rumble: big ? 1 : 0.5 }); return; } const w = this.phys?.face(at, big ? 1.3 : 0.9); if (w) { this.city.fx?.wall(w.point, w.normal, big ? 0.9 : 0.35); impact(this.g, w.point.clone().addScaledVector(w.normal, 0.2), { size: big ? 2 : 1.2, stop: big ? 0.08 : 0.04, shake: big ? 0.6 : 0.3, sparks: 10, rumble: big ? 0.9 : 0.4 }); } });
   }
   /** Both fists or paws into the ground: dust, a ring, everything near jumps. */
   slam(ahead, size, power) {
     const { player, particles, rig, audio, input } = this.g, p = player.pos.clone().addScaledVector(this.fwd, ahead); rig.shake(0.35 + size * 0.15); input.rumble(0.8, 300); audio.play('rockBreak', { volume: 0.6, rate: 0.55 });
     for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283; particles.smokePuff(V(p.x + Math.cos(a) * size, p.y + 0.15, p.z + Math.sin(a) * size), 0.8 + size * 0.3, 0.55, 0.3); } particles.burst(p.clone().setY(p.y + 0.1), 24, [0.55, 0.52, 0.48], 4 + size, 0.6, 0.06, 12);
-    this.phys?.blast(p, 2.6 + size * 1.2, power, { up: 0.8, by: player.formName });
+    this.phys?.blast(p, 2.6 + size * 1.2, power, { up: 0.8, by: player.formName }); if (this.city.fx && size > 1.2) { this.city.fx.cracks.add(p, V(0, 1, 0), size * 1.5); this.city.fx.chips.spawn(p, 14, 'stone', { speed: 3.2, spread: size * 0.5 }); }
   }
   /** Diamondhead: three shards from the hand; they stick where they land for a while. */
   volley(rig, tap) {

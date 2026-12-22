@@ -10,6 +10,12 @@ const FILES = {
   plasma1: 'plasma_shot1.mp3', plasma2: 'plasma_shot2.mp3', plasma3: 'plasma_shot3.mp3', plasmaHeavy: 'plasma_heavy.mp3',
   rvEngine: 'rv_engine.wav', rvOff: 'rv_engine_off.mp3', rvBrake: 'rv_brake.mp3', rvDoor: 'rv_door.mp3', shipEngine: 'ship_engine.wav',
 };
+/** Only needed in the city, loaded with it (addCity). */
+const CITY = ['hit_metal1', 'hit_metal2', 'hit_metal3', 'fall_metal1', 'fall_metal2', 'hit_wood1', 'hit_wood2', 'break_wood1', 'break_wood2', 'fall_wood1', 'glass1', 'glass2', 'glass3', 'hit_stone1', 'fall_stone1', 'thud1', 'thud2', 'crash1', 'crash2', 'city_boom', 'splash', 'horn1', 'horn2', 'horn3',
+  'step_stone1', 'step_stone2', 'step_wood1', 'step_wood2', 'step_gravel1', 'step_grass1', 'step_grass2', 'amb_city', 'amb_water'];
+/** Seamless loops carry a little of the loop again at both ends (mp3 files start and stop with silence). */
+const LOOPS = { amb_city: [0.6, 38.6], amb_water: [0.6, 14.6] };
+const STEPS = { stone: ['step_stone1', 'step_stone2'], wood: ['step_wood1', 'step_wood2'], gravel: ['step_gravel1'], grass: ['step_grass1', 'step_grass2'] };
 const MUSIC = { calm: 'music_calm.mp3', mystery: 'music_mystery.mp3', action: 'music_action.mp3' };
 
 export class Audio {
@@ -32,14 +38,19 @@ export class Audio {
     this.verbSend = c.createGain(); this.verbSend.gain.value = 0.35;
     this.verbSend.connect(this.verb).connect(this.master);
     this._noise = this._noiseBuffer(2);
-    await Promise.all(Object.entries(FILES).map(async ([k, f]) => {
-      try {
-        const r = await fetch(BASE + f); const ab = await r.arrayBuffer();
-        this.buffers[k] = await new Promise((res, rej) => c.decodeAudioData(ab, res, rej));
-      } catch (e) { console.warn('audio load failed', f, e); }
-    }));
+    await this._load(Object.entries(FILES));
     this.ready = true;
   }
+  _load(list) {
+    return Promise.all(list.map(async ([k, f]) => {
+      try {
+        const r = await fetch(BASE + f); const ab = await r.arrayBuffer();
+        this.buffers[k] = await new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej));
+      } catch (e) { console.warn('audio load failed', f, e); }
+    }));
+  }
+  /** The sounds of the city: crashes, glass, horns, pavement underfoot, the hum of the streets. */
+  addCity() { return (this._cityP ||= this.ctx ? this._load(CITY.map((k) => [k, `city/${k}.mp3`])) : Promise.resolve()); }
 
   /** Call from a user gesture (Start button): resumes WebAudio and primes the music elements for iOS. */
   unlock() {
@@ -66,13 +77,13 @@ export class Audio {
     return b;
   }
 
-  play(name, { volume = 1, rate = 1, reverb = 0.2, bus = 'sfx', offset = 0 } = {}) {
+  play(name, { volume = 1, rate = 1, reverb = 0.2, bus = 'sfx', offset = 0, pan = 0, delay = 0 } = {}) {
     if (!this.ready || !this.buffers[name]) return null;
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
     s.buffer = this.buffers[name]; s.playbackRate.value = rate; g.gain.value = volume;
-    s.connect(g); g.connect(bus === 'amb' ? this.amb : this.sfx);
+    s.connect(g); let out = g; if (pan && c.createStereoPanner) { out = c.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(out); } out.connect(bus === 'amb' ? this.amb : this.sfx);
     if (reverb > 0) { const r = c.createGain(); r.gain.value = reverb; g.connect(r).connect(this.verbSend); }
-    s.start(0, offset);
+    s.start(delay ? c.currentTime + delay : 0, offset);
     return { source: s, gain: g };
   }
 
@@ -80,10 +91,10 @@ export class Audio {
     if (!this.ready || !this.buffers[name]) return null;
     if (this.loops[name]) return this.loops[name];
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
-    s.buffer = this.buffers[name]; s.loop = true; g.gain.value = 0;
+    s.buffer = this.buffers[name]; s.loop = true; if (LOOPS[name]) [s.loopStart, s.loopEnd] = LOOPS[name]; g.gain.value = 0;
     s.connect(g).connect(bus === 'sfx' ? this.sfx : this.amb);
     const r = c.createGain(); r.gain.value = 0.15; g.connect(r).connect(this.verbSend);
-    s.start();
+    s.start(0, LOOPS[name]?.[0] || 0);
     const l = { source: s, gain: g, target: volume };
     g.gain.setTargetAtTime(volume, c.currentTime, 0.8);
     this.loops[name] = l;
@@ -107,6 +118,7 @@ export class Audio {
   // ---------- synthesized ----------
   footstep(intensity = 1, surface = 'leaves') {
     if (!this.ready) return;
+    const S = STEPS[surface]; if (S && this.buffers[S[0]]) { this.play(S[Math.floor(Math.random() * S.length)], { volume: 0.34 * intensity, rate: 0.88 + Math.random() * 0.24, reverb: 0.04 }); return; }
     const k = surface === 'dirt' ? (Math.random() < 0.5 ? 'stepDirt1' : 'stepDirt2') : (Math.random() < 0.5 ? 'stepLeaves1' : 'stepLeaves2');
     this.play(k, { volume: 0.32 * intensity, rate: 0.9 + Math.random() * 0.22, reverb: 0.05 });
   }

@@ -17,7 +17,7 @@ const VS = /* glsl */`
 
 const FS = {
   fire: /* glsl */`
-    varying vec4 vColor; varying float vRot; varying float vSeed; uniform float uTime;
+    varying vec4 vColor; varying float vRot; varying float vSeed; uniform float uTime; uniform float uDay;
     #include <fog_pars_fragment>
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233))) * 43758.5453); }
     float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
@@ -29,7 +29,10 @@ const FS = {
       float nn = n(uv * 5.0 + vec2(vSeed * 10.0, uTime * 3.0)) * 0.6 + n(uv * 11.0 - vec2(0.0, uTime * 5.0)) * 0.4;
       float a = smoothstep(0.5, 0.05, d + nn * 0.28);
       if (a <= 0.001) discard;
-      gl_FragColor = vec4(vColor.rgb * a * vColor.a, 1.0);
+      // at night fire only adds light; in the sun it needs body: deep orange with a hot heart, covering what is behind it
+      float heart = smoothstep(0.34, 0.95, a) * vColor.a; vec3 sun = mix(vec3(1.25, 0.2, 0.012), vec3(1.9, 1.0, 0.24), heart) * (0.35 + 0.65 * min(1.0, dot(vColor.rgb, vec3(0.34))));
+      float body = smoothstep(0.0, 0.5, a) * min(1.0, vColor.a * 1.25);
+      gl_FragColor = vec4(mix(vColor.rgb * a * vColor.a, sun * body, uDay), body * 0.9 * uDay);
       #ifdef USE_FOG
         #ifdef FOG_EXP2
           float fogF = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
@@ -85,12 +88,13 @@ export class ParticlePool {
     g.setAttribute('aRot', new THREE.BufferAttribute(this.rot, 1).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('aSeed', new THREE.BufferAttribute(this.seed, 1).setUsage(THREE.DynamicDrawUsage));
     g.setDrawRange(0, 0);
-    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 }, uMaxPx: { value: 400 }, uTime: { value: 0 } }]);
+    this.uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 400 }, uMaxPx: { value: 400 }, uTime: { value: 0 }, uDay: { value: 0 } }]);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VS, fragmentShader: FS[kind === 'glow' ? 'spark' : kind],
       transparent: true, depthWrite: false, fog: true,
       blending: kind === 'smoke' ? THREE.NormalBlending : THREE.AdditiveBlending,
     });
+    if (kind === 'fire') { mat.blending = THREE.CustomBlending; mat.blendSrc = THREE.OneFactor; mat.blendDst = THREE.OneMinusSrcAlphaFactor; mat.blendSrcAlpha = THREE.ZeroFactor; mat.blendDstAlpha = THREE.OneFactor; }
     this.points = new THREE.Points(g, mat);
     this.points.frustumCulled = false;
     this.points.renderOrder = kind === 'smoke' ? 2 : 3;

@@ -44,6 +44,7 @@ export class CollisionWorld {
     this.list = colliders; this.cell = cell; this.n = -1; this.grid = new Map();
     this.stepUp = 0;       // ledges up to this height are walked onto instead of bumped into
     this.flatTops = false; // things with a flat top can be stood on (the city: cars, crates, roofs)
+    this.gives = null;     // (collider) => true for light things that physics pushes out of the way
     this.moving = null;    // (x, z, r) => boxes of whatever moves (traffic), asked for on every test
   }
 
@@ -74,7 +75,7 @@ export class CollisionWorld {
       let moved = false;
       for (let i = 0; i < near.length + mov.length; i++) {
         const c = i < near.length ? near[i] : mov[i - near.length];
-        if (c.step) continue; // low enough to step over (see groundAt)
+        if (c.step || (c.prop && this.gives?.(c))) continue; // low enough to step over (see groundAt), or light enough to shove aside
         if (c.top !== undefined && pos.y > c.top - (c.rail ? 0.05 : Math.max(0.05, this.stepUp))) continue; // standing on / jumping over it
         if (c.base !== undefined && pos.y + 1.5 < c.base) continue; // well above us (a car up on the bridge)
         if (c.r !== undefined) {

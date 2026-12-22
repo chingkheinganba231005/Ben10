@@ -10,6 +10,7 @@ import { CityShade } from './shade.js';
 import { Land, BRIDGE, TUNNEL, bridgeY } from './land.js';
 import { TreeField, light as treeLight } from './trees.js';
 import { TRUNK } from './treekinds.js';
+import { CityPhysics } from './physics.js';
 import { PropField } from './props.js';
 import { Dress } from './dress.js';
 import { Landmarks, MUSEUM } from './landmarks.js';
@@ -63,6 +64,8 @@ export class CityMap {
     this.shade = new CityShade(this.renderer, { x0: -345, x1: 265, z0: CITY_Z - 545, z1: CITY_Z + 430 }, { size: 2048, sm: this.quality < 1 ? 2048 : 3072 });
     return this;
   }
+  /** Load the rigid bodies (a separate download). collision: the world the player walks in. */
+  async startPhysics(collision) { return (this._physP ||= new CityPhysics(this, collision).load().then((p) => (this.phys = p))); }
   get times() { return TIMES; }
   /** Show the map and light it for a time of day (the game's City does the scene's own lamps and fog). */
   enter(time = 'day') {
@@ -115,7 +118,7 @@ export class CityMap {
   carBoxes(x, z, r = 1) {
     const P = this._cb ||= [], O = this._cbo ||= []; O.length = 0; let n = 0; const q = z - CITY_Z, box = (c, dz, hz, top) => { const b = P[n] ||= { ux: 0, uz: 0 }, s = Math.sin(c.yaw), k = Math.cos(c.yaw); b.x = c.x + s * dz; b.z = c.z + k * dz + CITY_Z; b.ux = k; b.uz = -s; b.hx = c.T.hx * .95; b.hz = hz; b.base = c.y; b.top = c.y + top; b.car = c; O.push(b); n++; };
     for (const c of this.fleet.cars) { if (!c.on || c.quat) continue; const R = c.T.hz + r + 1.5; if (Math.abs(c.x - x) > R || Math.abs(c.z - q) > R) continue; if (c.type === 'bus' || c.type === 'van') box(c, 0, c.T.hz * .97, c.T.h); else { box(c, 0, c.T.hz * .97, c.T.h * .66); box(c, -c.T.hz * .1, c.T.hz * .42, c.T.h * .97); } }
-    return O;
+    this.phys?.boxes(x, z, r, O); return O;
   }
   /** Ground under a point. y (if given) decides between the bridge's deck and what is below it. */
   heightAt(x, z, y) {

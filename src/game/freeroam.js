@@ -22,7 +22,7 @@ export const wheelItems = () => {
 
 /** Load whatever is still missing for free roam (the city and all the forms). */
 export function preloadRoam(g, say) {
-  return (g._roamP ||= Promise.all([loadCity(g, say), loadForms(g)]).then(([city]) => city));
+  return (g._roamP ||= Promise.all([loadCity(g, say), loadForms(g)]).then(async ([city]) => { await city.startPhysics(); return city; }));
 }
 
 export async function freeRoam(story, { time = 'day' } = {}) {
@@ -34,7 +34,7 @@ export async function freeRoam(story, { time = 'day' } = {}) {
   const city = await pending.finally(() => { g.hold = false; }); g.city = city;
   // everyone in place, by day, before the picture comes back
   if (!city.active) { city.time = time; city.enter(); } else { city.setTime(time); city.setPlace('street'); }
-  city.cordon.visible = false; city.closeStreet(false); city.lightCast();
+  city.tidy(); city.live = true; city.cordon.visible = false; city.closeStreet(false); city.lightCast();
   for (const c of g.extra || []) if (c.root && c !== gwen && c !== max) c.root.visible = false; // the chapter's actors go home
   const S = (g.ch3S ||= { city }); if (S.skel) S.skel.visible = false; parkVan(g, S, VAN.x, VAN.z, VAN.yaw);
   const H = (x, z) => world.terrain.heightAt(x, z), put = (c, x, z, yaw) => { c.setPose(null); c.sitW = 0; c.seatProp = null; c.heldProp = null; c.speed = 0; c.lookAt(null); c.root.position.set(x, H(x, z + CITY_Z), z + CITY_Z); c.root.rotation.y = yaw; c.root.visible = true; };

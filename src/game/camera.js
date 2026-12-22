@@ -13,7 +13,7 @@ export class CameraRig {
     this.cine = { pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 55 };
     this.baseFov = 55; this.fovBoost = 0;
     this.blockers = []; // {x,z,r,h}
-    this.autoYawDelay = 0;
+    this.autoYawDelay = 0; this.side = 0.45; this._side = 0.45; // how far over the right shoulder it looks
   }
 
   shake(a = 0.3) { this.shakeAmt = Math.max(this.shakeAmt, a); }
@@ -73,11 +73,11 @@ export class CameraRig {
     cam.position.copy(this.smoothTarget).addScaledVector(dir, this.dist);
     // shoulder offset to the right
     const right = _r.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-    cam.position.addScaledVector(right, 0.45 * Math.min(1, this.dist / 3));
+    this._side = damp(this._side, this.side, 5, dt); const off = this._side * Math.min(1, this.dist / 3); cam.position.addScaledVector(right, off);
     const minY = this.terrain.heightAt(cam.position.x, cam.position.z, cam.position.y) + 0.25;
     if (cam.position.y < minY) cam.position.y = minY;
     cam.position.add(shake);
-    _l.copy(this.smoothTarget).addScaledVector(right, 0.45 * Math.min(1, this.dist / 3));
+    _l.copy(this.smoothTarget).addScaledVector(right, off);
     cam.lookAt(_l);
     cam.fov = damp(cam.fov, this.baseFov + this.fovBoost, 4, dt); cam.updateProjectionMatrix();
   }

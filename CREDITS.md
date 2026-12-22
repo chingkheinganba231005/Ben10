@@ -56,6 +56,10 @@ Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid s
 | `whoosh.mp3` | "Air whoosh" by pyranostudios — OpenGameArt | CC0 |
 | `rv_engine.wav`, `rv_engine_off.mp3`, `rv_brake.mp3`, `rv_door.mp3` | "Car Sound Effects Pack" by GGBotNet — OpenGameArt (engine loop trimmed into a seamless loop) | CC0 |
 | `ship_engine.wav` | "Rocket Engine" by theMinesAreShakin — OpenGameArt (made loopable) | CC0 |
+| `city/hit_*`, `city/fall_*`, `city/break_*`, `city/glass*`, `city/thud*` | "75 CC0 breaking / falling / hit sfx" — OpenGameArt (trimmed, levelled) | CC0 |
+| `city/step_*` | "Different steps on wood, stone, leaves, gravel and mud" by TinyWorlds — OpenGameArt | CC0 |
+| `city/horn1-3.mp3` | synthesized for this project | — |
+| `city/crash1-2.mp3`, `city/city_boom.mp3`, `city/splash.mp3`, `city/amb_city.mp3`, `city/amb_water.mp3` | cut from the recordings supplied by the project owner (see the files next to them) | as supplied |
 
 ## Music
 | File | Track | Author | License |
@@ -74,6 +78,7 @@ Textures inside the VRM files were downscaled to 1024 px for mobile. The VRoid s
 - [three.js](https://threejs.org) — MIT
 - [@pixiv/three-vrm](https://github.com/pixiv/three-vrm) — MIT
 - [Vite](https://vitejs.dev) — MIT
+- [Rapier](https://rapier.rs) by Dimforge — physics, Apache License 2.0
 
 ## City (Chapter 3) — models supplied by the project owner
 - Vehicles: 2001 Crown Victoria taxi, 1971 Oldsmobile Cutlass Supreme sedan, police car, city bus (`public/assets/city/cars/`, decimated and de-rigged for the web).

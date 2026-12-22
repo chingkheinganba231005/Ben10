@@ -8,11 +8,11 @@ import { emitHeatblastFlames, lavaUniforms } from '../characters/heatblast.js';
 export const FORMS = {
   ben: { walk: 2.35, sprint: 5.6, jump: 6.2, acc: 5.5, r: 0.32, cam: 1.36, turn: 11 },
   heatblast: { walk: 5.6, sprint: 8.0, jump: 8.2, acc: 7, r: 0.32, cam: 1.75, turn: 13, aims: true },
-  wildmutt: { walk: 5.6, sprint: 9.5, jump: 9.0, acc: 8, r: 0.55, cam: 1.3, turn: 12, lunge: 7 },
-  diamondhead: { walk: 3.4, sprint: 6.4, jump: 5.6, acc: 4.5, r: 0.48, cam: 2.2, turn: 9, aims: true, heavy: true },
+  wildmutt: { walk: 5.6, sprint: 9.5, jump: 9.0, acc: 8, r: 0.55, cam: 1.5, turn: 12, lunge: 7, dist: 4.6, side: 0.7 },
+  diamondhead: { walk: 3.4, sprint: 6.4, jump: 5.6, acc: 4.5, r: 0.48, cam: 2.2, turn: 9, aims: true, heavy: true, dist: 4.6, side: 0.8 },
   xlr8: { walk: 8.0, sprint: 30.0, jump: 7.0, acc: 9, r: 0.34, cam: 1.75, turn: 14, fast: true },
   greymatter: { walk: 1.6, sprint: 3.6, jump: 3.6, acc: 8, r: 0.12, cam: 0.42, turn: 14, dist: 1.7 },
-  fourarms: { walk: 3.6, sprint: 7.0, jump: 7.5, acc: 5, r: 0.6, cam: 2.9, turn: 9, heavy: true, dist: 6.2 },
+  fourarms: { walk: 3.6, sprint: 7.0, jump: 7.5, acc: 5, r: 0.6, cam: 2.9, turn: 9, heavy: true, dist: 7.8, side: 1.55 },
   stinkfly: { walk: 6.0, sprint: 13.0, jump: 0, acc: 4, r: 0.5, cam: 1.0, turn: 7, fly: true, aims: true, dist: 5.0 },
 };
 

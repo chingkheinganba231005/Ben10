@@ -9,6 +9,7 @@ import { gradePass } from './fx/grade.js';
 import { Sky } from './world/sky.js';
 import { CityMap } from './world/city/citymap.js';
 import { CITY_Z } from './world/city/plan.js';
+import { CollisionWorld } from './world/collide.js';
 
 const P = new URLSearchParams(location.search), canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
@@ -33,7 +34,9 @@ function render(dt = 0) {
   focus.copy(cam.position).addScaledVector(f, 14).setY(0); map.update(dt, t, cam, focus); sky.update(t, cam.position);
   sun.target.position.copy(focus); sun.position.copy(focus).addScaledVector(sky.uniforms.uSunDir.value, 120); renderer.info.reset(); composer.render();
 }
-window.lab = { CITY_Z, setTime, sim(sec, x, z, dt = 1 / 15) { const f = new THREE.Vector3(x, 0, z); for (let i = 0; i < sec / dt; i++) map.traffic.update(dt, f, f); }, THREE, scene, cam, map, renderer, render, sky, sun, buildMs,
+const collision = new CollisionWorld(map.colliders), who = { pos: new THREE.Vector3(), vel: new THREE.Vector3(), speed: 0, form: 'ben', r: .32, on: false };
+window.lab = { CITY_Z, setTime, collision, who, async physics() { collision.moving = (x, z, r) => map.carBoxes(x, z, r); const p = await map.startPhysics(collision); collision.gives = (c) => p.gives(c); this.phys = p; return p; },
+  /** Let the city live for a while around (x, z). */ run(sec, x, z, dt = 1 / 60) { const f = new THREE.Vector3(x, 0, z + CITY_Z); if (!who.on) who.pos.copy(f); let ms = 0, n = 0; for (let i = 0; i < sec / dt; i++) { if (who.on) { who.pos.addScaledVector(who.vel, dt); f.copy(who.pos); } map.update(dt, t += dt, cam, f); const O = map.traffic.obstacles; O.length = 0; const a = performance.now(); this.phys?.update(dt, who); ms += performance.now() - a; n++; O.push(...(this.phys?.obstacles || [])); } return +(ms / n).toFixed(2); }, sim(sec, x, z, dt = 1 / 15) { const f = new THREE.Vector3(x, 0, z); for (let i = 0; i < sec / dt; i++) map.traffic.update(dt, f, f); }, THREE, scene, cam, map, renderer, render, sky, sun, buildMs,
   look(x, y, z, a, b, d, fov = 55) { cam.fov = fov; cam.updateProjectionMatrix(); cam.position.set(x, y, z + CITY_Z); cam.lookAt(a, b, d + CITY_Z); render(0.016); render(0.016); const i = renderer.info; return { calls: i.render.calls, tris: i.render.triangles, tex: i.memory.textures, geo: i.memory.geometries }; } };
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 if (auto) (function loop() { requestAnimationFrame(loop); render(Math.min(0.05, clock.getDelta())); document.getElementById('i').textContent = `${renderer.info.render.calls} draws  ${(renderer.info.render.triangles / 1e3) | 0}k tris  ${cam.position.toArray().map((v) => v.toFixed(1))}`; })();

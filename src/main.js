@@ -313,7 +313,7 @@ function frame(ts = 0) {
     rig.cine.look.set(px + dx * 20, th + 6.0, pz + dz * 20); rig.cine.fov = 55;
     rig.update(dt, null, player.pos);
   } else {
-    if (!director.active) rig.targetDist = player.spec.dist ?? 3.6;
+    if (!director.active) { rig.targetDist = player.spec.dist ?? 3.6; rig.side = player.spec.side ?? 0.45; }
     rig.update(dt, director.active || menu ? null : input, player.pos, player.spec.cam, player.char.speed > 0.5, player.yaw);
   }
   if (!inSpace && world.city) world.city.frame(dt, t, camera, player, rig);
@@ -333,6 +333,7 @@ function frame(ts = 0) {
   renderer.toneMappingExposure = (world.city && world.city.place === 'street' && world.city.exposure) || 1.05;
   grade.uniforms.uClear.value = game.look?.clear ?? 0; grade.uniforms.uVignette.value = game.look?.vignette ?? 0.32;
 
+  if (game.noDraw) { cpuAvg = cpuAvg * 0.95 + (performance.now() - cpu0) * 0.05; game.cpuMs = cpuAvg; return; } // test hook: let the game run on without drawing
   composer.render(dt);
   cpuAvg = cpuAvg * 0.95 + (performance.now() - cpu0) * 0.05;
 
