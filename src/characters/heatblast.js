@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Character } from './character.js';
 
 // Heatblast: a living magma-rock body with glowing flame patches and a crown of fire.
-export const lavaUniforms = { uTime: { value: 0 }, uHeat: { value: 1 } };
+export const lavaUniforms = { uTime: { value: 0 }, uHeat: { value: 1 }, uSunny: { value: 0 } }; // uSunny: 1 in broad daylight, where fire looks paler, not brighter
 
 export function makeHeatblast(vrm) {
   // Rigged Heatblast model (magma-rock body, glowing flame patches, flame crown, Omnitrix badge on the chest)
@@ -23,7 +23,12 @@ export function makeHeatblast(vrm) {
 /** Emit Heatblast's crown fire & body embers. */
 export function emitHeatblastFlames(ch, particles, dt, intensity = 1) {
   const tt = lavaUniforms.uTime.value; // living flame flicker on the body's fire patches
-  if (ch._fireMats) for (const m of ch._fireMats) m.emissiveIntensity = (0.42 + Math.sin(tt * 11) * 0.05 + Math.sin(tt * 23.7) * 0.04) * lavaUniforms.uHeat.value;
+  const sun = lavaUniforms.uSunny.value;
+  if (ch._fireMats) for (const m of ch._fireMats) {
+    m.emissiveIntensity = (0.42 + Math.sin(tt * 11) * 0.05 + Math.sin(tt * 23.7) * 0.04) * lavaUniforms.uHeat.value * (1 - 0.55 * sun);
+    if (ch._sunny !== sun && m.color) { m._base ||= m.color.clone(); m.color.copy(m._base).multiply(_tint.setRGB(1 - 0.36 * sun, 1 - 0.52 * sun, 1 - 0.7 * sun)); if (m.shadeColorFactor) { m._shade ||= m.shadeColorFactor.clone(); m.shadeColorFactor.copy(m._shade).multiply(_tint); } }
+  }
+  ch._sunny = sun;
   const head = ch.boneWorld('head', _h);
   const up = _u.set(0, 1, 0);
   ch._flameAcc = (ch._flameAcc || 0) + dt * 26 * intensity; // the model has its own flame crown; particles just make it lick upwards
@@ -44,4 +49,4 @@ export function emitHeatblastFlames(ch, particles, dt, intensity = 1) {
     if (Math.random() < 0.15) particles.ember(head, 0.8);
   }
 }
-const _h = new THREE.Vector3(), _u = new THREE.Vector3(), _p = new THREE.Vector3();
+const _tint = new THREE.Color(), _h = new THREE.Vector3(), _u = new THREE.Vector3(), _p = new THREE.Vector3();

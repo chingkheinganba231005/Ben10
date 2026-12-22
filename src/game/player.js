@@ -134,7 +134,7 @@ export class Player {
       if (input.pressed('attack') && this.attackCooldown <= 0) {
         const tap = input.device === 'touch' ? input.lastTap : null;
         if (hb) this.fireball(rig, tap);
-        else if (this.isAlien) this.onAttack?.(this.formName, rig, tap);
+        else this.onAttack?.(this.formName, rig, tap); // (each chapter's handler looks at the form)
       }
     } else {
       this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);

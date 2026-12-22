@@ -605,13 +605,17 @@ export class Story {
     await (await import('./chapter2c.js')).chapter2c(this);
     // ---- Chapter 3 ----
     await (await import('./chapter3.js')).chapter3(this);
+    await this.afterChapter3();
+  }
+
+  /** The end card of the latest chapter, then the whole city to play in. */
+  async afterChapter3() {
+    const { ui } = this.g;
+    await ui.fade(1, 900);
     ui.caption('TO BE CONTINUED…', 'Next: the road trip rolls on — and Vilgax is still watching', 0);
     await new Promise((r) => setTimeout(r, 4500));
     ui.hideCaption();
-    this.state = 'free';
-    rig.snapBehind(player.yaw);
-    await ui.fade(0, 1500);
-    ui.objective('Free roam — Chapter 4 coming soon');
+    await (await import('./freeroam.js')).freeRoam(this);
   }
 }
 const _w = new THREE.Vector3(), _w2 = new THREE.Vector3();

@@ -4,8 +4,7 @@
 // carries Gwen off over the city (Stinkfly). Animo is caught and never gets his award.
 import * as THREE from 'three';
 import { Character } from '../characters/character.js';
-import { loadAlien } from '../characters/aliens.js';
-import { makeHoloTexture } from '../characters/omnitrix.js';
+import { loadForms } from './forms.js';
 import { loadCity, CITY_Z, MUSEUM_IN } from '../world/city.js';
 import { every, transformTo, timeoutBack, Debris, clearCut, LABEL } from './chapter2b.js';
 import { npcWalk } from './chapter2.js';
@@ -21,13 +20,12 @@ let _p = null;
 export function preload(g) {
   if (_p) return _p;
   _p = (async () => {
-    const [city, animoV, dadV, kidV, frog, bird, trex, sf, fa, gm] = await Promise.all([
+    const [city, animoV, dadV, kidV, frog, bird, trex] = await Promise.all([
       loadCity(g), g.assets.vrm('animo.vrm'), g.assets.vrm('cash.vrm'), g.assets.vrm('jt.vrm'),
       import('../characters/creatures.js').then((m) => m.loadFrog(g.assets)),
       import('../characters/creatures.js').then((m) => m.loadBird(g.assets)),
       import('../characters/trex.js').then((m) => m.loadTRex(g.assets, { length: 10 })),
-      import('../characters/stinkfly.js').then((m) => m.loadStinkfly(g.assets)),
-      loadAlien(g.assets, 'fourarms'), loadAlien(g.assets, 'greymatter'),
+      loadForms(g, ['stinkfly', 'fourarms', 'greymatter']),
     ]);
     const animo = new Character(animoV, { name: 'Dr. Animo', height: 1.95, fullHeight: true, groundSnap: true });
     // the trapped father and son: two CC0 VRoid bodies again, re-dressed so they don't read as the bullies
@@ -36,10 +34,6 @@ export function preload(g) {
     recolor(dad, /Tops/, 0x3f5d7a); recolor(dad, /Hair/, 0x3a2a1e); recolor(kid, /Tops/, 0xc2462e); recolor(kid, /Hair/, 0x5a3b22);
     const extra = [animo, dad, kid, frog, bird, trex];
     for (const c of extra) { c.root.visible = false; g.scene.add(c.root); g.extra.push(c); }
-    for (const [n, c] of [['stinkfly', sf], ['fourarms', fa], ['greymatter', gm]]) {
-      g.scene.add(c.root); c.root.visible = false; g.player.addForm(n, c);
-      try { (g.holoTex ||= {})[n] = makeHoloTexture(g.renderer, c.root); } catch (e) { console.warn('holo', e); }
-    }
     // the museum's mounted fossil skeleton (the exhibit Animo brings to life); stands on the hall's plinth
     const sk = (await g.assets.gltf.loadAsync('./assets/characters/allosaurus_skeleton.glb')).scene;
     sk.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; o.material.color?.setHex(0xcbb894); o.material.roughness = 0.92; o.material.metalness = 0; } });

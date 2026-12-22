@@ -7,6 +7,7 @@ import { PropField } from './city/props.js';
 import { MUSEUM } from './city/landmarks.js';
 import { cityLitAll } from './city/shade.js';
 import { buildHall, MUSEUM_IN } from './museumhall.js';
+import { lavaUniforms } from '../characters/heatblast.js';
 
 export { CITY_Z, MUSEUM_IN };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), _d = new THREE.Vector3(), _f = new THREE.Vector3();
@@ -106,7 +107,7 @@ export class City {
 
   /** Back to the forest. */
   leave() {
-    if (!this.active) return; this.active = false;
+    if (!this.active) return; this.active = false; lavaUniforms.uSunny.value = 0;
     const { world, scene, rig } = this.g, t = world.terrain, C = world.collision;
     this.group.visible = this.map.group.visible = false; for (const o of this.hidden) o.visible = true;
     t.heightAt = this._h; t.splatAt = this._s; t.scorch = this._sc;
@@ -123,7 +124,7 @@ export class City {
     if (p === this.place && !force) return; this.place = p;
     const { world, scene } = this.g, out = p === 'street';
     this.map.group.visible = out; this.group.visible = !out; world.sky.mesh.visible = true;
-    this.map.shade.enable(out);
+    this.map.shade.enable(out); lavaUniforms.uSunny.value = 0;
     if (out) this.setTime(this.time || 'day', true);
     else {
       world.setDay(0.45); scene.environment = this._env0; scene.environmentIntensity = 0.7;
@@ -141,7 +142,7 @@ export class City {
     world.hemi.color.setRGB(...T.sky); world.hemi.groundColor.setRGB(...T.ground); world.hemi.intensity = T.hemi;
     scene.environment = this.map.dayEnv(time); scene.environmentIntensity = T.env;
     world.fog.color.copy(T.fog); world.fog.density = T.fogD;
-    this.map.setLight(time); this.map.setLamps?.(T.lamps);
+    this.map.setLight(time); this.map.setLamps?.(T.lamps); lavaUniforms.uSunny.value = time === 'day' ? 1 : 0;
     this.g.look = { clear: 1, vignette: 0.2 }; this.g.setScene(null, { near: 0.12, far: 3200 });
   }
 

@@ -189,7 +189,7 @@ async function load() {
   game.spawnAlien = async (name) => { const m = await import('./characters/aliens.js'); const c = await m.loadAlien(assets, name); scene.add(c.root); game.extra.push(c); return c; };
   game.debugCh2c = async (part) => { const m = await import('./game/chapter2c.js'); game.story.state = 'ch2b'; game.world.setDay(1); const fx = { debris: new (await import('./game/chapter2b.js')).Debris(game.world.scene, game.world.terrain) }; game.updaters.add((dt) => fx.debris.update(dt)); game.story._fx = fx; await m.preload(game); if (part === 'bullies') { await (await import('./game/chapter2b.js')).loadAliens(game); game.player.setForm('xlr8'); game.story.omniTime = 120; await m.bullies(game.story, fx); } else if (part === 'hero') await m.heroChoice(game.story, []); else await m.chapter2c(game.story); };
   game.debugCh2b = async (from) => { const m = await import('./game/chapter2b.js'); game.story.state = 'chapter2'; await m.chapter2b(game.story, from); };
-  game.debugCity = async (at = 'street') => { const m = await import('./world/city.js'); game.hold = true; const c = await m.loadCity(game); c.enter(); game.hold = false; game.city = c; game.story.state = 'free'; const p = at === 'museum' ? [m.MUSEUM_IN.x, m.MUSEUM_IN.z - 10, 0] : at === 'fire' ? [c.spots.fire.front - 8, c.spots.fire.z, -Math.PI / 2 * -1] : [0, m.CITY_Z - 120, 0]; game.player.placeAt(p[0], p[1], p[2]); game.rig.snapBehind(p[2]); return c; };
+  game.debugCity = async (at = 'street') => { const m = await import('./world/city.js'); game.hold = true; const c = await m.loadCity(game); c.enter(); game.hold = false; game.city = c; game.story.state = 'free'; const p = at === 'museum' ? [m.MUSEUM_IN.x, m.MUSEUM_IN.z - 10, 0] : at === 'fire' ? [c.spots.fire.front - 8, c.spots.fire.z, -Math.PI / 2 * -1] : [0, m.CITY_Z - 120, 0]; game.player.placeAt(p[0], p[1], p[2]); game.titleCam = false; game.rig.mode = 'follow'; game.rig.snapBehind(p[2]); return c; };
   game.debugCh3 = async (part) => { if (!game.omnitrix.group.parent) game.omnitrix.attachTo(game.ben); const m = await import('./game/chapter3.js'); game.story.state = 'ch3'; await m.chapter3(game.story, part); };
   game.debugVilgax = async () => { const m = await import('./game/vilgaxship.js'); await m.vilgaxCutscene(game.story, new m.VilgaxShip(game).build()); };
   if (!params.has('noprologue')) {
@@ -206,6 +206,7 @@ async function load() {
   if (game.prologue) { camera.far = 200000; renderer.compile(game.prologue.space.scene, camera); camera.far = 1500; }
   loadFill.style.width = '100%';
   setProgress('Ready.');
+  for (const id of ['roamBtn', 'ch3Btn']) document.getElementById(id).disabled = false;
   const btn = document.getElementById('startBtn'); btn.disabled = false; btn.focus();
   document.getElementById('title').classList.add('ready');
   document.getElementById('fade').style.opacity = 0;
@@ -215,7 +216,7 @@ async function load() {
   player.placeAt(world.rv.position.x - 2.2, world.rv.position.z + 3.6, Math.PI * 0.85);
 }
 
-async function start() {
+async function start(mode) {
   if (!game || game.started) return;
   game.started = true;
   audio.unlock(); ui.voice.unlock();
@@ -223,15 +224,19 @@ async function start() {
   document.getElementById('title').classList.add('hidden');
   const fd = document.getElementById('fade'); fd.style.transition = 'none'; fd.style.opacity = 1;
   game.titleCam = false;
-  game.story.start().catch((e) => console.error(e));
+  if (mode === 'roam') import('./game/freeroam.js').then((m) => m.freeRoam(game.story)).catch((e) => console.error(e));
+  else if (mode === 'ch3') { if (!game.omnitrix.group.parent) game.omnitrix.attachTo(game.ben); ui.showHUD(true); import('./game/chapter3.js').then((m) => m.chapter3(game.story)).then(() => game.story.afterChapter3()).catch((e) => console.error(e)); }
+  else game.story.start().catch((e) => console.error(e));
 }
-document.getElementById('startBtn').addEventListener('click', start);
-window.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code === 'Space') && game && !game.started && !document.getElementById('startBtn').disabled) start(); });
+document.getElementById('startBtn').addEventListener('click', () => start());
+document.getElementById('roamBtn').addEventListener('click', () => start('roam'));
+document.getElementById('ch3Btn').addEventListener('click', () => start('ch3'));
+window.addEventListener('keydown', (e) => { if ((e.code === 'Enter' || e.code === 'Space') && game && !game.started && !/^(roamBtn|ch3Btn|gfxBtn|voiceBtn|fpsBtn|fsBtnTitle)$/.test(document.activeElement?.id) && !document.getElementById('startBtn').disabled) start(); });
 
 // ------------------------------------------------------------------ loop
 const clock = new THREE.Clock();
 const DT_MAX = params.has('dtmax') ? parseFloat(params.get('dtmax')) : 1 / 20;
-let t = 0, fpsAvg = 60, lowTime = 0;
+let t = 0, fpsAvg = 60, lowTime = 0, tScale = 1;
 const _clearLook = new THREE.Vector3(), _aimP = new THREE.Vector3();
 const reticle = document.getElementById('reticle');
 const focus = new THREE.Vector3();
@@ -255,6 +260,7 @@ function frame(ts = 0) {
   // test hooks: game.paused freezes time; game.step advances exactly one fixed step while paused (frame-by-frame capture)
   let dt = Math.min(clock.getDelta(), DT_MAX);
   if (game?.paused) { dt = game.step || 0; game.step = 0; }
+  if (game?.timeScale !== undefined) dt *= (tScale += ((game.menu ? game.timeScale : 1) - tScale) * 0.3); // the form wheel slows the world down
   if (game?.hitStop > 0) { game.hitStop -= dt; dt *= 0.06; } // a blow landing: a few frames of near-freeze
   t += dt;
   input.update(dt);
@@ -270,8 +276,9 @@ function frame(ts = 0) {
   game.offWorld?.update(dt, camera); // a scene away from the forest (Vilgax's ship)
   const inSpace = game.prologue?.active === 'space' || !!game.offWorld;
   if (game.started) story.update(dt);
-  player.controls = !director.active && !player.rooted; // rooted: busy on the spot (e.g. drawing in fire)
-  player.update(dt, director.active ? null : input, rig, t);
+  const menu = game.menu || game.inputBlock > 0; if (game.inputBlock > 0) game.inputBlock--; // choosing on the wheel: the click isn't an attack
+  player.controls = !director.active && !player.rooted && !menu; // rooted: busy on the spot (e.g. drawing in fire)
+  player.update(dt, director.active || menu ? null : input, rig, t);
 
   for (const c of [gwen, max]) c.update(dt, camera);
   if (game.extra) for (const c of game.extra) c.update(dt, camera);
@@ -307,7 +314,7 @@ function frame(ts = 0) {
     rig.update(dt, null, player.pos);
   } else {
     if (!director.active) rig.targetDist = player.spec.dist ?? 3.6;
-    rig.update(dt, director.active ? null : input, player.pos, player.spec.cam, player.char.speed > 0.5, player.yaw);
+    rig.update(dt, director.active || menu ? null : input, player.pos, player.spec.cam, player.char.speed > 0.5, player.yaw);
   }
   if (!inSpace && world.city) world.city.frame(dt, t, camera, player, rig);
   if (!inSpace) world.updateLod(camera); // after the camera moved: no frame drawn with last frame's culling

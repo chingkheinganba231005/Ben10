@@ -14,6 +14,8 @@ export class Stinkfly {
     const m = gltf.scene;
     m.traverse((o) => {
       if (o.isMesh && !o.isSkinnedMesh && !o.parent?.isBone && /^(Cube|Icosphere)/.test(o.name)) o.visible = false; // helper shapes
+      if (o.isMesh && o.material?.name === 'White_Body' && !o.material._done) { o.material._done = true; o.material.color.setScalar(0.66); o.material.roughness = 0.62; } // stays readable in full sun
+      if (o.isMesh && /^(Mat\.2|omni_black)/.test(o.material?.name || '')) { o.material.roughness = Math.max(o.material.roughness, 0.55); o.material.metalness = Math.min(o.material.metalness, 0.3); } // no mirror glints
       if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; if (o.material?.name === 'Glass') { o.material.transparent = true; o.material.opacity = 0.45; o.material.depthWrite = false; } }
     });
     const box = new THREE.Box3().setFromObject(m, true);

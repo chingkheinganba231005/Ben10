@@ -3,8 +3,7 @@
 import * as THREE from 'three';
 import { FIRE, RV, TABLE, TRAIL, CRASH, BURN_TARGETS } from '../world/layout.js';
 import { objectColliders } from '../world/collide.js';
-import { loadAlien } from '../characters/aliens.js';
-import { makeHoloTexture } from '../characters/omnitrix.js';
+import { loadForms } from './forms.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const SPOT = new THREE.Vector2(-27, -50);   // a bend in the trail, out of sight of the camp
@@ -12,17 +11,7 @@ export const LABEL = { wildmutt: 'WILDMUTT', diamondhead: 'DIAMONDHEAD', xlr8: '
 export const COLOR = { wildmutt: [3, 1.4, 0.3], diamondhead: [0.6, 3, 2.4], xlr8: [0.5, 1.8, 3.2], heatblast: [3, 1.2, 0.3], greymatter: [1.6, 1.9, 2.0], fourarms: [3, 0.7, 0.45], stinkfly: [1.4, 2.8, 0.6] };
 
 /** Load the three new forms and register them with the player (hidden until used). */
-export function loadAliens(g) {
-  if (g._aliensP) return g._aliensP;
-  g._aliensP = Promise.all(['wildmutt', 'diamondhead', 'xlr8'].map(async (n) => {
-    const c = await loadAlien(g.assets, n);
-    g.scene.add(c.root); c.root.visible = false;
-    g.player.addForm(n, c);
-    try { (g.holoTex ||= {})[n] = makeHoloTexture(g.renderer, c.root); } catch (e) { console.warn('holo', e); }
-    return c;
-  }));
-  return g._aliensP;
-}
+export const loadAliens = (g) => loadForms(g, ['wildmutt', 'diamondhead', 'xlr8']);
 
 /** Run `fn(dt)` every frame from the story's update until it returns { done }. Its { prompt } shows a button hint. */
 export function every(story, fn) {
