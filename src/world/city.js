@@ -10,7 +10,10 @@ import { buildHall, MUSEUM_IN } from './museumhall.js';
 import { lavaUniforms } from '../characters/heatblast.js';
 
 export { CITY_Z, MUSEUM_IN };
-const V = (x, y, z) => new THREE.Vector3(x, y, z), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3();
+const V = (x, y, z) => new THREE.Vector3(x, y, z), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3(), _c = new THREE.Vector3();
+
+/** Half width and half length of the shadow under each form. */
+const BLOB = { ben: [.23, .25], heatblast: [.36, .38], wildmutt: [.62, 1.0], diamondhead: [.5, .5], xlr8: [.34, .5], greymatter: [.07, .07], fourarms: [.85, .75], stinkfly: [.5, .9] };
 
 export class City {
   constructor(g) {
@@ -72,10 +75,10 @@ export class City {
   get phys() { return this.map.phys; }
   /** Load the physics and the effects that go with it (once), and the city's sounds. */
   startPhysics() {
-    return (this._physP ||= Promise.all([this.map.startPhysics(this.g.world.collision), import('./city/cityfx.js'), this.g.audio.addCity()]).then(([phys, m]) => { this.fx = new m.CityFX(this.g, this.map); this.fx.attach(phys); this.traffic.onHonk = (c) => this.fx.honk(_v.set(c.x, c.y + 1, c.z + CITY_Z), c.slot); return phys; }));
+    return (this._physP ||= Promise.all([this.map.startPhysics(this.g.world.collision), import('./city/cityfx.js'), this.g.audio.addCity()]).then(([phys, m]) => { this.fx = new m.CityFX(this.g, this.map); this.fx.attach(phys); const c = this.map.crowd; if (c) { phys.people = c; c.phys = phys; c.fx = this.fx; } this.traffic.onHonk = (c) => this.fx.honk(_v.set(c.x, c.y + 1, c.z + CITY_Z), c.slot); return phys; }));
   }
   /** Everything back where it belongs, no fires, no wrecks. */
-  tidy() { this.phys?.reset(); this.fx?.clear(); }
+  tidy() { this.map.crowd?.clear(); this.phys?.reset(); this.fx?.clear(); }
 
   // ------------------------------------------------------------------ coming and going
   /** Show the city, hide the forest, swap ground height, colliders, camera blockers and lighting. */
@@ -105,7 +108,7 @@ export class City {
     this.map.shadowR = world.moon.shadow.mapSize.x >= 2048 ? 45 : 36; world.shadowRange(this.map.shadowR, 120);
     this.lightCast();
     this.map.enter(this.time || 'day'); this.setPlace('street', true);
-    this.traffic.setMode('flow');
+    this.traffic.setMode('flow'); this.crowd = this.map.startCrowd(C); if (this.crowd) { this.crowd.fx = this.fx; this.crowd.clear(); }
   }
 
   /** Characters take the city's baked sun and sky light too. */
@@ -175,7 +178,18 @@ export class City {
       const w = this._who ||= { pos: player.pos, vel: null, speed: 0, form: 'ben', r: .3, on: true, onHit: (o, J) => { rig.shake(Math.min(.35, J / 9000 + .04)); this.g.input.rumble?.(Math.min(.8, J / 4000 + .1), 120); } };
       w.pos = player.pos; w.vel = player.vel; w.speed = player.curSpeed; w.form = player.formName; w.r = player.spec.r; w.on = player.char.root.visible && rig.mode !== 'cinematic'; this.phys.update(dt, w); for (const o of this.phys.obstacles) O.push(o);
     }
+    const crowd = this.crowd; if (crowd) { // the people, and drivers who brake for whoever is on the road
+      const h = this._hero ||= {}, S = this._story ||= []; h.x = player.pos.x; h.y = player.pos.y; h.z = player.pos.z - CITY_Z; h.vx = player.vel.x; h.vz = player.vel.z; h.r = player.spec.r; h.form = player.formName; h.speed = player.curSpeed; h.on = player.char.root.visible && rig.mode !== 'cinematic';
+      S.length = 0; for (const c of this.walkers || []) if (c.root.visible) { const o = this._ob(20 + S.length, c.root.position, 0.36, null); o.solid = true; S.push(o); } if (!h.on && player.char.root.visible) { const o = this._ob(19, player.pos, 0.36, null); o.solid = true; S.push(o); }
+      crowd.mode = this.live || this.peopled ? 'on' : 'off'; crowd.max = this.g.gfx?.people || 48; _c.set(_f.x, 0, _f.z - CITY_Z); crowd.update(dt, _c, camera, h, S, this._feet(player)); for (const w of crowd.road) O.push(w);
+    }
     this.fx?.update(dt); this.map.update(dt, t, camera, _f);
+  }
+  /** Where the main characters stand, for the soft shadow under them. */
+  _feet(player) {
+    const g = this.g, F = this._ft ||= [], P = this._fp ||= []; F.length = 0; for (const c of [player.char, g.gwen, g.max, ...(g.extra || [])]) {
+      const r = c?.root; if (!r?.visible || !r.parent || F.length > 9) continue; const p = r.position, y = this.map.heightAt(p.x, p.z, p.y + .5), up = p.y - y; if (up > 3 || up < -.3) continue; const s = BLOB[c === player.char ? player.formName : ''] || [.27, .29], o = P[F.length] ||= {}; o.x = p.x; o.y = y; o.z = p.z - CITY_Z; o.w = s[0] * (1 + up * .3); o.l = s[1] * (1 + up * .3); o.yaw = r.rotation.y; o.k = .58 * Math.max(0, 1 - up / 3); F.push(o);
+    } return F;
   }
   _ob(i, p, r, v) { const o = (this._obs ||= [])[i] ||= {}; o.x = p.x; o.y = p.y; o.z = p.z - CITY_Z; o.r = r; o.vx = v?.x || 0; o.vz = v?.z || 0; return o; }
 }

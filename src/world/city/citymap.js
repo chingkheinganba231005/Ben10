@@ -17,6 +17,8 @@ import { Landmarks, MUSEUM } from './landmarks.js';
 import { CarFleet } from './cars.js';
 import { CityTraffic } from './traffic.js';
 import { arrayMaterial } from './ground.js';
+import { People } from './people.js';
+import { Crowd } from './crowd.js';
 import { cityLit } from './shade.js';
 
 const SPOTS = [[0, 0], [7, 0], [-7, 0], [0, 8], [0, -8], [5, 16], [-5, 16], [5, -16], [-5, -16]];
@@ -46,7 +48,7 @@ export class CityMap {
   async build(say = () => {}) {
     say('Unpacking the city…'); const gl = new GLTFLoader(this.manager);
     const lo = this.quality < 1, fleet = new CarFleet({ max: lo ? 150 : 230, dents: lo ? 5 : 8 }); if (lo) { fleet.near = 24; fleet.far = 300; }
-    const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager)]); this.tex = tex; this.fleet = fleet;
+    const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager), People.load('./assets/city/', lo ? 64 : 84, this.manager).then((p) => (this.people = p))]); this.tex = tex; this.fleet = fleet;
     say('Raising the buildings…'); const t0 = performance.now();
     this.buildings = new CityBuildings().build(downtown.scene, tex, { quality: this.quality }); this.group.add(this.buildings.group); this.genMs = performance.now() - t0;
     const D = this.dress = new Dress(this.buildings); this.zones = D.zones(); this.ground = buildGround(tex, this.zones, this.buildings.footprints); this.group.add(this.ground);
@@ -66,6 +68,8 @@ export class CityMap {
   }
   /** Load the rigid bodies (a separate download). collision: the world the player walks in. */
   async startPhysics(collision) { return (this._physP ||= new CityPhysics(this, collision).load().then((p) => (this.phys = p))); }
+  /** The people of the city. collision: the world the player walks in, already holding the city's outlines. */
+  startCrowd(collision, opts) { if (this.crowd || !this.people) return this.crowd; const c = this.crowd = new Crowd(this, this.people, collision, opts); if (this.phys) { this.phys.people = c; c.phys = this.phys; } return c; }
   get times() { return TIMES; }
   /** Show the map and light it for a time of day (the game's City does the scene's own lamps and fog). */
   enter(time = 'day') {

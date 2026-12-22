@@ -39,16 +39,16 @@ let quality = params.has('q') ? parseFloat(params.get('q')) : (isMobile ? 0.6 : 
 // Graphics presets, switchable at runtime from the title screen (remembered between visits).
 // The adaptive resolution only scales within [floor, pr] so the image never turns to mush.
 const PRESETS = {
-  performance: { label: 'Performance', pr: 1.0, floor: 0.85, msaa: 0, shadow: 1024, fireShadow: false, grass: 0.45, treeNear: 24, bloom: 0.5, shadowEvery: 2 },
-  balanced: { label: 'Balanced', pr: 1.5, floor: 1.1, msaa: 2, shadow: 1024, fireShadow: false, grass: 0.75, treeNear: 32, bloom: 0.5, shadowEvery: 2 },
-  quality: { label: 'Quality', pr: 2.0, floor: 1.25, msaa: 4, shadow: 2048, fireShadow: true, grass: 1, treeNear: 42, bloom: 1, shadowEvery: 1 },
+  performance: { label: 'Performance', pr: 1.0, floor: 0.85, msaa: 0, shadow: 1024, fireShadow: false, grass: 0.45, treeNear: 24, bloom: 0.5, shadowEvery: 2, people: 40 },
+  balanced: { label: 'Balanced', pr: 1.5, floor: 1.1, msaa: 2, shadow: 1024, fireShadow: false, grass: 0.75, treeNear: 32, bloom: 0.5, shadowEvery: 2, people: 58 },
+  quality: { label: 'Quality', pr: 2.0, floor: 1.25, msaa: 4, shadow: 2048, fireShadow: true, grass: 1, treeNear: 42, bloom: 1, shadowEvery: 1, people: 84 },
 };
 const PRESET_ORDER = ['performance', 'balanced', 'quality'];
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 let presetName = params.get('gfx') || store.get('ben10.gfx') || (isMobile ? 'balanced' : 'quality');
 if (!PRESETS[presetName]) presetName = 'balanced';
 // tablets and phones: same look, but shadows refresh every other frame and MSAA stays at 2 (a tile GPU pays per sample)
-if (isMobile) { PRESETS.quality.shadowEvery = 2; PRESETS.quality.msaa = 2; PRESETS.quality.bloom = 0.6; }
+if (isMobile) { PRESETS.quality.shadowEvery = 2; PRESETS.quality.msaa = 2; PRESETS.quality.bloom = 0.6; PRESETS.quality.people = 64; PRESETS.balanced.people = 48; }
 let preset = PRESETS[presetName];
 const basePR = () => Math.min(devicePixelRatio || 1, preset.pr);
 let pixelRatio = basePR();
@@ -364,7 +364,7 @@ function applyPreset(name) {
   applySize();
   gfxBtn.textContent = `Graphics: ${preset.label}`;
   if (!game) return;
-  const w = game.world;
+  const w = game.world; game.gfx = preset;
   w.fireLight.castShadow = preset.fireShadow;
   if (w.moon.shadow.mapSize.x !== preset.shadow) {
     w.moon.shadow.mapSize.set(preset.shadow, preset.shadow);

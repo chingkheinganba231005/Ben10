@@ -6,6 +6,7 @@ import { MASK } from './people.js';
 import { Walks, SQUARE } from './walks.js';
 import { Ragdoll } from './ragdoll.js';
 import { WEIGHT } from './physics.js';
+import { Blobs } from './blobs.js';
 import { CITY_Z, QUAY_X, WATER_Y, inCity, kerbDist, rng } from './plan.js';
 
 const REACH = 80, GONE = 100, CELL = 40, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -16,7 +17,7 @@ const SCARY = { wildmutt: 1, fourarms: .45, diamondhead: .3, heatblast: .4, stin
 export class Crowd {
   constructor(map, people, collision, { max = 48, near = 9, mid = 26, every = 1 } = {}) {
     this.map = map; this.people = people; this.col = collision; this.max = max; this.near = near; this.mid = mid; this.every = every; this.list = []; this.R = rng(9157); this.t = 0; this.frame = 0; this.road = []; this.quiet = []; this.mode = 'on'; this.phys = null; this.fx = null; this.seenForm = 'ben';
-    this.walks = new Walks(map, collision); this._spots(); map.group.add(people.mesh);
+    this.walks = new Walks(map, collision); this._spots(); this.blobs = new Blobs(max + 12); map.group.add(people.mesh, this.blobs.mesh);
   }
 
   // ------------------------------------------------------------ places to be
@@ -152,7 +153,7 @@ export class Crowd {
   /** Someone runs into them. (ox, oz) points from the person to whoever it was. */
   _bumped(w, o, ox, oz) {
     const v = -((o.vx - w.vx) * ox + (o.vz - w.vz) * oz); if (v < 1.6 || w.bump > 0) return; w.bump = 1.4; const kick = v * Math.min(1, o.kg / 105); if (kick > 3.4) { const k = Math.min(9, kick * .95); this.knock(w, -ox * k, 1 + k * .24, -oz * k, { by: o }); return; }
-    if (v > 3) { this._empty(w); w.x -= ox * .1; w.z -= oz * .1; w.p.play('chest', { fade: .08, loop: false }); w.legs = false; w.alarm = { t: .5, x: o.x, z: o.z, k: .16 + w.R * .3, d: 1 }; this.fx?.hit?.(_p.set(w.x, w.y + 1.1, w.z + CITY_Z), 'soft', .2); } else { w.glance = clamp(wrap(Math.atan2(ox, oz) - w.yaw), -1.1, 1.1); w.lookT = 1.6; }
+    if (v > 3) { this._empty(w); w.x -= ox * .1; w.z -= oz * .1; w.p.play('chest', { fade: .08, loop: false }); w.legs = false; w.alarm = { t: .5, x: o.x, z: o.z, k: .16 + w.R * .3, d: 1 }; this.fx?.body(_p.set(w.x, w.y + 1.1, w.z + CITY_Z), .15); } else { w.glance = clamp(wrap(Math.atan2(ox, oz) - w.yaw), -1.1, 1.1); w.lookT = 1.6; }
   }
   /** Off their feet: v in m/s. */
   knock(w, x, y, z, { spin = 1, by = null } = {}) {
@@ -161,7 +162,7 @@ export class Crowd {
     this.scare(w.x, w.z, 14, .45, w);
   }
   _fallen(w, dt) {
-    const D = w.doll, p = w.p; D.sync(dt); w.x = D.x; w.z = D.z; w.vx = D.b[0]?.linvel().x || 0; w.vz = D.b[0]?.linvel().z || 0; w.v = 0; w.dirty = false; const g = this.map.heightAt(D.x, D.z + CITY_Z, D.y + .3); if (D.jolt > 2.4 && !(this.t - w.thud < .25)) { w.thud = this.t; this.fx?.hit?.(_p.set(D.x, D.y, D.z + CITY_Z), 'soft', clamp(D.jolt / 12, .1, .6)); }
+    const D = w.doll, p = w.p; D.sync(dt); w.x = D.x; w.z = D.z; w.vx = D.b[0]?.linvel().x || 0; w.vz = D.b[0]?.linvel().z || 0; w.v = 0; w.dirty = false; const g = this.map.heightAt(D.x, D.z + CITY_Z, D.y + .3); if (D.jolt > 2.4 && !(this.t - w.thud < .25)) { w.thud = this.t; this.fx?.body(_p.set(D.x, g + .05, D.z + CITY_Z), clamp(D.jolt / 12, .1, .7), D.y - g < .7); }
     if (D.y < WATER_Y + .05 && !inCity(D.x, D.z)) { if (!w.wet) { w.wet = true; this.fx?.splash?.(_p.set(D.x, WATER_Y, D.z + CITY_Z), .8); for (const b of D.b) { b.setLinearDamping(2.4); b.setAngularDamping(3); b.setGravityScale(-.12, true); } } for (const b of D.b) b.setGravityScale(b.translation().y > WATER_Y - .12 ? .3 : -.35, true); if (D.age > 9) w.unseen += dt * 3; if (D.age > 45) this._drop(w); return; }
     if ((D.still > .55 && D.age > .9) || D.age > 9) {
       const y = D.y - g, up = D.up > 0; if (y > 1.2 || !inCity(D.x, D.z) && y > .9) { if (D.age < 14) return; } const c = this.people.clips.all[up ? 'getup1' : 'getup2'], H = p.J[1]; if (!c.along) { const q = new Float32Array(88), h = new Float32Array(3); this.people.clips.sample(c, 0, false, q, h); p.play(c.name, { fade: 0, loop: false }); const s = [p.x, p.y, p.z, p.yaw, p.free]; p.x = p.y = p.z = p.yaw = 0; p.free = true; p.gy = 0; p.sw = 0; const Q = new Float32Array(88), T = new Float32Array(75); p.pose(0); p.world(Q, T); c.along = Math.atan2(T[12] - T[0], T[14] - T[2]); [p.x, p.y, p.z, p.yaw, p.free] = s; c.h0 = [h[0], h[2]]; }
@@ -176,7 +177,7 @@ export class Crowd {
   strike(pos, dir, reach, power, { up = .25, width = .75, by = '' } = {}) {
     const x = pos.x, z = pos.z - CITY_Z; let hit = null; for (const w of [...this.list]) { const dx = w.x - x, dz = w.z - z, a = dx * dir.x + dz * dir.z, l = Math.abs(dx * dir.z - dz * dir.x); if (a < -.2 || a > reach + .25 || l > width + .25 || Math.abs(w.y - pos.y) > 1.8) continue; const dv = Math.min(8.5, power / 340), l0 = Math.hypot(dx, dz) || 1; if (!hit || a < hit.a) hit = { a, kind: 'person', o: w, point: new THREE.Vector3(w.x, w.y + 1.2, w.z + CITY_Z) };
       if (dv < 2.2) { if (w.doll || w.state === 'down') continue; this._empty(w); this._leave(w); w.x += dir.x * .12; w.z += dir.z * .12; w.p.play('chest', { fade: .06, loop: false }); w.alarm = { t: .42, x, z, k: by === 'ben' ? .5 : .8, d: 1 }; if (w.state !== 'flee') w.state = 'walk'; if (!w.path) this._rejoin(w); } else this.knock(w, (dir.x * .8 + dx / l0 * .2) * dv, 1 + dv * (up + .15), (dir.z * .8 + dz / l0 * .2) * dv); }
-    if (hit) this.fx?.hit?.(hit.point, 'soft', .35); this.scare(x, z, 13, .4); return hit;
+    if (hit) this.fx?.body(hit.point, .4); this.scare(x, z, 13, .4); return hit;
   }
   gust(pos, dir, range, power) { const x = pos.x, z = pos.z - CITY_Z; for (const w of [...this.list]) { const dx = w.x - x, dz = w.z - z, a = dx * dir.x + dz * dir.z, l = Math.abs(dx * dir.z - dz * dir.x); if (a < 0 || a > range || l > .7 + a * .45) continue; const k = 1 - a / range * .7, dv = power * k / 170; if (dv > 3.2) this.knock(w, dir.x * dv, 1.2, dir.z * dv, { spin: .7 }); else { w.x += dir.x * .25; w.z += dir.z * .25; w.alarm = { t: .2, x, z, k: .5, d: a }; } } this.scare(x, z, 12, .35); }
   goo(pos, r) { const x = pos.x, z = pos.z - CITY_Z; for (const w of this.list) if (Math.hypot(w.x - x, w.z - z) < r + .3 && !w.doll && w.state !== 'glued') { this._leave(w); this._empty(w); w.state = 'glued'; w.t = 7; w.p.play('fear2', { fade: .3, at: this.R() * .5 }); } this.scare(x, z, 9, .4); }
@@ -191,8 +192,8 @@ export class Crowd {
 
   // ------------------------------------------------------------ every frame
   /** f: what matters (city), cam: the camera; hero: { x, y, z, vx, vz, r, form, on, speed } in city coordinates; others: people of the story standing about. */
-  update(dt, f, camera, hero, others) {
-    this.t += dt; this.frame++; this.hero = hero; const L = this.list, cx = this.cx = camera.position.x, cz = this.cz = camera.position.z - CITY_Z, cy = camera.position.y; this.road.length = 0; if (this.mode === 'off') { if (L.length) this.clear(); return; }
+  update(dt, f, camera, hero, others, cast) {
+    this.t += dt; this.frame++; this.hero = hero; const L = this.list, cx = this.cx = camera.position.x, cz = this.cz = camera.position.z - CITY_Z, cy = camera.position.y; this.road.length = 0; if (this.mode === 'off') { if (L.length) this.clear(); this.blobs.begin(); this.blobs.end(); return; } const Bl = this.blobs; Bl.begin();
     _fr.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); if (this._fx !== undefined && Math.hypot(f.x - this._fx, f.z - this._fz) > 55) this.clear(); this._fx = f.x; this._fz = f.z; if (!this._full) { this._full = true; this._populate(f, true); } else this._populate(f, false);
     const kg = WEIGHT[hero?.form] || 45, N = this._near ||= []; N.length = 0; for (const w of L) if (!w.doll) N.push(w); if (hero?.on && hero.y < 3 + this.map.heightAt(hero.x, hero.z + CITY_Z, hero.y)) { const h = this._h ||= { solid: true, push: true }; h.x = hero.x; h.z = hero.z; h.vx = hero.vx; h.vz = hero.vz; h.r = Math.max(.12, hero.r); h.kg = kg; h.off = hero.form === 'greymatter'; N.push(h); } for (const o of others || []) N.push(o);
     if (dt > 0) this._hazards(); const fly = hero?.on && hero.form !== 'ben';
@@ -211,9 +212,10 @@ export class Crowd {
       // seen or not, near or far
       const ex = w.x - cx, ez = w.z - cz, D = Math.sqrt(ex * ex + ez * ez + (w.y + 1 - cy) ** 2); _sp.center.set(w.x, w.y + .9, w.z + CITY_Z); _sp.radius = w.doll ? 2 : 1.5; const vis = D < 190 && _fr.intersectsSphere(_sp); w.unseen = vis ? Math.min(w.unseen, 3) : w.unseen + dt; const dist = Math.sqrt(w.d2);
       if (dist > GONE || (dist > 62 && w.unseen > 4) || w.unseen > 40 + w.R * 40 || (w.wet && w.unseen > 2)) { this._drop(w); continue; }
-      p.vis = vis; p.look += (clamp(w.look, -1.15, 1.15) - p.look) * Math.min(1, dt * 5); p.x = w.x; p.y = w.y; p.z = w.z; p.yaw = w.yaw; if (!w.doll) p.tick(dt); const k = !vis ? 3 : D < this.near * (p.lod === 0 ? 1.12 : 1) ? 0 : D < this.mid * (p.lod === 1 ? 1.08 : 1) ? 1 : 2, was = p.lod; if (k !== was || w.dirty) { if (w.dirty) p.lod = -1; this.people.setLod(p, k); w.dirty = false; } w.acc = (w.acc || 0) + dt; if (!vis || w.doll) continue;
+      p.vis = vis; p.look += (clamp(w.look, -1.15, 1.15) - p.look) * Math.min(1, dt * 5); p.x = w.x; p.y = w.y; p.z = w.z; p.yaw = w.yaw; if (!w.doll) p.tick(dt); const k = !vis ? 3 : D < this.near * (p.lod === 0 ? 1.12 : 1) ? 0 : D < this.mid * (p.lod === 1 ? 1.08 : 1) ? 1 : 2, was = p.lod; if (k !== was || w.dirty) { if (w.dirty) p.lod = -1; this.people.setLod(p, k); w.dirty = false; } w.acc = (w.acc || 0) + dt; if (vis && D < 42 && w.state !== 'down') { const q = Math.min(1, (42 - D) / 12), sit = w.spot?.kind === 'sit'; Bl.add(w.x, w.doll ? this.map.heightAt(w.x, w.z + CITY_Z, w.doll.y) : w.y, w.z, sit ? .34 : w.doll ? .5 : .27, sit ? .42 : w.doll ? .5 : .27 + Math.min(.12, w.v * .06), w.yaw, (w.doll ? .4 * Math.max(0, 1 - (w.doll.y - w.y) * .4) : sit ? .42 : .55) * q); } if (!vis || w.doll) continue;
       const calm = w.state === 'spot' || w.state === 'chat', every = Math.max(1, (k === 0 ? 1 : k === 1 ? (D < 15 ? 1 : 2) : D < 45 ? 2 : 3) * this.every + (calm && k ? 1 : 0)); if (was === 3 || was === -1 || (this.frame + w.pf) % every === 0) { p.pose(w.acc); w.acc = 0; this.posed = true; }
     }
+    for (const c of cast || []) Bl.add(c.x, c.y, c.z, c.w, c.l, c.yaw, c.k); Bl.end();
     if (this.posed || this.phys?.dolls.size) { this.people.flush(); this.posed = false; }
   }
   /** Standing or sitting people still give way to someone walking into them. */

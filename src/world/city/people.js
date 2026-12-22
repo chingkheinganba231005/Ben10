@@ -36,8 +36,8 @@ void personVertex(int pRow) {
     if (part == 2 && nk.w > 0.0) { vec3 c = PAL(${COL + 9}).xyz, R = PAL(${COL + 10}).xyz, d = (p - c) / R; float l = length(d), k = smoothstep(-0.12, 0.2, d.y / max(l, 1e-3)); p = c + d * R * mix(1.0, min(1.0, nk.w / l), k); } // hair flattened under a hat
   }
   vec4 r0 = PAL(b.x) * w.x, r1 = PAL(b.x + 1) * w.x, r2 = PAL(b.x + 2) * w.x;
-  if (w.y > 0.004) { r0 += PAL(b.y) * w.y; r1 += PAL(b.y + 1) * w.y; r2 += PAL(b.y + 2) * w.y; }
-  if (w.z > 0.004) { r0 += PAL(b.z) * w.z; r1 += PAL(b.z + 1) * w.z; r2 += PAL(b.z + 2) * w.z; }
+  if (w.y > 0.002) { r0 += PAL(b.y) * w.y; r1 += PAL(b.y + 1) * w.y; r2 += PAL(b.y + 2) * w.y; }
+  if (w.z > 0.002) { r0 += PAL(b.z) * w.z; r1 += PAL(b.z + 1) * w.z; r2 += PAL(b.z + 2) * w.z; }
   vec4 q = vec4(p, 1.0); pPos = vec3(dot(r0, q), dot(r1, q), dot(r2, q)); pNrm = normalize(vec3(dot(r0.xyz, normal), dot(r1.xyz, normal), dot(r2.xyz, normal)));
   #ifndef DEPTH_PACKING
   const float K = 1.915; // the atlas is neutral at 0.75 (sRGB)
@@ -98,6 +98,8 @@ const mix = (a, b, w, mask) => { for (let i = 0; i < NB; i++) { const m = mask ?
 /** Turn bone i (world space) by an axis-angle. */
 const turn = (q, i, x, y, z, a) => { const s = Math.sin(a / 2), w = Math.cos(a / 2); x *= s; y *= s; z *= s; const o = i * 4, bx = q[o], by = q[o + 1], bz = q[o + 2], bw = q[o + 3]; q[o] = w * bx + x * bw + y * bz - z * by; q[o + 1] = w * by - x * bz + y * bw + z * bx; q[o + 2] = w * bz + x * by - y * bx + z * bw; q[o + 3] = w * bw - x * bx - y * by - z * bz; };
 
+/** How far each joint is from the outside of the body, to rest a lying, crawling or crouching body on the ground. */
+const FLESH = [.10, .10, .11, .10, .06, .09, .07, .05, .04, .03, .07, .055, .075, .02, .07, .05, .04, .03, .07, .055, .075, .02];
 const _q = new Float32Array(NB * 4), _a = new Float32Array(NB * 4), _h = new Float32Array(3), _ha = new Float32Array(3), _m = new Float32Array(SLOTS * 9), _t = new Float32Array(SLOTS * 3);
 
 /** One person: what they look like, and the pose they are in. */
@@ -131,7 +133,7 @@ export class Person {
     if (this.look || this.lookP) { const y = this.look, p = this.lookP; turn(q, 3, 0, 1, 0, y * .18); turn(q, 4, 0, 1, 0, y * .45); turn(q, 5, 1, 0, 0, p); turn(q, 5, 0, 1, 0, y * .95); }
     if (this.lean) for (let i = 0; i < NB; i++) if (UPPER[i]) turn(q, i, 0, 0, 1, this.lean * (i < 2 ? .5 : 1));
     for (let o = 0; o < NB * 4; o += 4) { const l = 1 / Math.sqrt(q[o] * q[o] + q[o + 1] * q[o + 1] + q[o + 2] * q[o + 2] + q[o + 3] * q[o + 3]); q[o] *= l; q[o + 1] *= l; q[o + 2] *= l; q[o + 3] *= l; }
-    const J = this.J, H = J[1], s = this.s, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), M = _m, T = _t; let low = 9;
+    const J = this.J, H = J[1], s = this.s, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), M = _m, T = _t; let low = 9, rest = 9;
     for (let i = 0; i < NB; i++) {
       const o = i * 4, x = q[o], y = q[o + 1], z = q[o + 2], w = q[o + 3], xx = x * x, yy = y * y, zz = z * z, xy = x * y, xz = x * z, yz = y * z, wx = w * x, wy = w * y, wz = w * z, k = i * 9;
       const a0 = 1 - 2 * (yy + zz), a1 = 2 * (xy - wz), a2 = 2 * (xz + wy), b0 = 2 * (xy + wz), b1 = 1 - 2 * (xx + zz), b2 = 2 * (yz - wx), c0 = 2 * (xz - wy), c1 = 2 * (yz + wx), c2 = 1 - 2 * (xx + yy);
@@ -139,9 +141,10 @@ export class Person {
       const t = i * 3, p = PAR[i];
       if (p < 0) { const hx = J[0] + h[0] * H, hz = J[2] + h[2] * H; T[0] = s * (cy * hx + sy * hz); T[1] = s * (J[1] + h[1] * H); T[2] = s * (cy * hz - sy * hx); }
       else { const u = p * 9, v = p * 3, dx = J[t] - J[v], dy = J[t + 1] - J[v + 1], dz = J[t + 2] - J[v + 2]; T[t] = T[v] + M[u] * dx + M[u + 1] * dy + M[u + 2] * dz; T[t + 1] = T[v + 1] + M[u + 3] * dx + M[u + 4] * dy + M[u + 5] * dz; T[t + 2] = T[v + 2] + M[u + 6] * dx + M[u + 7] * dy + M[u + 8] * dz; if (i === 12 || i === 13 || i === 20 || i === 21) low = Math.min(low, T[t + 1] - J[t + 1] * s); }
+      if (this.free) rest = Math.min(rest, T[i * 3 + 1] - FLESH[i] * s);
     }
     // the lower foot stands on the ground, whatever the clip's own proportions were
-    const want = this.seat !== undefined && this.seat !== null ? this.seat - T[1] + .085 * s : this.free ? 0 : -low; this.gy += (want - this.gy) * (dt > 0 ? Math.min(1, dt * 14) : 1); const oy = this.y + this.gy; for (let i = 0; i < NB; i++) { T[i * 3] += this.x; T[i * 3 + 1] += oy; T[i * 3 + 2] += this.z; }
+    const want = this.seat !== undefined && this.seat !== null ? this.seat - T[1] + .085 * s : this.free ? -rest : -low; this.gy += (want - this.gy) * (dt > 0 ? Math.min(1, dt * 14) : 1); const oy = this.y + this.gy; for (let i = 0; i < NB; i++) { T[i * 3] += this.x; T[i * 3 + 1] += oy; T[i * 3 + 2] += this.z; }
     this._write(M, T);
   }
   /** The pose just worked out by pose(), in city space: rotations q [22*4] and joints T [22*3]. */
@@ -190,6 +193,8 @@ export class People {
     const mat = this.mat = new THREE.MeshLambertMaterial({ map: this.map }); mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, U); patchVertex(sh);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTA, vTB;').replace('#include <map_fragment>', 'vec4 pTex = texture2D(map, vMapUv); diffuseColor.rgb = pTex.rgb * mix(vTB, vTA, pTex.a);')
+        // faces stay readable in the shade, the way a painter would light them
+        .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= 1.42;')
         // painted light: a soft two-tone step instead of an even falloff, and a cool edge against the sky
         .replace('#include <lights_lambert_pars_fragment>', THREE.ShaderChunk.lights_lambert_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );', 'float dotNL = smoothstep(-0.10, 0.34, dot( geometryNormal, directLight.direction )) * 0.86;'));
     }; mat.customProgramCacheKey = () => 'people'; cityLit(mat);
