@@ -1,0 +1,29 @@
+// Squeeze the shapes (points, normals, weights, triangles) of a .glb/.vrm for download with EXT_meshopt_compression.
+// node shapes.mjs in.glb out.glb   The game unpacks them to the same float arrays as before; the biggest error is printed.
+import fs from 'fs'; import { MeshoptEncoder as E, MeshoptDecoder as D } from 'meshoptimizer'; await E.ready; await D.ready;
+const [src, dst] = process.argv.slice(2), X = 'EXT_meshopt_compression', b = fs.readFileSync(src), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n).toString()), bin = b.subarray(20 + n + 8);
+if (j.extensionsUsed?.includes(X)) { console.log(src, 'is squeezed already'); process.exit(0); }
+const N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }, B = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }, ERR = { POSITION: 3e-4, NORMAL: 1e-3, TANGENT: 1e-3, TEXCOORD: 1e-4, WEIGHTS: 5e-4, COLOR: 1e-3 }, LEAST = { POSITION: 16, TEXCOORD: 15 }; // the error allowed per kind, and the fewest bits
+const kindOf = {}, use = new Map(), note = (i, k) => { const a = j.accessors[i]; if (a.bufferView === undefined) return; let u = use.get(a.bufferView); if (!u) use.set(a.bufferView, u = { kinds: new Set(), acc: new Set() }); u.kinds.add(k); u.acc.add(a); kindOf[i] = k; };
+for (const m of j.meshes || []) for (const p of m.primitives) { if (p.indices !== undefined) note(p.indices, (p.mode ?? 4) === 4 ? 'triangles' : 'other'); for (const k in p.attributes) note(p.attributes[k], k.split('_')[0]); for (const t of p.targets || []) for (const k in t) note(t[k], k); }
+for (const s of j.skins || []) if (s.inverseBindMatrices !== undefined) note(s.inverseBindMatrices, 'other'); for (const a of j.animations || []) for (const s of a.samplers) { note(s.input, 'other'); note(s.output, 'other'); }
+const parts = []; let len = 0, back = 0, was = 0, now = 0; const put = (d) => { const pad = (4 - (len % 4)) % 4; if (pad) { parts.push(Buffer.alloc(pad)); len += pad; } const o = len; parts.push(d); len += d.length; return o; }, worst = {};
+j.bufferViews.forEach((v, i) => {
+  const raw = bin.subarray(v.byteOffset || 0, (v.byteOffset || 0) + v.byteLength), u = use.get(i), plain = () => { v.byteOffset = put(raw); v.buffer = 0; }; if (!u || u.kinds.has('other') || raw.length < 1024) return plain();
+  const size = [...u.acc].map((a) => N[a.type] * B[a.componentType]), stride = v.byteStride || (size.every((s) => s === size[0]) ? size[0] : 0), tri = u.kinds.has('triangles'); if (!stride || (tri && (u.kinds.size > 1 || (stride !== 2 && stride !== 4))) || (!tri && (stride % 4 || stride > 256))) return plain();
+  const count = Math.ceil(raw.length / stride), whole = new Uint8Array(count * stride); whole.set(raw); if (tri && count % 3) return plain(); const flt = !tri && [...u.acc].every((a) => a.componentType === 5126); let data = whole, filter = 'NONE';
+  if (flt) { const F = new Float32Array(whole.buffer), W = stride / 4; let bits = 8; // as many bits as the biggest number of each kind needs
+    for (const a of u.acc) { const k = Object.entries(kindOf).find(([i]) => j.accessors[i] === a)[1], c0 = v.byteStride ? ((a.byteOffset || 0) % stride) / 4 : 0; let m = 0; for (let z = (a.byteOffset || 0) / 4 - c0; z < F.length && z < (a.byteOffset || 0) / 4 + a.count * W; z += W) for (let c = 0; c < N[a.type]; c++) m = Math.max(m, Math.abs(F[z + c0 + c])); bits = Math.max(bits, LEAST[k] || 8, Math.ceil(Math.log2((m || 1) / (ERR[k] || 1e-4))) + 1); }
+    data = E.encodeFilterExp(F, count, stride, Math.min(23, bits), 'SharedComponent'); filter = 'EXPONENTIAL'; }
+  const mode = tri ? 'TRIANGLES' : 'ATTRIBUTES', e = E.encodeGltfBuffer(data, count, stride, mode); if (e.length > raw.length * .92) return plain();
+  const d = new Uint8Array(count * stride); D.decodeGltfBuffer(d, count, stride, e, mode, filter); // check it
+  if (flt) { const p = new Float32Array(whole.buffer), q = new Float32Array(d.buffer), k = [...u.kinds].join('+'); for (let z = 0; z < p.length; z++) worst[k] = Math.max(worst[k] || 0, Math.abs(p[z] - q[z])); }
+  else if (tri) { const T = stride === 2 ? Uint16Array : Uint32Array, p = new T(whole.buffer), q = new T(d.buffer); for (let z = 0; z < p.length; z += 3) { const s = (r) => { const k = r[z] < r[z + 1] ? (r[z] < r[z + 2] ? 0 : 2) : r[z + 1] < r[z + 2] ? 1 : 2; return [r[z + k], r[z + (k + 1) % 3], r[z + (k + 2) % 3]].join(); }; if (s(p) !== s(q)) throw new Error('triangles differ'); } }
+  else if (Buffer.compare(Buffer.from(d), Buffer.from(whole))) throw new Error('data differs');
+  was += raw.length; now += e.length; v.extensions = { ...v.extensions, [X]: { buffer: 0, byteOffset: put(Buffer.from(e)), byteLength: e.length, byteStride: stride, count, mode, filter } }; v.buffer = 1; v.byteOffset = back; v.byteLength = count * stride; back += Math.ceil(count * stride / 4) * 4;
+});
+if (!back) { console.log(src, 'has nothing to squeeze'); process.exit(0); }
+const tail = (4 - (len % 4)) % 4; if (tail) { parts.push(Buffer.alloc(tail)); len += tail; } j.buffers = [{ byteLength: len }, { byteLength: back, extensions: { [X]: { fallback: true } } }]; for (const k of ['extensionsUsed', 'extensionsRequired']) j[k] = [...new Set([...(j[k] || []), X])];
+let J = Buffer.from(JSON.stringify(j)); J = Buffer.concat([J, Buffer.alloc((4 - (J.length % 4)) % 4, 32)]); const h = Buffer.alloc(20), h2 = Buffer.alloc(8); h.write('glTF', 0); h.writeUInt32LE(2, 4); h.writeUInt32LE(28 + J.length + len, 8); h.writeUInt32LE(J.length, 12); h.writeUInt32LE(0x4E4F534A, 16); h2.writeUInt32LE(len, 0); h2.writeUInt32LE(0x004E4942, 4);
+fs.writeFileSync(dst, Buffer.concat([h, J, h2, ...parts])); const mb = (x) => (x / 1048576).toFixed(2);
+console.log(`${src.split('/').pop().padEnd(30)} ${mb(b.length)} -> ${mb(fs.statSync(dst).size)} MB  shapes ${mb(was)} -> ${mb(now)}  biggest error ${Object.entries(worst).map(([k, x]) => k + ' ' + x.toExponential(1)).join(', ')}`);

@@ -159,6 +159,8 @@ async function load() {
   const omnitrix = new Omnitrix();
   const rig = new CameraRig(camera, world.terrain);
   rig.blockers = world.cameraBlockers;
+  // Max and Gwen count as things the camera must not stand behind (unless they're right beside the hero)
+  const folk = []; rig.folk = (t, d) => { folk.length = 0; for (const c of [game.max, game.gwen]) { if (!c?.root.visible || !c.root.parent || c === player.char) continue; const p = c.root.position, q = (p.x - t.x) ** 2 + (p.z - t.z) ** 2; if (q > 1.2 && q < (d + 1) ** 2) folk.push({ x: p.x, y: p.y, z: p.z, h: 1.95, r: c === game.max ? .85 : .5 }); } return folk; };
   const player = new Player({ ben, heatblast }, world, particles, audio);
   world.scene = scene;
   const director = new Director(rig, ui, input);

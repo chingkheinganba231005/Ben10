@@ -1,5 +1,6 @@
 // The open city: ground, buildings, edges and everything that lives in it, plus its lighting. World-space group is at
 // z = CITY_Z; everything inside is in city coordinates (see plan.js).
+import { MeshoptDecoder } from 'meshoptimizer';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CITY_Z, CURB, QUAY_X, WATER_Y, SUN as SUNV, cityGround, inCity } from './plan.js';
@@ -51,7 +52,7 @@ export class CityMap {
   }
   async build(say = () => {}) {
     const step = async (m) => { say(m); await new Promise((r) => setTimeout(r, 30)); }; // (the pause lets the words appear, and the tablet tidy its memory)
-    await step('Unpacking the city…'); const gl = new GLTFLoader(this.manager); gl.setKTX2Loader(ktxLoader(this.renderer, this.manager));
+    await step('Unpacking the city…'); const gl = new GLTFLoader(this.manager); gl.setKTX2Loader(ktxLoader(this.renderer, this.manager)); gl.setMeshoptDecoder(MeshoptDecoder);
     const lo = this.quality < 1, fleet = new CarFleet({ max: lo ? 150 : 230, dents: lo ? 5 : 8 }); if (lo) { fleet.near = 24; fleet.far = 300; }
     const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager), People.load('./assets/city/', lo ? 64 : 84, this.manager).then((p) => (this.people = p)), Boats.load('./assets/city/', this.manager).then((b) => (this.boats = b)), Signs.load('./assets/city/', this.manager, lo).then((s) => (this.signs = s))]); this.tex = tex; this.fleet = fleet;
     for (const g of [downtown, street]) g.scene.traverse((o) => { const m = o.material; if (m?.map) { m.map.anisotropy = 4; for (const t of [m.map, m.roughnessMap, m.normalMap]) if (t && t.mipmaps[0]?.data) send(t); } });

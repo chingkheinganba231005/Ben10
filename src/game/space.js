@@ -261,7 +261,7 @@ export function stars(n, radius) {
     pos.set([Math.cos(a) * s * radius, u * radius, Math.sin(a) * s * radius], i * 3);
     const b = Math.pow(rng(), 6) * 5 + 0.25, t = rng();
     col.set(t < 0.2 ? [b * 1.0, b * 0.8, b * 0.6] : t < 0.6 ? [b, b, b] : [b * 0.75, b * 0.85, b * 1.1], i * 3);
-    size[i] = 1.2 + Math.pow(rng(), 4) * 3.0;
+    size[i] = 1.2 + Math.pow(rng(), 4) * 3.0 + Math.max(0, b - 1.3) * 5; // the brightest ones get room for a soft halo
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -270,10 +270,12 @@ export function stars(n, radius) {
   const mat = new THREE.ShaderMaterial({
     uniforms: { uPR: { value: 1 }, uTime: { value: 0 } },
     vertexShader: /* glsl */`
-      attribute vec3 color; attribute float size; uniform float uPR, uTime; varying vec3 vC;
-      void main(){ vC = color * (0.85 + 0.15 * sin(uTime * 2.0 + position.x)); vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = size * uPR; }`,
+      attribute vec3 color; attribute float size; uniform float uPR, uTime; varying vec3 vC; varying float vS;
+      void main(){ vC = color * (0.85 + 0.15 * sin(uTime * 2.0 + position.x)); vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = size * uPR; vS = size; }`,
     fragmentShader: /* glsl */`
-      varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vC * smoothstep(0.5, 0.0, d), 1.0); }`,
+      varying vec3 vC; varying float vS; void main(){ float d = length(gl_PointCoord - 0.5), r = d * vS; // r: pixels from the middle
+        vec3 c = vC / max(1.0, max(vC.r, max(vC.g, vC.b)) / 1.05); // (no brighter than white: the glow pass turns single hot pixels into squares)
+        gl_FragColor = vec4(c * (vS < 5.0 ? 1.0 - smoothstep(0.0, 0.5, d) : exp(-r * r * 0.32) + 0.22 * exp(-r * 0.62) * (1.0 - smoothstep(0.3, 0.5, d))), 1.0); }`,
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
   const p = new THREE.Points(geo, mat); p.frustumCulled = false;

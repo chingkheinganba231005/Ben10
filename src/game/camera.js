@@ -57,6 +57,7 @@ export class CameraRig {
     // collision: march toward desired position, stop above terrain and before blockers
     let want = d; const near = this._near(d), cars = this.moving ? this.moving(this.smoothTarget.x + dir.x * d * .5, this.smoothTarget.z + dir.z * d * .5, d * .5 + .5) : NONE;
     const tall = cars.length ? cars.filter((b) => b.top - (b.base || 0) > 1.9) : NONE; // buses and vans: stay in front of them
+    const folk = this.folk ? this.folk(this.smoothTarget, d) : NONE; // friends standing where the camera wants to be
     for (let i = 1; i <= 12; i++) {
       const k = (i / 12) * d;
       const px = this.smoothTarget.x + dir.x * k, pz = this.smoothTarget.z + dir.z * k, py = this.smoothTarget.y + dir.y * k;
@@ -69,6 +70,7 @@ export class CameraRig {
         if (Math.abs(dx * b.ux + dz * b.uz) < b.hx + 0.12 && Math.abs(-dx * b.uz + dz * b.ux) < b.hz + 0.12) { hit = true; break; }
       }
       if (!hit) for (const b of tall) if (py < b.top + .1 && within(b, px, pz, .2)) { hit = true; break; }
+      if (!hit && k > 1.3) for (const b of folk) { const q = this._side * Math.min(1, k / 3); if ((px + Math.cos(this.yaw) * q - b.x) ** 2 + (pz - Math.sin(this.yaw) * q - b.z) ** 2 < b.r * b.r && py < b.y + b.h) { hit = true; break; } }
       if (hit) { want = Math.max(0.8, k - d / 12 - 0.1); break; }
     }
     this.dist = want < this.dist ? damp(this.dist, want, 20, dt) : damp(this.dist, want, 3, dt);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { MeshoptDecoder } from 'meshoptimizer';
 import { ktxLoader, loadKTX, forgetWhenSent } from './ktx.js';
 
 export class Assets {
@@ -12,7 +13,7 @@ export class Assets {
     this.gltf = new GLTFLoader(this.manager);
     this.vrmLoader = new GLTFLoader(this.manager);
     this.vrmLoader.register((p) => new VRMLoaderPlugin(p));
-    const ktx = ktxLoader(renderer, this.manager); this.gltf.setKTX2Loader(ktx); this.vrmLoader.setKTX2Loader(ktx); // (the models' pictures are compressed: tools/ktx)
+    const ktx = ktxLoader(renderer, this.manager); for (const l of [this.gltf, this.vrmLoader]) { l.setKTX2Loader(ktx); l.setMeshoptDecoder(MeshoptDecoder); } // (the models' pictures and shapes are packed: tools/ktx)
     this.tex = new THREE.TextureLoader(this.manager);
     this.rgbe = new RGBELoader(this.manager);
     this.models = {}; this.textures = {};
