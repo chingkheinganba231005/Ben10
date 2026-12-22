@@ -258,6 +258,7 @@ body.cinematic.noskip #tSkip { display: none; }
 /* boss health bar */
 #bossBar { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: min(520px, 62vw); text-align: center; pointer-events: none; z-index: 6; transition: opacity .3s; }
 #bossBar.hidden { opacity: 0; }
+body.boss #objective { top: calc(76px + var(--safe-t)); }
 #bossBar .bname { font: 700 13px/1 'Segoe UI', system-ui, sans-serif; letter-spacing: .28em; color: #f3ead8; text-shadow: 0 1px 3px #000; margin-bottom: 6px; }
 #bossBar .btrack { position: relative; height: 12px; border-radius: 6px; background: rgba(10, 8, 6, .72); border: 1px solid rgba(255, 235, 200, .35); overflow: hidden; box-shadow: 0 2px 10px rgba(0, 0, 0, .5); }
 #bossBar .bfill, #bossBar .bchip { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }

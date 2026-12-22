@@ -104,6 +104,16 @@ function clearAngle(g, c, yaw, dist, h, front = false) {
   for (const off of front ? [0, 0.45, -0.45, 0.9, -0.9, 1.3, -1.3] : [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) if (tryYaw(yaw + off)) return yaw + off;
   return yaw;
 }
+/** Companions standing where the camera is about to be step to the side of the hero (unseen: the picture shows only the watch). */
+function stepAside(g, c, yaw) {
+  const W = g.world, H = (x, z) => W.terrain.heightAt(x, z), y0 = H(c.x, c.z), taken = [], L = [g.gwen, g.max].filter((o) => o?.root?.visible && o.root.parent && o !== g.player.char && !o.pose && !(o.sitW > 0.05));
+  const rel = (o) => { const p = o.root.position, a = Math.atan2(p.x - c.x, p.z - c.z) - yaw; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }, far = (o) => Math.hypot(o.root.position.x - c.x, o.root.position.z - c.z);
+  const free = (x, z) => { const y = H(x, z); if (Math.abs(y - y0) > 0.12 || taken.some((t) => Math.hypot(t.x - x, t.z - z) < 1.2)) return false;
+    for (let i = 0; i < 6; i++) if (W.collision.hit(V(x + Math.sin(i * 1.047) * 0.45, y + 0.3, z + Math.cos(i * 1.047) * 0.45), y, 6)) return false; return true; };
+  for (const o of L) { const d = far(o), r = rel(o); if (d > 8 || (r > 1.4 && r < 2.35 && d > 2.2)) { taken.push(o.root.position); continue; }
+    let best = null, bd = 1e9; for (const s of [1, -1]) for (const a of [2.05, 1.85, 2.25, 1.65]) for (const q of [3, 2.6, 3.5]) { const x = c.x + Math.sin(yaw + s * a) * q, z = c.z + Math.cos(yaw + s * a) * q, m = Math.hypot(x - o.root.position.x, z - o.root.position.z) + Math.abs(a - 2.05); if (m < bd && free(x, z)) { bd = m; best = [x, z]; } }
+    if (best) { o.root.position.set(best[0], H(best[0], best[1]), best[1]); o.root.rotation.y = Math.atan2(c.x - best[0], c.z - best[1]); if (o.vel?.set) o.vel.set(0, 0, 0); o.speed = 0; } taken.push(o.root.position); }
+}
 export function clearCut(g, c, yaw, dist, h, lookH, fov = 40, front = true) {
   const a = clearAngle(g, c, yaw, dist, h, front);
   g.director.cut(V(c.x + Math.sin(a) * dist, c.y + h, c.z + Math.cos(a) * dist), c.clone().setY(c.y + lookH), fov);
@@ -230,6 +240,7 @@ export async function transformTo(story, name) {
   audio.beep(990, 0.12, 0.1, 'sine'); audio.beep(1480, 0.18, 0.08, 'sine');
   d.watchShot(omnitrix, fwd);
   await d.wait(0.9);
+  stepAside(g, bp, player.yaw);
   ben.setPose('slapWatch');
   clearCut(g, bp, player.yaw, 2.6, 1.0, 1.1, 44);
   await d.wait(0.42); // the slap lands on the dial

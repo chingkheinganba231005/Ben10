@@ -99,6 +99,7 @@ export class UI {
       b.innerHTML = '<div class="bname"></div><div class="btrack"><div class="bchip"></div><div class="bfill"></div></div><div class="bsub"></div>';
       this.el.hud.appendChild(b);
     }
+    document.body.classList.toggle('boss', !!name);
     if (!name) { b.classList.add('hidden'); return; }
     b.classList.remove('hidden');
     b.querySelector('.bname').textContent = name;
