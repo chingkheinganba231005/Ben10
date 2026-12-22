@@ -7,7 +7,8 @@ import { Walks, SQUARE } from './walks.js';
 import { Ragdoll } from './ragdoll.js';
 import { WEIGHT } from './physics.js';
 import { Blobs } from './blobs.js';
-import { CITY_Z, QUAY_X, WATER_Y, inCity, kerbDist, rng } from './plan.js';
+import { CITY_Z, CURB, LADDERS, QUAY_X, WATER_Y, inCity, kerbDist, rng } from './plan.js';
+import { LAKE } from './land.js';
 
 const REACH = 80, GONE = 100, CELL = 40, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const P0 = { x: 0, z: 0 }, _p = new THREE.Vector3(), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _fr = new THREE.Frustum(), _sp = new THREE.Sphere(new THREE.Vector3(), 1.5);
@@ -148,7 +149,7 @@ export class Crowd {
 
   // ------------------------------------------------------------ when something happens
   /** A bang at x, z: whoever is near enough runs, crouches down, or stops to look. */
-  scare(x, z, r, k = 1, src = null) { for (const w of this.list) { if (w.doll || w.state === 'down' || w.state === 'rise') continue; const d = Math.hypot(w.x - x, w.z - z); if (d > r || w === src) continue; const s = k * (1 - d / r * .75), a = w.alarm; if (!a || a.k < s) w.alarm = { t: a ? Math.min(a.t, .3) : .08 + this.R() * .3 + d * .006, x, z, k: s, d }; } }
+  scare(x, z, r, k = 1, src = null) { for (const w of this.list) { if (w.doll || w.state === 'down' || w.state === 'rise' || w.swim) continue; const d = Math.hypot(w.x - x, w.z - z); if (d > r || w === src) continue; const s = k * (1 - d / r * .75), a = w.alarm; if (!a || a.k < s) w.alarm = { t: a ? Math.min(a.t, .3) : .08 + this.R() * .3 + d * .006, x, z, k: s, d }; } }
   _react(w, a) {
     const p = w.p, R = this.R; w.alarm = null; if (w.fear > 0 && w.state === 'flee') { w.fear = Math.max(w.fear, 3 + R() * 3); w.from = { x: a.x, z: a.z }; return; } const run = a.k > .22 + w.R * .35, far = Math.hypot(w.x - a.x, w.z - a.z); if (w.mate) { w.mate.mate = null; w.mate = null; }
     if (run && a.k > .3 && far < 16 && w.R > .8 && !p.L.body.match(/skirt|dress/) && w.state !== 'watch') { this._leave(w); this._empty(w); w.state = 'cower'; w.t = 2.5 + R() * 3; w.from = a; p.play('cower', { fade: .22, at: R() }); return; }
@@ -170,18 +171,48 @@ export class Crowd {
   }
   /** Off their feet: v in m/s. */
   knock(w, x, y, z, { spin = 1, by = null } = {}) {
-    if (w.doll) { _v.set(x, y, z); w.doll.push(_v, .8); return; } if (w.state === 'down') return; void by; this._leave(w); this._empty(w); if (w.mate) { w.mate.mate = null; w.mate = null; } w.alarm = null; w.hold = w.nextP = null; const p = w.p; let n = 0; for (const q of this.list) if (q.doll) n++;
+    if (w.doll) { _v.set(x, y, z); w.doll.push(_v, .8); return; } if (w.state === 'down') return; if (w.swim) { w.swim = null; w.wet = false; w.p.free = w.p.afloat = false; } void by; this._leave(w); this._empty(w); if (w.mate) { w.mate.mate = null; w.mate = null; } w.alarm = null; w.hold = w.nextP = null; const p = w.p; let n = 0; for (const q of this.list) if (q.doll) n++;
     if (this.phys?.world && n < 7) { p.x = w.x; p.y = w.y; p.z = w.z; p.yaw = w.yaw; w.doll = new Ragdoll(this.phys, p, { x, y, z }, { spin, group: this.phys.dollGroup }); w.state = 'doll'; } else { w.state = 'down'; w.t = 1.5 + this.R(); w.yaw = Math.atan2(-x, -z); w.kx = x * .4; w.kz = z * .4; p.play('hit', { fade: .1, loop: false }); p.free = true; p.gy = 0; }
     this.scare(w.x, w.z, 14, .45, w);
   }
   _fallen(w, dt) {
     const D = w.doll, p = w.p; D.sync(dt); w.x = D.x; w.z = D.z; w.vx = D.b[0]?.linvel().x || 0; w.vz = D.b[0]?.linvel().z || 0; w.v = 0; w.dirty = false; const g = this.map.heightAt(D.x, D.z + CITY_Z, D.y + .3); if (D.jolt > 2.4 && !(this.t - w.thud < .25)) { w.thud = this.t; this.fx?.body(_p.set(D.x, g + .05, D.z + CITY_Z), clamp(D.jolt / 12, .1, .7), D.y - g < .7); }
-    if (D.y < WATER_Y + .05 && !inCity(D.x, D.z)) { if (!w.wet) { w.wet = true; this.fx?.splash?.(_p.set(D.x, WATER_Y, D.z + CITY_Z), .8); for (const b of D.b) { b.setLinearDamping(2.4); b.setAngularDamping(3); b.setGravityScale(-.12, true); } } for (const b of D.b) b.setGravityScale(b.translation().y > WATER_Y - .12 ? .3 : -.35, true); if (D.age > 9) w.unseen += dt * 3; if (D.age > 45) this._drop(w); return; }
+    const wy = inCity(D.x, D.z) ? null : this.map.waterAt(D.x, D.z + CITY_Z); if (wy !== null && D.y < wy + .05) { // into the water: under, then up again
+      if (!w.wet) { w.wet = true; w.under = 0; this.fx?.splash?.(_p.set(D.x, wy, D.z + CITY_Z), .8); for (const b of D.b) { b.setLinearDamping(2.4); b.setAngularDamping(3); } } for (const b of D.b) b.setGravityScale(b.translation().y > wy - .25 ? .3 : -.42, true); w.under += dt; if (w.under > 1.25) this._surface(w, wy); return;
+    }
     if ((D.still > .55 && D.age > .9) || D.age > 9) {
       const y = D.y - g, up = D.up > 0; if (y > 1.2 || !inCity(D.x, D.z) && y > .9) { if (D.age < 14) return; } const c = this.people.clips.all[up ? 'getup1' : 'getup2'], H = p.J[1]; if (!c.along) { const q = new Float32Array(88), h = new Float32Array(3); this.people.clips.sample(c, 0, false, q, h); p.play(c.name, { fade: 0, loop: false }); const s = [p.x, p.y, p.z, p.yaw, p.free]; p.x = p.y = p.z = p.yaw = 0; p.free = true; p.gy = 0; p.sw = 0; const Q = new Float32Array(88), T = new Float32Array(75); p.pose(0); p.world(Q, T); c.along = Math.atan2(T[12] - T[0], T[14] - T[2]); [p.x, p.y, p.z, p.yaw, p.free] = s; c.h0 = [h[0], h[2]]; }
       const yaw = wrap(D.along - c.along), k = Math.cos(yaw), m = Math.sin(yaw), hx = (p.J[0] + c.h0[0] * H) * p.s, hz = (p.J[2] + c.h0[1] * H) * p.s; w.yaw = p.yaw = yaw; w.x = p.x = D.x - (k * hx + m * hz); w.z = p.z = D.z - (k * hz - m * hx); w.y = p.y = this.map.heightAt(w.x, w.z + CITY_Z, D.y + .4); p.gy = 0; p.free = true; p.play(c.name, { fade: 0, loop: false, rate: 1.18 }); p.freeze(D.q, D.T, .6); D.dispose(); w.doll = null; w.state = 'rise'; w.dirty = true;
     }
   }
+  /** The nearest way out of the water: a ladder on the quay, or the shore of the lake. */
+  _wayOut(x, z) {
+    if (Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.7) { const a = Math.atan2((z - LAKE.z) / LAKE.rz, (x - LAKE.x) / LAKE.rx); return { x: LAKE.x + Math.cos(a) * LAKE.rx * 1.35, z: LAKE.z + Math.sin(a) * LAKE.rz * 1.35 }; }
+    let b = null, m = 1e9; for (const l of LADDERS) { const d = Math.hypot(l.x + l.nx - x, l.z + l.nz - z); if (d < m) { m = d; b = l; } } return { x: b.x + b.nx * .75, z: b.z + b.nz * .75, l: b };
+  }
+  /** Head above the water again. */
+  _surface(w, wy) {
+    const D = w.doll, p = w.p; w.x = p.x = D.x; w.z = p.z = D.z; w.yaw = p.yaw = wrap(D.along); w.y = p.y = wy - 1.62 * p.s; p.gy = 0; p.free = p.afloat = true; p.play('tread', { fade: 0, at: this.R() }); p.freeze(D.q, D.T, .9); D.dispose(); w.doll = null; w.state = 'swim'; w.dirty = true; w.alarm = null; w.look = 0;
+    w.swim = { o: this._wayOut(w.x, w.z), y: wy, t: 0, ph: 0, wait: 1 + this.R() * 1.4, k: 1.62, r: 0, far: 1e9, stuck: 0 }; this.fx?.wade(_p.set(w.x, wy, w.z + CITY_Z), .7);
+  }
+  /** In the water: get their breath back, breaststroke to the way out, up the ladder and over the edge. */
+  _swim(w, dt) {
+    const p = w.p, S = w.swim, o = S.o, l = o.l; S.t += dt; w.vx = w.vz = 0; w.alarm = null; w.look = 0; const turn = (to, r) => { const d = wrap(to - w.yaw); w.yaw = wrap(w.yaw + clamp(d * 2.6 * dt, -r * dt, r * dt)); return Math.abs(d); };
+    if (S.ph < 2) { S.k += ((S.ph ? 1.40 : 1.39) - S.k) * Math.min(1, dt * 2.6); w.y = S.y - S.k * p.s + Math.sin(this.t * 1.7 + w.R * 9) * .035; if ((S.r -= dt) < 0) { S.r = S.ph ? 1.05 : 1.5; this.fx?.wade(_p.set(w.x + Math.sin(w.yaw) * .3, S.y, w.z + CITY_Z + Math.cos(w.yaw) * .3), S.ph ? .28 : .14); } }
+    const dx = o.x - w.x, dz = o.z - w.z, d = Math.hypot(dx, dz), to = Math.atan2(dx, dz);
+    if (S.ph === 0) { turn(to, 1.3); if (S.t > S.wait) { S.ph = 1; p.play('swim', { fade: .55, at: .7 }); } }
+    else if (S.ph === 1) {
+      const a = turn(to, 1.5), u = p.base?.name === 'swim' ? p.bt / p.base.dur % 1 : 0, g = (m, q) => Math.exp(-((((u - m + 1.5) % 1 - .5) / q) ** 2)), v = (.5 + .85 * g(.24, .15) + .4 * g(.8, .11)) * p.s * (a > .8 ? .3 : 1) * Math.min(1, d / .5 + .25); w.v = v;
+      w.x += Math.sin(w.yaw) * v * dt; w.z += Math.cos(w.yaw) * v * dt; if (w.d2 < 3600) { _p.set(w.x, S.y + .15, w.z + CITY_Z); this.col.resolve(_p, .34); w.x = _p.x; w.z = _p.z - CITY_Z; }
+      if (d < S.far - .1) { S.far = d; S.stuck = 0; } else if ((S.stuck += dt) > 6) w.unseen += dt * 4; // (hemmed in by boats: gone as soon as nobody looks)
+      if (l ? d < .22 : this.map.heightAt(w.x, w.z + CITY_Z, w.y + 1) > S.y - .92 * p.s) { S.t = 0; if (l) { S.ph = 2; S.x = w.x; S.z = w.z; p.play('ladder', { fade: .6, rate: .9 }); } else this._ashore(w); }
+    } else if (S.ph === 2) { // hand over hand
+      turn(Math.atan2(-l.nx, -l.nz), 3); const e = Math.min(1, S.t / .7), f = e * e * (3 - 2 * e), off = .2 + .37 * p.s; w.x = S.x + (l.x + l.nx * off - S.x) * f; w.z = S.z + (l.z + l.nz * off - S.z) * f; if (e > .5) w.y += .45 * p.s * dt; if (!S.drip && w.y > S.y - .6) { S.drip = 1; this.fx?.wade(_p.set(w.x, S.y, w.z + CITY_Z), .5); }
+      if (w.y > CURB - .42) { S.ph = 3; S.t = 0; S.x = w.x; S.z = w.z; S.h = w.y; p.afloat = p.free = false; p.play(w.gait.name, { fade: .5, rate: .62, at: .1 }); }
+    } else { const e = Math.min(1, S.t / 1.15), f = e * e * (3 - 2 * e); w.x = S.x + (l.x - l.nx * .8 - S.x) * f; w.z = S.z + (l.z - l.nz * .8 - S.z) * f; w.y = S.h + (CURB - S.h) * Math.min(1, f * 1.9); turn(Math.atan2(-l.nx, -l.nz), 3); if (e >= 1) this._ashore(w); }
+  }
+  /** Dripping wet, and in a hurry to get home. */
+  _ashore(w) { w.swim = null; w.wet = false; w.p.free = w.p.afloat = false; w.legs = false; w.v = 0; w.fear = 0; w.from = null; w.hurry = 16; w.drip = 9; this._rejoin(w); w.state = 'walk'; w.p.play(w.gait.name, { fade: .35, at: .1 }); w.legs = true; }
   _rise(w) { const p = w.p; if (!p.done) return; p.free = false; w.legs = false; p.play(w.stand, { fade: .35 }); w.state = 'flee'; w.fear = 3 + this.R() * 4; const h = this.hero; w.from = h ? { x: h.x, z: h.z } : { x: w.x - Math.sin(w.yaw), z: w.z - Math.cos(w.yaw) }; if (w.R < .3) { w.state = 'walk'; w.fear = 0; w.from = null; w.hurry = 12; } this._rejoin(w, w.from); }
   _down(w, dt) { const p = w.p; if (Math.abs(w.kx) + Math.abs(w.kz) > .01) { w.x += w.kx * dt; w.z += w.kz * dt; w.kx *= 1 - Math.min(1, dt * 3); w.kz *= 1 - Math.min(1, dt * 3); } w.t -= dt; if (w.t < 0) { p.play('getup1', { fade: .45, loop: false, rate: 1.18 }); w.state = 'rise'; } }
 
@@ -211,13 +242,13 @@ export class Crowd {
     const kg = WEIGHT[hero?.form] || 45, N = this._near ||= []; N.length = 0; for (const w of L) if (!w.doll) N.push(w); if (hero?.on && hero.y < 3 + this.map.heightAt(hero.x, hero.z + CITY_Z, hero.y)) { const h = this._h ||= { solid: true, push: true }; h.x = hero.x; h.z = hero.z; h.vx = hero.vx; h.vz = hero.vz; h.r = Math.max(.12, hero.r); h.kg = kg; h.off = hero.form === 'greymatter'; N.push(h); } for (const o of others || []) N.push(o);
     if (dt > 0) this._hazards(); const fly = hero?.on && hero.form !== 'ben';
     for (let i = L.length - 1; i >= 0; i--) {
-      const w = L[i], p = w.p; if (!w) continue; const dx = w.x - f.x, dz = w.z - f.z; w.d2 = dx * dx + dz * dz; if (w.bump > 0) w.bump -= dt; if (w.alarm && (w.alarm.t -= dt) <= 0 && !w.doll && w.state !== 'glued') this._react(w, w.alarm);
+      const w = L[i], p = w.p; if (!w) continue; const dx = w.x - f.x, dz = w.z - f.z; w.d2 = dx * dx + dz * dz; if (w.bump > 0) w.bump -= dt; if (w.alarm && (w.alarm.t -= dt) <= 0 && !w.doll && !w.swim && w.state !== 'glued') this._react(w, w.alarm);
       if (w.slide && dt > 0 && !w.doll) this._slide(w, dt);
       if (dt > 0) switch (w.state) {
         case 'walk': case 'flee': this._walk(w, dt, N); this._ground(w, dt); break;
         case 'spot': w.act -= dt; w.t -= dt; if (!this._good(w.spot)) { w.alarm = { t: 0, x: w.x, z: w.z, k: .5, d: 0 }; break; } if (w.act < 0) this._idle(w); w.lookT -= dt; if (w.lookT < 0) { w.lookT = 1.6 + this.R() * 3.5; w.glance = w.has === 'phone' ? 0 : w.spot.kind === 'bus' && this.R() < .5 ? 1 : (this.R() - .5) * 1.3; } w.look = w.glance; if (w.t < 0 && w.spot.kind !== 'sit' && w.spot.kind !== 'vendor') { this._empty(w); this._rejoin(w); } this._pushed(w, N); break;
         case 'chat': this._chat(w, dt); this._pushed(w, N); break; case 'watch': this._watch(w, dt); this._pushed(w, N); break; case 'cower': w.t -= dt; if (w.t < 0) { w.state = 'flee'; w.fear = 3 + this.R() * 3; w.legs = false; this._rejoin(w, w.from); } this._pushed(w, N); break;
-        case 'glued': w.t -= dt; if (w.t < 0) { w.state = 'walk'; w.hurry = 10; this._rejoin(w); } break; case 'doll': this._fallen(w, dt); break; case 'down': this._down(w, dt); break; case 'rise': this._rise(w); break;
+        case 'glued': w.t -= dt; if (w.t < 0) { w.state = 'walk'; w.hurry = 10; this._rejoin(w); } break; case 'doll': this._fallen(w, dt); break; case 'down': this._down(w, dt); break; case 'rise': this._rise(w); break; case 'swim': this._swim(w, dt); break;
       }
       if (!L.includes(w)) continue;
       // the hero in the street: some look, some wave or film, some would rather be elsewhere
@@ -225,8 +256,8 @@ export class Crowd {
       if (w.state !== 'doll' && w.d2 < 14400 && kerbDist(w.x, w.z) < .1 && inCity(w.x, w.z)) this.road.push(w); w.r = .3;
       // seen or not, near or far
       const ex = w.x - cx, ez = w.z - cz, D = Math.sqrt(ex * ex + ez * ez + (w.y + 1 - cy) ** 2); _sp.center.set(w.x, w.y + .9, w.z + CITY_Z); _sp.radius = w.doll ? 2 : 1.5; const vis = D < 190 && _fr.intersectsSphere(_sp); w.unseen = vis ? Math.min(w.unseen, 3) : w.unseen + dt; const dist = Math.sqrt(w.d2);
-      if (dist > GONE || (dist > 62 && w.unseen > 4) || w.unseen > 40 + w.R * 40 || (w.wet && w.unseen > 2)) { this._drop(w); continue; }
-      p.vis = vis; p.look += (clamp(w.look, -1.15, 1.15) - p.look) * Math.min(1, dt * 5); p.x = w.x; p.y = w.y; p.z = w.z; p.yaw = w.yaw; if (!w.doll) p.tick(dt); const k = !vis ? 3 : D < this.near * (p.lod === 0 ? 1.12 : 1) ? 0 : D < this.mid * (p.lod === 1 ? 1.08 : 1) ? 1 : 2, was = p.lod; if (k !== was || w.dirty) { if (w.dirty) p.lod = -1; this.people.setLod(p, k); w.dirty = false; } w.acc = (w.acc || 0) + dt; if (vis && D < 42 && w.state !== 'down') { const q = Math.min(1, (42 - D) / 12), sit = w.spot?.kind === 'sit'; Bl.add(w.x, w.doll ? this.map.heightAt(w.x, w.z + CITY_Z, w.doll.y) : w.y, w.z, sit ? .34 : w.doll ? .5 : .27, sit ? .42 : w.doll ? .5 : .27 + Math.min(.12, w.v * .06), w.yaw, (w.doll ? .4 * Math.max(0, 1 - (w.doll.y - w.y) * .4) : sit ? .42 : .55) * q); } if (!vis || w.doll) continue;
+      if (dist > GONE || (dist > 62 && w.unseen > 4) || w.unseen > 40 + w.R * 40 || (w.wet && w.unseen > (dist > 30 ? 2 : 14))) { this._drop(w); continue; }
+      p.vis = vis; p.look += (clamp(w.look, -1.15, 1.15) - p.look) * Math.min(1, dt * 5); p.x = w.x; p.y = w.y; p.z = w.z; p.yaw = w.yaw; if (!w.doll) p.tick(dt); const k = !vis ? 3 : D < this.near * (p.lod === 0 ? 1.12 : 1) ? 0 : D < this.mid * (p.lod === 1 ? 1.08 : 1) ? 1 : 2, was = p.lod; if (k !== was || w.dirty) { if (w.dirty) p.lod = -1; this.people.setLod(p, k); w.dirty = false; } w.acc = (w.acc || 0) + dt; if (w.drip > 0 && !w.swim) { w.drip -= dt; if (vis && D < 25 && this.R() < dt * 5) this.fx?.drop?.(_p.set(w.x + (this.R() - .5) * .3, w.y + .2 + this.R() * .7, w.z + CITY_Z + (this.R() - .5) * .3)); } if (vis && D < 42 && w.state !== 'down' && !(w.swim && w.swim.ph < 3)) { const q = Math.min(1, (42 - D) / 12), sit = w.spot?.kind === 'sit'; Bl.add(w.x, w.doll ? this.map.heightAt(w.x, w.z + CITY_Z, w.doll.y) : w.y, w.z, sit ? .34 : w.doll ? .5 : .27, sit ? .42 : w.doll ? .5 : .27 + Math.min(.12, w.v * .06), w.yaw, (w.doll ? .4 * Math.max(0, 1 - (w.doll.y - w.y) * .4) : sit ? .42 : .55) * q); } if (!vis || w.doll) continue;
       const calm = w.state === 'spot' || w.state === 'chat', every = Math.max(1, (k === 0 ? 1 : k === 1 ? (D < 15 ? 1 : 2) : D < 45 ? 2 : 3) * this.every + (calm && k ? 1 : 0)); if (was === 3 || was === -1 || (this.frame + w.pf) % every === 0) { p.pose(w.acc); w.acc = 0; this.posed = true; }
     }
     for (const c of cast || []) Bl.add(c.x, c.y, c.z, c.w, c.l, c.yaw, c.k); Bl.end();

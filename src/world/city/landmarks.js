@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { L, C } from './facades.js';
-import { CURB, WATER_Y, CITY_Z, QUAY_X, QUAY_Z, NORTH_Z, YARD_X } from './plan.js';
+import { CURB, WATER_Y, CITY_Z, QUAY_X, QUAY_Z, NORTH_Z, YARD_X, LADDERS } from './plan.js';
 import { light } from './trees.js';
 import { BRIDGE, TUNNEL, bridgeY } from './land.js';
 import { FOUNTAIN } from './dress.js';
@@ -101,9 +101,9 @@ export class Landmarks {
     // along = position on the wall, out = towards the sea; east wall runs in z, south wall in x
     const run = (a0, a1, at) => { const n = Math.max(1, Math.round((a1 - a0) / 9)); for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n; for (const [y0, y1, m] of bands) k.quad(at(b, .06, y0), at(a, .06, y0), at(a, .06, y1), at(b, .06, y1), m); const p = at((a + b) / 2, -.02, CURB - .34), q = at(b, 0, 0), r = at(a, 0, 0), w = Math.abs(q[0] - r[0]), d = Math.abs(q[2] - r[2]); k.box(p[0], p[1], p[2], w ? w - .03 : .5, .345, d ? d - .03 : .5, top, { b: .035 }); } };
     const E = (a, o, y) => [QUAY_X + o, y, a], S = (a, o, y) => [a, y, QUAY_Z - o]; run(QUAY_Z, BRIDGE.z - BRIDGE.hw, E); run(BRIDGE.z + BRIDGE.hw, NORTH_Z + 4, E); run(YARD_X, QUAY_X, S);
-    const ladder = (at, a) => { for (const s of [-.21, .21]) k.tube([at(a + s, .02, CURB + .02), at(a + s, .2, CURB - .1), at(a + s, .2, Y - 1.2)], .022, IRON, { seg: 5 }); for (let y = CURB - .3; y > Y - 1; y -= .3) k.tube([at(a - .21, .2, y), at(a + .21, .2, y)], .016, IRON, { seg: 4 }); };
+    const ladder = (at, a) => { for (const s of [-.22, .22]) k.tube([at(a + s, -.46, CURB), at(a + s, -.46, CURB + .78), at(a + s, -.40, CURB + .95), at(a + s, -.24, CURB + 1.02), at(a + s, .04, CURB + 1.0), at(a + s, .17, CURB + .9), at(a + s, .2, CURB + .72), at(a + s, .2, Y - 1.2)], .023, IRON, { seg: 6 }); /* (grab rails above the edge) */ for (let y = CURB - .3; y > Y - 1; y -= .3) k.tube([at(a - .21, .2, y), at(a + .21, .2, y)], .016, IRON, { seg: 4 }); };
     const tyre = (at, a, y) => { const o = []; for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2; o.push(at(a + Math.cos(t) * .36, .2, y + Math.sin(t) * .36)); } k.tube(o, .12, [L.plaster, [.07, .07, .075]], { seg: 6, closed: true }); k.tube([at(a, .2, y + .46), at(a, .16, CURB - .05)], .014, IRON, { seg: 4 }); };
-    for (let a = QUAY_Z + 22; a < NORTH_Z; a += 44) if (Math.abs(a - BRIDGE.z) > 12) ladder(E, a); for (let a = YARD_X + 20; a < QUAY_X - 8; a += 42) { ladder(S, a); for (const d of [8, 16, 24, 32]) if (a + d < QUAY_X - 4) tyre(S, a + d, Y + .55); }
+    for (const l of LADDERS) ladder(l.nx ? E : S, l.nx ? l.z : l.x); for (let a = YARD_X + 20; a < QUAY_X - 8; a += 42) { for (const d of [8, 16, 24, 32]) if (a + d < QUAY_X - 4) tyre(S, a + d, Y + .55); }
     this.mesh(k, 'quay');
   }
   cranes() { // two gantry cranes on rails along the quay

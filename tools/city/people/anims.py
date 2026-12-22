@@ -78,6 +78,9 @@ def slow(name,src,t0,t1,keep=0,lean=True):
         else: h[:,k]-=h[0,k]
     print(name,'turned',round(a),'span',[round(v/8192,2) for v in span],'travel',round((h[-1,2])/8192,2)); store(name,q[::2],h[::2],src); H['clips'][name]['dur']=round((n-1)//2*2/30,4)
 slow('bus1','CMU_40_10_wait_for_bus',8,18); slow('fear2','CMU_79_73_scared',0,8); slow('trip','CMU_104_13_StumbleWalk',0,1.35,1)
+# ---- in the water (tools/anim/swim.py)
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../anim')); import swim as SW
+for k,(q,h) in SW.make(get).items(): store(k,q,h,'CMU_79_03_swimming')
 # ---- arms solved to a point: hands that hold a phone, a cup, or cover the head
 def basis(d,h): d=d/np.linalg.norm(d); h=h-d*(h@d); h/=np.linalg.norm(h); return np.stack([d,h,np.cross(d,h)],1)
 def quat(M):
@@ -101,4 +104,20 @@ for k in range(len(q)):
     P=fk(q[k][None])[0]; R=lambda v,k=k: rot(q[k,5][None],np.array(v,float)[None])[0]; top=P[5]
     for sd in (1,-1): q[k]=reach(q[k],sd,top+R((sd*.075,.20,.045)),R((sd*1.,-.35,.55)),R((-sd*.55,.35,-.75)),R((-sd*.35,-1,-.1)))
 store('cower',q,h,'pose'); H['clips']['cower']['dur']=round((len(q)-1)*2/30,4)
+# up a ladder: hands and feet solved onto rungs that pass by; one round climbs two rungs (.6 m) in 1.2 s
+def leg(q,side,target,out_=.25):
+    b=(10,11,12,13) if side>0 else (18,19,20,21); P=fk(q[None])[0]; H=P[b[0]]; a=np.linalg.norm(BODY[b[1]]-BODY[b[0]]); c=np.linalg.norm(BODY[b[2]]-BODY[b[1]]); v=np.array(target,float)-H; L=min(np.linalg.norm(v),(a+c)*.995); v=v/np.linalg.norm(v); n=np.array([side*out_,0,1.]); n-=v*(n@v); n/=np.linalg.norm(n)
+    k=(a*a+L*L-c*c)/(2*a*L); d=v*k+n*np.sqrt(max(0,1-k*k)); K=H+d*a; f=(H+v*L-K); f/=np.linalg.norm(f); hinge=np.cross(n,v); q=q.copy(); rest=lambda i,j: (BODY[j]-BODY[i])/np.linalg.norm(BODY[j]-BODY[i]); rh=np.array([-1.,0,0]) if hinge[0]<0 else np.array([1.,0,0])
+    q[b[0]]=quat(basis(d,hinge)@basis(rest(b[0],b[1]),rh).T); q[b[1]]=quat(basis(f,hinge)@basis(rest(b[1],b[2]),rh).T); q[b[2]]=about((1,0,0),-9); q[b[3]]=about((1,0,0),-14); return q
+S0,h0=ST[0]; N=36; Q=[]; Hs=[]; ez=lambda u: np.clip(u,0,1)**2*(3-2*np.clip(u,0,1)); sh=BODY[7][1]
+for i in range(N+1):
+    u=(i%N)/N; q=S0.copy(); sway=np.sin(2*np.pi*(u+.05)); q[[0,1,2,3]]=mul(np.repeat(about((0,0,1),2.5*sway)[None],4,0),np.repeat(about((1,0,0),7)[None],4,0)); q[4]=about((1,0,0),2); q[5]=about((1,0,0),-14); h=np.array([-.02*sway*8192,-.02*8192,.0])
+    def rung(ph,mid):  # height on the body of a limb that holds on for 3/5 of a round, then takes the next rung but one
+        v=(u-ph)%1; w=ez(v/.4); return mid+.6*(w-v)-.0, np.sin(np.pi*min(1,v/.4))
+    for sd,ph in ((1,.0),(-1,.5)):
+        y,o_=rung(ph,sh+.10); q=reach(q,sd,(sd*.19,y,.40-.07*o_),(sd*.9,-1,-.2),(0,.75,.65),(-sd*.15,-.75,.65))
+    for sd,ph in ((-1,.07),(1,.57)):
+        y,o_=rung(ph,.33); q=leg(q,sd,(sd*.12,y,.285-.10*o_))
+    Q.append(q); Hs.append(h)
+store('ladder',np.array(Q),np.array(Hs),'solved'); H['clips']['ladder']['speed']=round(.5/BODY[0][1],4)
 open(OUT+'/people_anim.bin','wb').write(out); json.dump(H,open(OUT+'/people_anim.json','w'),separators=(',',':')); print(len(H['clips']),'clips',len(out)//1024,'KB'); 

@@ -144,7 +144,7 @@ export class Person {
       if (this.free) rest = Math.min(rest, T[i * 3 + 1] - FLESH[i] * s);
     }
     // the lower foot stands on the ground, whatever the clip's own proportions were
-    const want = this.seat !== undefined && this.seat !== null ? this.seat - T[1] + .085 * s : this.free ? -rest : -low; this.gy += (want - this.gy) * (dt > 0 ? Math.min(1, dt * 14) : 1); const oy = this.y + this.gy; for (let i = 0; i < NB; i++) { T[i * 3] += this.x; T[i * 3 + 1] += oy; T[i * 3 + 2] += this.z; }
+    const want = this.seat !== undefined && this.seat !== null ? this.seat - T[1] + .085 * s : this.afloat ? 0 : this.free ? -rest : -low; this.gy += (want - this.gy) * (dt > 0 ? Math.min(1, dt * 14) : 1); const oy = this.y + this.gy; for (let i = 0; i < NB; i++) { T[i * 3] += this.x; T[i * 3 + 1] += oy; T[i * 3 + 2] += this.z; }
     this._write(M, T);
   }
   /** The pose just worked out by pose(), in city space: rotations q [22*4] and joints T [22*3]. */
@@ -223,7 +223,7 @@ export class People {
     if (L.head === 'cap' || L.head === 'beanie') set(7, pick([...BAGS, ...TOPS])); L.back = want.back !== undefined ? want.back : R() < .17 ? 'pack' : R() < (fem ? .25 : .08) ? 'sling' : null; if (L.body === 'hoodie' && L.back === 'pack' && L.headK === 'ss') L.back = null;
     L.hand = null; L.hang = L.up = false; L.wide = 1; const hat = L.head === 'cap' || L.head === 'beanie'; L.skull = SKULL; L.skullR = SKULL_R;
     const n = b.joints[4], sk = SKULL.map((v, i) => n[i] + h.neckHead[i] + v); D.set([n[0], n[1], n[2], hat ? 1.02 : 0], o + 32); D.set([...sk, 0], o + 36); D.set([...L.skullR, 0], o + 40); if (L.head === 'glasses') { L.skull = h.eye.map((v, i) => (i ? v : h.neckHead[0])); L.skullR = [2 * h.eye[0], 2 * h.eye[0], 2 * h.eye[0]]; }
-    p.on = true; p.lod = -1; p.hold = false; p.seat = null; p.free = false; p.look = p.lookP = p.lean = p.gy = 0; p.base = p.prev = p.over = null; p.ow = p.sw = 0; p.overOn = false; p.vis = true; return p;
+    p.on = true; p.lod = -1; p.hold = false; p.seat = null; p.free = p.afloat = false; p.look = p.lookP = p.lean = p.gy = 0; p.base = p.prev = p.over = null; p.ow = p.sw = 0; p.overOn = false; p.vis = true; return p;
   }
   /** Give the hand something to hold: 'phone' | 'cup' | 'tote' | 'case' | null. */
   carry(p, what) { p.L.hand = what; p.L.hang = what === 'tote' || what === 'case'; p.L.up = what === 'cup'; p.lod = -1; }

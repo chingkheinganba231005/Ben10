@@ -1,6 +1,6 @@
 // Fills the streets and the insides of the blocks: what the ground is made of, trees, and every piece of furniture.
 // Order: zones() before the ground is built (it only needs the buildings), then place() to add trees and props.
-import { BLOCKS, SEGS, NODES, block, rng, CURB, QUAY_X, QUAY_Z, NORTH_Z, SW_Z, YARD_X, WEST_X, FAIR_X } from './plan.js';
+import { BLOCKS, SEGS, NODES, block, rng, CURB, QUAY_X, QUAY_Z, NORTH_Z, SW_Z, YARD_X, WEST_X, FAIR_X, LADDERS } from './plan.js';
 import { WHEEL, SWINGS } from './fair.js';
 import { BANDSTAND, PARK_SEATS } from './land.js';
 import { G, Surf } from './ground.js';
@@ -255,7 +255,7 @@ export class Dress {
   /** Sea front: two rows of trees, benches looking at the water, lamps, stalls, railing along the wall. */
   promenade() {
     const z0 = -455, z1 = NORTH_Z + 3, gap = (z) => z > -73 && z < -51; // the bridge crosses here
-    this.fence('fenceIron', QUAY_X - .35, QUAY_Z + .4, QUAY_X - .35, -73); this.fence('fenceIron', QUAY_X - .35, -51, QUAY_X - .35, JETTY.z - JETTY.gate); this.fence('fenceIron', QUAY_X - .35, JETTY.z + JETTY.gate, QUAY_X - .35, z1); /* (a gap at the gangway) */
+    const X = QUAY_X - .35, rail = (a, b) => { for (const l of LADDERS) if (l.nx && l.z > a + 1.6 && l.z < b - 1.6) { this.fence('fenceIron', X, a, X, l.z - .62); a = l.z + .62; } this.fence('fenceIron', X, a, X, b); }; rail(QUAY_Z + .4, -73); rail(-51, JETTY.z - JETTY.gate); rail(JETTY.z + JETTY.gate, z1); /* (open at the ladders and the gangway) */
     for (let z = z0 + 4, i = 0; z < z1 - 3; z += 9, i++) { if (gap(z)) continue; if (i % 2 === 0) { this.tree(0, 217.5, z, this.r(.9, 1.02)); this.p('grate', 217.5, z, 0); } if (i % 2) { this.tree(1, 224.5, z, this.r(.85, 1)); this.p('grate', 224.5, z, 0); } if (i % 2 === 0) this.p('lampPark', 231.6, z + 2, 0, { s: 1.1 }); this.p('bench', 230.6, z + (i % 2 ? 0 : 5.5), Math.PI / 2); if (i % 4 === 1) this.p('bin', 230.8, z + 2, 0); if (i % 5 === 2) { this.p('planter', 221, z + 2, 0, { s: 1.15 }); this.tree(7, 221, z + 2, .3, 0, CURB + .58); } }
     for (const [z, n] of [[-392, 3], [-226, 4], [-130, 3], [8, 4], [86, 3], [190, 4]]) for (let i = 0; i < n; i++) { const x = 221 + (i % 2) * 3.4, q = z + i * 2.6; this.p('table', x, q, 0); this.p('chair', x + .8, q, -Math.PI / 2); this.p('chair', x - .8, q, Math.PI / 2); this.p('parasol', x + .06, q + .6, 0, { s: .95 }); }
     for (const [z, t] of [[-398, 0], [-232, 1], [-136, 0], [2, 1], [80, 0], [184, 1]]) this.p('cart', 227, z, -Math.PI / 2 + t * .1); for (const z of [-300, -180, 40, 140, 230]) { this.p('rack', 213.6, z, 0); this.p('bike', 213.8, z, .05); this.p('rack', 213.6, z + 1, 0); this.p('rack', 213.6, z + 2, 0); this.p('bike', 213.8, z + 2, -.04); }
@@ -279,7 +279,7 @@ export class Dress {
   }
   /** Round the Ferris wheel and the swings (fair.js): stalls, booths, trees, lamps, tables and benches with a view. */
   fairground() {
-    const W = WHEEL, S = SWINGS, x0 = FAIR_X, x1 = QUAY_X; this.fence('fenceIron', x0, QUAY_Z + .4, x1 - .4, QUAY_Z + .4);
+    const W = WHEEL, S = SWINGS, x0 = FAIR_X, x1 = QUAY_X; { let a = x0; for (const l of LADDERS) if (l.nz && l.x > x0 + 1.6 && l.x < x1 - 2) { this.fence('fenceIron', a, QUAY_Z + .4, l.x - .62, QUAY_Z + .4); a = l.x + .62; } this.fence('fenceIron', a, QUAY_Z + .4, x1 - .4, QUAY_Z + .4); }
     for (let x = x0 + 5, i = 0; x < 206; x += 9, i++) { this.tree(i % 2, x, -461.6, this.r(.86, 1)); this.p('grate', x, -461.6, 0); if (i % 2) this.p('lampPark', x + 4.5, -461.4, 0, { s: 1.1 }); } this.p('flag', 209, -462, 0); this.p('flag', 215, -462, 0); this.p('bin', 206.5, -462, 0);
     for (const [i, x] of [146, 150, 154, 158, 166, 170, 174, 178].entries()) { this.p(['stall', 'stallC', 'stallB'][i % 3], x, -466, Math.PI); if (i % 3 === 1) this.p('bin', x + 2.0, -466.4, 0); } this.p('booth', W.x + 8.5, W.z + 11, 0); this.p('booth', S.x + 13, S.z + 8, 0); this.p('cart', 200, -471, Math.PI + .3); this.p('cart', 183, -474, Math.PI - .2);
     for (let i = 0; i < 16; i++) { if (i === 3 || i === 4) continue; const A = i / 16 * 6.2832, B = (i + 1) / 16 * 6.2832, r = 9.6; this.fence('fenceIron', S.x + Math.cos(A) * r, S.z + Math.sin(A) * r, S.x + Math.cos(B) * r, S.z + Math.sin(B) * r); }

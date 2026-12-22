@@ -106,3 +106,5 @@ export function cityGround(x, z) {
 }
 
 export function rng(seed) { let s = seed >>> 0 || 1; return () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/** Ladders down the quay walls: where they are and which way the water is. */
+export const LADDERS = (() => { const o = []; for (let z = QUAY_Z + 22; z < NORTH_Z; z += 44) if (Math.abs(z + 62) > 12) /* (not under the bridge) */ o.push({ x: QUAY_X, z, nx: 1, nz: 0 }); for (let x = YARD_X + 20; x < QUAY_X - 8; x += 42) o.push({ x, z: QUAY_Z, nx: 0, nz: -1 }); return o; })();
