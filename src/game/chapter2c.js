@@ -276,7 +276,8 @@ export async function drones(story, fx) {
   world.scene.add(scan);
   const d0 = ds[1];
   { const toD = d0.pos.clone().sub(bp).setY(0).normalize(), sd = V(-toD.z, 0, toD.x);
-    d.cut(bp.clone().addScaledVector(sd, 6).addScaledVector(toD, 2.5).setY(bp.y + 2.2), bp.clone().addScaledVector(toD, 4).setY(bp.y + 1.8), 46); }
+    const D = Math.hypot(d0.pos.x - bp.x, d0.pos.z - bp.z), mid = bp.clone().addScaledVector(toD, D * 0.45); // side on, with Ben and the drone both well inside the frame
+    d.cut(mid.clone().addScaledVector(sd, D * 0.95 + 1.5).setY(bp.y + 1.7), mid.clone().setY(bp.y + 1.9), 46, { clear: 4.5 }); }
   audio.beep(520, 0.4, 0.06, 'sawtooth');
   await d.tween(1.6, (k) => {
     const tgt = V(bp.x + Math.sin(k * 9) * 0.6 * (1 - k), bp.y + 0.2 + k * 0.8, bp.z);

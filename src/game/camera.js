@@ -55,7 +55,8 @@ export class CameraRig {
     const d = this.targetDist;
     const dir = _d.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch));
     // collision: march toward desired position, stop above terrain and before blockers
-    let want = d; const near = this._near(d);
+    let want = d; const near = this._near(d), cars = this.moving ? this.moving(this.smoothTarget.x + dir.x * d * .5, this.smoothTarget.z + dir.z * d * .5, d * .5 + .5) : NONE;
+    const tall = cars.length ? cars.filter((b) => b.top - (b.base || 0) > 1.9) : NONE; // buses and vans: stay in front of them
     for (let i = 1; i <= 12; i++) {
       const k = (i / 12) * d;
       const px = this.smoothTarget.x + dir.x * k, pz = this.smoothTarget.z + dir.z * k, py = this.smoothTarget.y + dir.y * k;
@@ -67,6 +68,7 @@ export class CameraRig {
         const dx = px - b.x, dz = pz - b.z;
         if (Math.abs(dx * b.ux + dz * b.uz) < b.hx + 0.12 && Math.abs(-dx * b.uz + dz * b.ux) < b.hz + 0.12) { hit = true; break; }
       }
+      if (!hit) for (const b of tall) if (py < b.top + .1 && within(b, px, pz, .2)) { hit = true; break; }
       if (hit) { want = Math.max(0.8, k - d / 12 - 0.1); break; }
     }
     this.dist = want < this.dist ? damp(this.dist, want, 20, dt) : damp(this.dist, want, 3, dt);
@@ -74,6 +76,8 @@ export class CameraRig {
     // shoulder offset to the right
     const right = _r.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     this._side = damp(this._side, this.side, 5, dt); const off = this._side * Math.min(1, this.dist / 3); cam.position.addScaledVector(right, off);
+    let up = 0; for (const b of cars) if (!tall.includes(b) && cam.position.y > (b.base || 0) - .5 && cam.position.y < b.top + .5 && within(b, cam.position.x, cam.position.z, .35)) up = Math.max(up, b.top + .55 - cam.position.y); // over the roof of a car that stops behind the hero, never inside it
+    this._up = damp(this._up || 0, up, up > (this._up || 0) ? 11 : 2.5, dt); if (this._up > .004) cam.position.y += this._up;
     const minY = this._floor(cam.position.x, cam.position.z, cam.position.y) + 0.25;
     if (cam.position.y < minY) cam.position.y = minY;
     cam.position.add(shake);
@@ -97,4 +101,5 @@ export class CameraRig {
   forward(out = new THREE.Vector3()) { return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
   right(out = new THREE.Vector3()) { return out.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw)).negate(); }
 }
+const NONE = [], within = (b, x, z, m) => { const dx = x - b.x, dz = z - b.z; return Math.abs(dx * b.ux + dz * b.uz) < b.hx + m && Math.abs(-dx * b.uz + dz * b.ux) < b.hz + m; };
 const _s = new THREE.Vector3(), _d = new THREE.Vector3(), _r = new THREE.Vector3(), _l = new THREE.Vector3();

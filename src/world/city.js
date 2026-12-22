@@ -104,15 +104,26 @@ export class City {
     t.scorch = () => {};
     this._list = world.colliders.splice(0); world.colliders.push(...this.colliders);
     const C = world.collision; C.stepUp = 0.36; C.flatTops = true; C.moving = (x, z, r) => this.map.carBoxes(x, z, r); C.gives = (c) => !!this.map.phys?.gives(c);
-    this._blk = rig.blockers; rig.blockers = this.blockers; rig.waterAt = (x, z) => this.waterAt(x, z);
+    this._blk = rig.blockers; rig.blockers = this.blockers; rig.waterAt = (x, z) => this.waterAt(x, z); rig.moving = (x, z, r) => (this.place === 'street' ? this.map.carBoxes(x, z, r) : []);
     world.noValley = true; world.city = this;
     this._sun = world.sky.uniforms.uSunDir.value.clone(); this._env0 = scene.environment;
     for (const l of [world.fireLight, world.porchLight, world.lanternLight]) { l.intensity = 0; l.visible = false; } // an off light still renders its shadow map unless hidden
     for (const f of world.fires) f.intensity = 0; // the campfire and the forest fires go out (the city adds its own)
     this.map.shadowR = world.moon.shadow.mapSize.x >= 2048 ? 45 : 36; world.shadowRange(this.map.shadowR, 120);
     this.lightCast();
+    this._release();
     this.map.enter(this.time || 'day'); this.setPlace('street', true);
     this.traffic.setMode('flow'); this.crowd = this.map.startCrowd(C); if (this.crowd) { this.crowd.fx = this.fx; this.crowd.clear(); }
+  }
+
+  /** The story never goes back from the city to the forest, so everything only the forest needs is given back: textures and
+   *  buffers on the graphics card, and the decoded pictures. That's a good part of a tablet's memory. */
+  _release() {
+    const g = this.g, hid = new Set(this.hidden), keep = new Set(), T = new Set(), Q = new Set(), each = (o, f) => { for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k]?.isTexture) f(m[k]); if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k]?.value; if (v?.isTexture) f(v); } } if (o.geometry) f(o.geometry); };
+    const put = (x) => (x.isTexture ? T : Q).add(x), walk = (o, h) => { h ||= hid.has(o); each(o, h ? put : (x) => { keep.add(x); if (x.source) keep.add(x.source); }); for (const c of o.children) walk(c, h); };
+    walk(g.scene, false); for (const c of [...Object.values(g.player.forms), g.gwen, g.max, ...(g.extra || []), g.omnitrix && { root: g.omnitrix.group }]) if (c?.root) walk(c.root, false); if (g.scene.environment) keep.add(g.scene.environment); if (this._env0) keep.add(this._env0);
+    let mb = 0; for (const t of T) { if (keep.has(t) || keep.has(t.source) || t.isRenderTargetTexture) continue; const im = t.source?.data; if (im?.width) mb += im.width * im.height * 4 * 1.33 / 1048576; t.dispose(); if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) { im.close(); t.source.data = null; } }
+    let n = 0; for (const q of Q) if (!keep.has(q)) { q.dispose(); n++; } this.released = { mb: Math.round(mb), geometries: n };
   }
 
   /** Characters take the city's baked sun and sky light too. */
@@ -128,7 +139,7 @@ export class City {
     this.group.visible = this.map.group.visible = false; for (const o of this.hidden) o.visible = true;
     t.heightAt = this._h; t.splatAt = this._s; t.scorch = this._sc;
     this.people(null); world.colliders.length = 0; world.colliders.push(...this._list); C.stepUp = 0; C.flatTops = false; C.moving = null; C.gives = null; this.tidy(); this.live = false;
-    rig.blockers = this._blk; rig.waterAt = null; world.noValley = false; world.city = null; this._quiet();
+    rig.blockers = this._blk; rig.waterAt = null; rig.moving = null; world.noValley = false; world.city = null; this._quiet();
     world.sky.uniforms.uSunDir.value.copy(this._sun); world.sky.uniforms.uClear.value = 0; world.sky.uniforms.uDusk.value = 0; scene.environment = this._env0; this.map.shade.enable(false);
     for (const l of [world.fireLight, world.porchLight, world.lanternLight]) l.visible = true;
     world.shadowRange(28, 70); this.g.setScene(null); this.g.look = null;

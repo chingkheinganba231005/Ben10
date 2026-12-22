@@ -22,9 +22,9 @@ const keyId = (e) => e.code || ('k' + (e.keyCode || (e.key || '').toLowerCase())
 const PADMAP = { 0: 'jump', 1: 'back', 2: 'interact', 3: 'omni', 5: 'attack', 7: 'attack', 10: 'sprint', 9: 'skip', 8: 'skip' };
 
 export const ACTION_GLYPHS = {
-  kb: { interact: 'E', omni: 'F', attack: 'Click', jump: 'Space', advance: 'Enter', skip: 'Esc' },
-  pad: { interact: 'X', omni: 'Y', attack: 'RT', jump: 'A', advance: 'A', skip: 'Start' },
-  touch: { interact: 'Tap', omni: 'Dial', attack: 'Tap', jump: 'Jump button', advance: 'Tap', skip: 'Skip button' },
+  kb: { interact: 'E', omni: 'F', attack: 'Click', jump: 'Space', advance: 'Enter', skip: 'Esc', sprint: 'Shift' },
+  pad: { interact: 'X', omni: 'Y', attack: 'RT', jump: 'A', advance: 'A', skip: 'Start', sprint: 'Left stick' },
+  touch: { interact: 'Tap', omni: 'Dial', attack: 'Tap', jump: 'Jump button', advance: 'Tap', skip: 'Skip button', sprint: 'Sprint button' },
 };
 
 export class Input {
