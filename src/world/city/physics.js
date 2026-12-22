@@ -6,8 +6,8 @@ import { BLOCKS, CITY_Z, CURB, QUAY_X, QUAY_Z, WEST_X, NORTH_Z, SW_Z, YARD_X, WA
 import { SIZE } from './treekinds.js';
 
 const NEAR = 46, FAR = 62, G = 13;
-const STATIC = 1, LIGHT = 2, CAR = 4, PLAYER = 8, HEAVY = 16, grp = (m, f) => (m << 16) | f;
-const ANY = STATIC | LIGHT | CAR | HEAVY, GR = { static: grp(STATIC, 0xffff), light: grp(LIGHT, ANY | PLAYER), heavy: grp(HEAVY, ANY), car: grp(CAR, ANY), player: grp(PLAYER, LIGHT) };
+const STATIC = 1, LIGHT = 2, CAR = 4, PLAYER = 8, HEAVY = 16, PEOPLE = 32, grp = (m, f) => (m << 16) | f;
+const ANY = STATIC | LIGHT | CAR | HEAVY | PEOPLE, GR = { doll: grp(PEOPLE, STATIC | LIGHT | CAR | HEAVY | PLAYER), static: grp(STATIC, 0xffff), light: grp(LIGHT, ANY | PLAYER), heavy: grp(HEAVY, ANY), car: grp(CAR, ANY), player: grp(PLAYER, LIGHT | PEOPLE) };
 /** Bolted to the ground: the blow (N·s) it takes to tear them loose. */
 const BOLTED = { lamp: 2500, lampPark: 1400, signal: 4600, flag: 3400, hoop: 4200, hydrant: 1700, mailbox: 850, meter: 330, bollard: 1700, sign: 210, stop: 260, fence: 300, fenceIron: 800, fenceWood: 420, rack: 380, cabinet: 1800, pump: 2100, planterBox: 1200 };
 /** Parts that stick out, so a fallen lamp or signal rests on its arm: [x, y, z, hx, hy, hz]. */
@@ -22,7 +22,7 @@ const x0 = (p) => p._px ?? 0, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), 
 
 export class CityPhysics {
   constructor(map, collision) {
-    this.map = map; this.col = collision; this.act = new Set(); this.cars = new Set(); this.loose = new Set(); this.trees = []; this.acc = 0; this.shove = 16; this.form = 'ben'; this.obstacles = []; this.jets = []; this.later = []; this.t = 0; this.capOff = true; this.hitAt = new WeakMap(); this.people = null;
+    this.map = map; this.col = collision; this.act = new Set(); this.cars = new Set(); this.loose = new Set(); this.trees = []; this.acc = 0; this.shove = 16; this.form = 'ben'; this.obstacles = []; this.jets = []; this.later = []; this.t = 0; this.capOff = true; this.hitAt = new WeakMap(); this.people = null; this.dolls = new Set(); this.dollGroup = GR.doll;
     this.fx = { hit: none, break: none, explode: none, burn: none, smoke: none, wall: none, jet: none, splash: none, sparks: none, crash: none };
   }
   async load() {
@@ -187,7 +187,7 @@ export class CityPhysics {
     // the player's own solid: put away while they are flying past or not in play (never moved there in one step: that would count as speed)
     const hide = player.speed > 9 || !player.on; if (hide) { if (!this.capOff) { this.capC.setEnabled(false); this.capOff = true; } } else { const at = { x, y: player.pos.y + .02, z }; if (this.capOff || Math.hypot(x - this._px, z - this._pz) > 1) { this.capB.setTranslation(at, false); this.capB.setNextKinematicTranslation(at); if (this.capOff) { this.capC.setEnabled(true); this.capOff = false; } } else this.capB.setNextKinematicTranslation(at); } this._px = x; this._pz = z;
     if (player.on) { for (const o of this.act) if (!o.dyn && !o.bolted && o.D.kg <= this.shove && Math.abs((o.px ?? o.x) - x) < 2.2 && Math.abs((o.pz ?? o.z) - z) < 2.2) this._wake(o); if (player.speed > 2.6) this._bump(player, x, z); }
-    this.acc = Math.min(this.acc + dt, .05); let n = 0; while (this.acc >= 1 / 60 && n++ < 3) { this.acc -= 1 / 60; this.world.step(this.ev); this._events(); } if (n) this._sync();
+    this.acc = Math.min(this.acc + dt, .05); let n = 0; while (this.acc >= 1 / 60 && n++ < 3) { this.acc -= 1 / 60; for (const d of this.dolls) d.step(); this.world.step(this.ev); this._events(); } if (n) this._sync();
     this._carLife(dt); for (let i = this.jets.length - 1; i >= 0; i--) { const j = this.jets[i]; j.t -= dt; this.fx.jet(this._W(j.x, j.y, j.z), Math.min(1, j.t / 4)); if (j.t <= 0) this.jets.splice(i, 1); }
   }
   /** Running into things. */
