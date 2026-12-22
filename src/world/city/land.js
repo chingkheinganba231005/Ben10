@@ -17,6 +17,8 @@ export const PATHS = [
   [1.9, [[0, 257], [0, 274], [-10, 292]]], [1.9, [[104, 257], [102, 282], [82, 306], [50, 322], [23, 336]]], [1.9, [[82, 306], [120, 332], [168, 338], [204, 318], [214, 288], [206, 257]]],
   [1.7, [[-134, 366], [-176, 372], [-220, 350], [-240, 312], [-222, 280], [-204, 257]]], [1.5, [[-240, 312], [-272, 300], [-296, 270]]],
 ];
+/** Along the paths: a lamp and a bench at each of these. The bandstand stands on the lawn before the lake. */
+export const PARK_SEATS = [[-106, 270], [-118, 296], [-133, 322], [-137, 352], [-120, 392], [-84, 407], [-40, 409], [-2, 394], [21, 362], [22, 330], [0, 298], [-32, 284], [-70, 280], [100, 276], [86, 300], [56, 318], [108, 324], [150, 337], [196, 324], [213, 296]], BANDSTAND = { x: -62, z: 296, r: 4.6 };
 const pathDist = (x, z) => { let d = 1e9; for (const [w, P] of PATHS) for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1); d = Math.min(d, Math.hypot(x - ax - ux * t, z - az - uz * t) - w); } return d; };
 
 const coastE = (z) => { const t = z - 264; return t <= 0 ? QUAY_X : QUAY_X + 24 * sm(0, 70, t) + 26 * Math.sin(t / 85) * sm(20, 120, t) + 9 * valueNoise(z * .03, 3) * sm(0, 60, t) + 1000 * sm(430, 1500, t); };
@@ -122,6 +124,8 @@ export class Land {
     return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
   update(t) { WU.uTime.value = t; }
+  /** What the water mirrors at a flat angle: the trees round the lake, the hills across the bay. */
+  setSun(T) { const [s, k] = T.tree, f = T.fog; WU.uShoreL.value.setRGB(...[.05, .075, .035].map((c, i) => c * (k[i] * 1.1 + s[i] * .5))); WU.uShoreS.value.setRGB(f.r * .52, f.g * .52, f.b * .50); }
 
   _paths(tex) { // ribbons of fine gravel laid on the lawn
     const P = [], N = [], UV = [], E = [], I = []; let v = 0;
@@ -166,7 +170,9 @@ export class Land {
     for (let a = -2.35; a < .85; a += .0125 * K) for (let r = 960; r < 1500; r += 34 * K) { const b = a + (R() - .5) * .02, q = r + (R() - .5) * 30, x = Math.cos(b) * q, z = Math.sin(b) * q - 130, h = landHeight(x, z, rec); if (!rec.far || h < 3 || h > 170 || R() < .32 || (Math.abs(z - BRIDGE.z) < 24 && x < 1200)) continue; put(x, z, [2, 3, 2, 5], 1.7, 2.7, 1); }
     // the park: loose groups and single trees on the lawns, none on paths or in the lake
     const clear = (x, z, d) => pathDist(x, z) > d && Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) > 1.16; this.pathDist = pathDist;
-    for (let k = 0; k < 190; k++) { const x = lerp(-306, 236, R()), z = NORTH_Z + 9 + R() * 172; landHeight(x, z, rec); if (rec.L < 22 || !clear(x, z, 2.6)) continue; if (fbm(x * .02 + 40, z * .02, 2) < -.06 && R() < .85) continue; if (this._pt?.some((p) => Math.hypot(p[0] - x, p[1] - z) < 6.5)) continue; (this._pt ||= []).push([x, z]); put(x, z, [2, 3, 0, 1, 2, 3, 1], .85, 1.2, .1); }
+    const T = this._pt ||= [], far = (x, z, d) => !T.some((p) => Math.hypot(p[0] - x, p[1] - z) < d) && Math.hypot(x - BANDSTAND.x, z - BANDSTAND.z) > 9 && !PARK_SEATS.some(([a, b]) => Math.hypot(a + 2.9 - x, b - z) < 1.8 || Math.hypot(a - x, b - z) < 4.6);
+    PATHS.forEach(([hw, pts], n) => { const c = new THREE.CatmullRomCurve3(pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'), L = c.getLength(), p = new THREE.Vector3(), t = new THREE.Vector3(); for (let s = 7; s < L - 4; s += 11.5) { c.getPointAt(s / L, p); c.getTangentAt(s / L, t); for (const e of [-1, 1]) { const x = p.x - t.z * e * (hw + 2.5), z = p.z + t.x * e * (hw + 2.5); if (z < NORTH_Z + 7 || !clear(x, z, 1.9) || !far(x, z, 7.5) || R() < .1) continue; T.push([x, z]); put(x, z, n % 2 ? [0] : [1], .9, 1.08, .08); } } }); // the paths are avenues
+    for (let k = 0; k < 420; k++) { const x = lerp(-306, 236, R()), z = NORTH_Z + 9 + R() * 172; landHeight(x, z, rec); if (rec.L < 22 || !clear(x, z, 3.2) || Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.36) continue; const g = fbm(x * .024 + 40, z * .024, 2); if (g < .02 && R() < .8) continue; if (!far(x, z, g > .16 ? 5.6 : 8.5)) continue; T.push([x, z]); put(x, z, g > .16 ? [2, 3, 2, 3, 4] : [2, 3, 0, 1, 2, 3, 1], .85, 1.2, .1); if (R() < .22) put(x + 2.4 + R() * 2, z + (R() - .5) * 4, [7], .5, .9, .05); }
     for (let k = 0; k < 70; k++) { const a = R() * 6.283, e = 1.12 + R() * .3, x = LAKE.x + Math.cos(a) * LAKE.rx * e, z = LAKE.z + Math.sin(a) * LAKE.rz * e; if (pathDist(x, z) > 1) put(x, z, [7], .55, 1.05, .05); }
   }
   slope(x, z) { const e = 5; return Math.hypot(this.heightAt(x + e, z) - this.heightAt(x - e, z), this.heightAt(x, z + e) - this.heightAt(x, z - e)) / (2 * e); }
@@ -198,7 +204,7 @@ function landMaterial(tex) {
 }
 
 // ------------------------------------------------------------------ water
-const WU = { uTime: { value: 0 }, tWave: { value: null } };
+const WU = { uTime: { value: 0 }, tWave: { value: null }, uShoreL: { value: new THREE.Color(.04, .06, .03) }, uShoreS: { value: new THREE.Color(.2, .28, .36) } };
 function waves(n = 256) { // tiling ripple normals from sums of sines in random directions
   const R = rng(9), h = new Float32Array(n * n), W = []; for (let i = 0; i < 46; i++) { const k = 2 + Math.floor(R() ** 1.7 * 26), a = R() * 6.283, kx = Math.round(Math.cos(a) * k), ky = Math.round(Math.sin(a) * k); if (kx || ky) W.push([kx, ky, R() * 6.283, 1 / Math.pow(Math.hypot(kx, ky), 1.12)]); }
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let s = 0; for (const [kx, ky, p, a] of W) { const v = Math.sin((kx * x + ky * y) / n * 6.28318 + p); s += a * (1 - Math.abs(v)) * 1.3; } h[y * n + x] = s; }
@@ -209,7 +215,7 @@ function waterMaterial() {
   WU.tWave.value ||= waves(); const m = new THREE.MeshStandardMaterial({ roughness: .1, metalness: 0, transparent: true, envMapIntensity: 1 });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, WU); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 dep; varying vec2 vDep; varying vec3 vWW;').replace('#include <project_vertex>', '#include <project_vertex>\nvDep = dep; vWW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tWave; uniform float uTime; varying vec2 vDep; varying vec3 vWW; vec3 wvN; float wvF;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tWave; uniform float uTime; uniform vec3 uShoreL, uShoreS; varying vec2 vDep; varying vec3 vWW; vec3 wvN; float wvF;')
       .replace('#include <map_fragment>', `
         float wd = length(vViewPosition), sea = vDep.y, tt = uTime; vec2 p = vWW.xz; if (vDep.x < 0.0) discard;
         vec3 a = texture2D(tWave, p * 0.055 + vec2(0.012, 0.017) * tt).xyz, b = texture2D(tWave, p * 0.021 + vec2(-0.011, 0.007) * tt + 0.3).xyz, c = texture2D(tWave, p * 0.0061 + vec2(0.0022, -0.0031) * tt).xyz;
@@ -217,7 +223,9 @@ function waterMaterial() {
         float dp = vDep.x + (b.z - 0.5) * 0.25 * sea, sh1 = exp(-max(dp, 0.0) * 0.55); vec3 deep = mix(vec3(0.030, 0.060, 0.045), vec3(0.008, 0.050, 0.070), sea), shal = mix(vec3(0.10, 0.13, 0.08), vec3(0.075, 0.20, 0.19), sea);
         float edge = dp + 0.10 * sin(tt * 0.9 + vWW.x * 0.35 + vWW.z * 0.27) - 0.16; wvF = sea * smoothstep(0.55, 0.0, edge) * smoothstep(0.22, 0.62, a.z + b.z * 0.6 - 0.25); wvF += sea * smoothstep(0.86, 1.0, c.z) * smoothstep(0.62, 0.9, a.z) * 0.35 * (1.0 - smoothstep(200.0, 700.0, wd));
         diffuseColor.rgb = mix(mix(deep, shal, sh1), vec3(0.85), clamp(wvF, 0.0, 1.0)); diffuseColor.a = clamp(1.0 - 0.75 * exp(-max(vDep.x, 0.0) * 1.5) + wvF, 0.0, 1.0) * smoothstep(0.0, 0.06, vDep.x);`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.09, 0.30, smoothstep(40.0, 900.0, wd)) + wvF * 0.6;').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wvN, 0.0)).xyz);');
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.09, 0.30, smoothstep(40.0, 900.0, wd)) + wvF * 0.6;').replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wvN, 0.0)).xyz);')
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        { vec3 mr = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix); float lift = c.z * 0.03, sh = 1.0 - smoothstep(mix(0.10, 0.025, sea) + lift, mix(0.24, 0.10, sea) + lift, mr.y); radiance = mix(radiance, mix(uShoreL, uShoreS, sea), sh * mix(0.88, 0.62, sea)); }`);
   };
   m.customProgramCacheKey = () => 'cityWater'; return cityLit(m);
 }

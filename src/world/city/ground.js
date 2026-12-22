@@ -1,7 +1,7 @@
 // Streets and blocks: asphalt with painted markings, raised blocks with rounded kerbs, pavements, and whatever each
 // block's inside is made of (paving, lawn, yard). Three meshes for the whole city.
 import * as THREE from 'three';
-import { CURB, CORNER, NODES, SEGS, BLOCKS, AVES, STS, STUBS, QUAY_X, QUAY_Z, WEST_X, NORTH_Z, SW_Z, YARD_X, WATER_Y } from './plan.js';
+import { CURB, CORNER, NODES, SEGS, BLOCKS, AVES, STS, STUBS, QUAY_X, QUAY_Z, WEST_X, NORTH_Z, SW_Z, YARD_X, WATER_Y, FAIR_X } from './plan.js';
 import { PERTURB } from './texarray.js';
 import { cityLit } from './shade.js';
 
@@ -222,7 +222,8 @@ export function buildGround(tex, zones = {}, footprints = []) {
   const bx = bay.x + bay.hw, nz = park.z + park.hw, sz = har.z - har.hw, wx = ridge.x - ridge.hw;
   const [tun, br] = STUBS, side = (x0, x1, z, up) => (up ? arr.wall(x1, z, x0, z, -0.03, CURB, G.concrete, KERBSIDE) : arr.wall(x0, z, x1, z, -0.03, CURB, G.concrete, KERBSIDE)); // kerbs along a stub
   edge(bx, sz, QUAY_X, br.z - br.hw, 'w', 4, G.paving, [.98, .97, .95]); edge(bx, br.z + br.hw, QUAY_X, nz, 'w', 4, G.paving, [.98, .97, .95]); side(bx, QUAY_X, br.z - br.hw, true); side(bx, QUAY_X, br.z + br.hw, false); // promenade
-  edge(YARD_X, QUAY_Z, QUAY_X, sz, 'n', 4, G.concrete, [.70, .70, .69]);  // harbour yard
+  edge(YARD_X, QUAY_Z, FAIR_X, sz, 'n', 4, G.concrete, [.70, .70, .69]);  // harbour yard
+  edge(FAIR_X, QUAY_Z, QUAY_X, sz, 'n', 4, -1); for (let x = FAIR_X; x < QUAY_X - .1; x += 8) { const e = Math.min(QUAY_X, x + 8); arr.rect(x, QUAY_Z, x + .5, sz - 4, CURB, G.granite, [.82, .81, .78]); for (let z = QUAY_Z; z < sz - 4.1; z += 8) { const f = Math.min(sz - 4, z + 8); arr.rect(x + .5, z, e, z + .5, CURB, G.granite, [.82, .81, .78]); arr.rect(x + .5, z + .5, e, f, CURB, G.brick, [.96, .90, .85]); } } // the fairground at the point
   edge(wx - 4, fou.z - fou.hw, wx, tun.z - tun.hw, 'e', 4, -1); edge(wx - 4, tun.z + tun.hw, wx, nz, 'e', 4, -1); side(wx - 4, wx, tun.z - tun.hw, true); side(wx - 4, wx, tun.z + tun.hw, false); // west verge
   edge(wx - 4, nz, QUAY_X, nz + 4, 's', 4, -1);                           // north verge (the park begins behind it)
   edge(wx, fou.z - fou.hw - 4, alder.x - alder.hw, fou.z - fou.hw, 'n', 4, -1); // foundry street's south side

@@ -14,6 +14,8 @@ import { CityPhysics } from './physics.js';
 import { PropField } from './props.js';
 import { Dress } from './dress.js';
 import { Landmarks, MUSEUM } from './landmarks.js';
+import { Fair, WHEEL } from './fair.js';
+import { Lawn } from './lawn.js';
 import { CarFleet } from './cars.js';
 import { CityTraffic } from './traffic.js';
 import { arrayMaterial } from './ground.js';
@@ -63,11 +65,13 @@ export class CityMap {
     await this.trees.build(street.scene, tex.trees, CITY_Z); this.group.add(this.trees.group);
     this.props.build(this.buildings.facadeMat); this.group.add(this.props.mesh);
     this.marks = new Landmarks(this.buildings.facadeMat, { gas: D.gas0, site: D.site0 }).build(); this.group.add(this.marks.group); this.colliders.push(...this.marks.colliders); this.blockers.push(...this.marks.blockers);
+    this.fair = new Fair(this.buildings.facadeMat, (x, z) => this.land.heightAt(x, z)).build(); this.group.add(this.fair.group); this.colliders.push(...this.fair.colliders); this.blockers.push(...this.fair.blockers);
     { const m = this.buildings.footprints.find((f) => f.it.set === 'Downtown_Mall_1' && f.it.block === 'linden-south'); this.signs.build(this.buildings, this.marks, { mart: m && { x: m.x1 + .12, y: 7.5, z: m.cz, ux: 0, uz: -1, W: 14 } }); this.group.add(this.signs.group); }
     this.boats.build(this.buildings.facadeMat); this.group.add(this.boats.group); this.colliders.push(...this.boats.colliders); this.blockers.push(...this.boats.blockers);
     this.group.add(fleet.group); this.traffic = new CityTraffic(fleet, { dress: D, footprints: this.buildings.footprints, moving: lo ? 30 : 56, parked: lo ? 80 : 160 }); this.group.add(this.traffic.lamps);
     for (const f of this.buildings.footprints) { const c = { x: f.cx, z: f.cz + CITY_Z, ux: 1, uz: 0, hx: f.hx, hz: f.hz, top: f.h + CURB }; this.colliders.push(c); this.blockers.push({ ...c, h: f.h + CURB }); }
     this.colliders.push(...this.props.colliders); this._solids();
+    this.lawn = new Lawn(tex, this.land, this.zones, this.buildings.footprints, lo ? { count: 3600, patch: 19 } : { count: 11000, patch: 30 }); this.group.add(this.lawn.mesh);
     this.group.visible = false; this.scene.add(this.group); this.group.updateMatrixWorld(true);
     this.shade = new CityShade(this.renderer, { x0: -345, x1: 265, z0: CITY_Z - 545, z1: CITY_Z + 430 }, { size: 2048, sm: this.quality < 1 ? 2048 : 3072 });
     return this;
@@ -88,14 +92,14 @@ export class CityMap {
     if (this._lit === time) return; this._lit = time; const T = TIMES[time]; this.sunDir.copy(T.sun); this.fog.color.copy(T.fog); this.fog.density = T.fogD;
     treeLight.uSunDir.value.copy(T.sun); treeLight.uSunCol.value.setRGB(...T.tree[0]); treeLight.uSkyCol.value.setRGB(...T.tree[1]); treeLight.uGndCol.value.setRGB(...T.tree[2]);
     this.land.setSun?.(T); this.marks.setSun?.(T); this.signs?.glow((T.dusk || 0) * .45); this.relight();
-    glassUniforms.uLit.value = T.lamps ? .5 : .12; glassUniforms.uRoomGain.value = T.lamps ? 1.45 : 1; glassUniforms.uDayIn.value = T.lamps ? .3 : 1; this.fleet.dusk = T.lamps > 0; this.lamps?.set(T.lamps);
+    glassUniforms.uLit.value = T.lamps ? .5 : .12; glassUniforms.uRoomGain.value = T.lamps ? 1.45 : 1; glassUniforms.uDayIn.value = T.lamps ? .3 : 1; this.fleet.dusk = T.lamps > 0; this.lamps?.set(T.lamps); this.fair.lights(T.lamps);
   }
   /** Sky light for the whole city, taken from the sky dome itself. */
   dayEnv(time = 'day') {
     this._envs ||= {}; if (this._envs[time]) return this._envs[time]; const s = this.sky, u = s.uniforms, T = TIMES[time], sc = new THREE.Scene(), dome = new THREE.Mesh(s.mesh.geometry, s.mesh.material), was = [u.uDay.value, u.uClear.value, u.uDusk.value], sd = u.uSunDir.value.clone(); dome.frustumCulled = false; dome.scale.setScalar(0.5); sc.add(dome);
     u.uDay.value = 1; u.uClear.value = 1; u.uGrey.value = .62; u.uDusk.value = T.dusk; u.uSunDir.value.copy(T.sun); const pm = new THREE.PMREMGenerator(this.renderer); this._envs[time] = pm.fromScene(sc, 0.02, 0.1, 1000).texture; pm.dispose(); [u.uDay.value, u.uClear.value, u.uDusk.value] = was; u.uGrey.value = 0; u.uSunDir.value.copy(sd); return this._envs[time];
   }
-  relight() { this._casters ||= this.trees.casters(); this._casters.matrixWorld.identity(); this.shade.bake([...this.buildings.batches, ...this.marks.casters], [this._casters], this.sunDir); if (!this.lamps) { this.lamps = new Lamps(this.props, this.shade); this.group.add(this.lamps.mesh); } this.lamps.bake(); }
+  relight() { this._casters ||= this.trees.casters(); this._casters.matrixWorld.identity(); this.shade.bake([...this.buildings.batches, ...this.marks.casters, ...this.fair.casters], [this._casters], this.sunDir); if (!this.lamps) { this.lamps = new Lamps(this.props, this.shade); this.group.add(this.lamps.mesh); } this.lamps.bake(); }
   /** Tree trunks, and the front steps of the town houses: stairs to walk up with a railing on each side. */
   _solids() {
     for (const t of this.trees.list) { const r = TRUNK[t.k] * t.s; if (r < .05 || Math.abs(t.x) > 720 || t.z < -640 || t.z > 760) continue; t.col = { x: t.x, z: t.z + CITY_Z, r, top: t.y + (t.k < 2 ? 3 : 4), tree: t }; this.colliders.push(t.col); }
@@ -147,6 +151,6 @@ export class CityMap {
     this.buildings.update(camera.position.x, camera.position.z - CITY_Z);
     this.trees.update(t, focus.x, focus.z - CITY_Z, camera, this.sunDir, this.shadowR); this.props.update(focus.x, focus.z - CITY_Z); this.land.update(t); this.marks.update(t); this.boats.update(dt, t, camera.position.x, camera.position.z - CITY_Z);
     _f.set(focus.x, 0, focus.z - CITY_Z); _c.set(camera.position.x, camera.position.y, camera.position.z - CITY_Z); this.traffic.update(dt, _f, _c); this.fleet.update(_c.x, _c.z, t);
-    this.shade.focus(focus, this.shadowR * .75, this.shadowR * 1.02); this.lamps?.update();
+    this.lawn.update(dt, t, focus.x, focus.y, focus.z - CITY_Z); this.fair.update(t, Math.hypot(_c.x - WHEEL.x, _c.z - WHEEL.z) < 620, this.renderer.domElement.height); this.shade.focus(focus, this.shadowR * .75, this.shadowR * 1.02); this.lamps?.update();
   }
 }

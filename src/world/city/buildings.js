@@ -79,6 +79,8 @@ export function layBuildings(sizes) {
   const F = sizes.Downtown_Flatiron_1; out.push({ set: 'Downtown_Flatiron_1', x: 0, z: -205, w: F.x, d: F.z, rot: 0, block: 'linden-flatiron', side: 'n' });
   const nb = block('linden-flatiron'), zn = nb.z1 - nb.wz1, M = sizes.Downtown_ModernOffice_1_B, A = sizes.Downtown_ArtDeco_1;
   out.push({ set: 'Downtown_ModernOffice_1_B', x: -46, z: zn - .6, w: M.x, d: M.z, rot: 0, block: nb.id, side: 'n' }, { set: 'Downtown_ArtDeco_1', x: 43, z: zn - .6, w: A.x, d: A.z, rot: 0, block: nb.id, side: 'n' });
+  // transit sheds on the quay, their loading doors towards Harbour Street
+  for (const [x, w, d] of [[-62, 34, 19], [-22, 34, 21], [17, 30, 19]]) out.push({ style: 'shed', x, z: -467.5, w, d, floors: 1, rot: 0, block: 'quay', side: 'n' });
   return out;
 }
 

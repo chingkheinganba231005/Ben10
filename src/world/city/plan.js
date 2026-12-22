@@ -35,6 +35,7 @@ export const QUAY_X = 234;       // east edge of the promenade (the sea wall)
 export const QUAY_Z = -530;      // south edge of the harbour yard
 export const WEST_X = -313.5, NORTH_Z = 259.5, SW_Z = -367.5, YARD_X = -214.5;
 export const WATER_Y = -1.7;
+export const FAIR_X = 138;       // east of here the quay is a fairground
 export const inCity = (x, z) => (x > WEST_X && x < QUAY_X && z > SW_Z && z < NORTH_Z) || (x > YARD_X && x < QUAY_X && z >= QUAY_Z && z <= SW_Z);
 
 /** Short roads leading out of the grid: into the western tunnel, and across the promenade onto the bridge. */

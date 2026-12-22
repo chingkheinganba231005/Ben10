@@ -11,7 +11,7 @@ export const SQUARE = { x: -154, z: -17, r: 9.7 };
 export class Walks {
   /** ground: the city map (for steps), collision: whatever stands in the way. */
   constructor(map, collision) {
-    this.map = map; this.col = collision; this.nodes = []; this.links = []; this.cells = new Map(); this._streets(); this._promenade(); this._square(); this._plaza(); this._park();
+    this.map = map; this.col = collision; this.nodes = []; this.links = []; this.cells = new Map(); this._streets(); this._promenade(); this._fair(); this._square(); this._plaza(); this._park();
     for (const l of this.links) { const x0 = Math.min(l.x0, l.x1) - 2, x1 = Math.max(l.x0, l.x1) + 2, z0 = Math.min(l.z0, l.z1) - 2, z1 = Math.max(l.z0, l.z1) + 2; for (let i = Math.floor(x0 / CELL); i <= x1 / CELL; i++) for (let j = Math.floor(z0 / CELL); j <= z1 / CELL; j++) { const k = i * 4096 + j; (this.cells.get(k) || this.cells.set(k, []).get(k)).push(l); } }
   }
   _node(x, z) { const n = { x, z, links: [] }; this.nodes.push(n); return n; }
@@ -33,6 +33,10 @@ export class Walks {
   _promenade() { // two walks between the rows of trees along the water, joined to every street that ends there
     const bay = NODES.filter((n) => n.a.id === 'bay').sort((p, q) => p.z - q.z); let last = null;
     for (const n of bay) for (const s of n.s.id === 'maple' ? [-1, 1] : [1]) { const c = this.corner[n.i]['1|' + s], P = [this._node(222.4, c.z), this._node(229.2, c.z)], o = { lo: -1.6, hi: 1.6, pa: -.6, pb: .6, w: 1.2 }; this._link(c, P[0], { ...o, w: .5 }); this._link(P[0], P[1], { ...o, w: .5 }); if (last && !(n.s.id === 'maple' && s === 1)) for (const k of [0, 1]) this._link(last[k], P[k], o); last = P; }
+  }
+  _fair() { // round the rides at the point, joined to the promenade and to Harbour Street
+    const N = [[226, -474], [220, -491], [218, -514], [196, -519], [170, -518], [147, -505], [143.5, -474], [163, -471.5], [190, -480], [206, -472.5]].map(([x, z]) => this._node(x, z)), o = { lo: -1.7, hi: 1.7, pa: -.6, pb: .6, w: 1.5, kind: 'plaza' }; for (let i = 0; i < N.length; i++) this._link(N[i], N[(i + 1) % N.length], o); this._link(N[1], N[8], o); this._link(N[8], N[5], { ...o, w: .7 });
+    const n = NODES.find((m) => m.a.id === 'bay' && m.s.id === 'harbour'); if (!n) return; const q = this.corner[n.i]; this._link(q['1|-1'], N[9], { ...o, w: 1 }); this._link(q['-1|-1'], N[9], { ...o, w: .8 }); let best = null, bd = 1e9; for (const m of this.nodes) { if (Math.abs(m.x - 229.2) > .1) continue; const d = Math.abs(m.z - N[0].z); if (d < bd) { bd = d; best = m; } } if (best) this._link(best, N[0], o);
   }
   _square() {
     const { x, z, r } = SQUARE, ring = []; for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; ring.push(this._node(x + Math.sin(a) * r, z + Math.cos(a) * r)); } for (let i = 0; i < 8; i++) this._link(ring[i], ring[(i + 1) % 8], { lo: -.7, hi: .9, pa: -.35, pb: .45, w: 1.6, kind: 'plaza' });
