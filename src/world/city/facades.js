@@ -77,7 +77,7 @@ export class Building {
   chance(p) { return this.r() < p; }
   range(a, b) { return a + (b - a) * this.r(); }
   frames(w, d) {
-    return { front: new Frame(this, -w / 2, 0, 1, 0), right: new Frame(this, w / 2, 0, 0, -1), back: new Frame(this, w / 2, -d, -1, 0), left: new Frame(this, -w / 2, -d, 0, 1) };
+    const S = { front: new Frame(this, -w / 2, 0, 1, 0), right: new Frame(this, w / 2, 0, 0, -1), back: new Frame(this, w / 2, -d, -1, 0), left: new Frame(this, -w / 2, -d, 0, 1) }; S.right.name = 'right'; S.left.name = 'left'; return S;
   }
   room(W, H, D, kind = 0) { return [W, H, D, Math.floor(this.r2() * 97) + kind * 100 + .5]; } // kind 0 home, 1 office, 2 shop, 3 lobby
 }
@@ -157,7 +157,7 @@ function shopfront(F, u0, u1, v0, top, o = {}) {
   F.box(u0, v0, a, top - .1, 0, .1, pl, 'flrt'); F.box(b, v0, u1, top - .1, 0, .1, pl, 'flrt');
   F.box(a, sb, b, top - .1, 0, .09, pl, 'fb'); F.box(u0 - .04, top - .1, u1 + .04, top + .06, 0, .24, pl, 'flrtb', 1.05);
   if (!B.lo) { F.box(u0 + .05, v0 + .15, a - .05, v0 + 1.1, .1, .125, pl, 'flrtb', 1.12); F.box(b + .05, v0 + .15, u1 - .05, v0 + 1.1, .1, .125, pl, 'flrtb', 1.12); }
-  B.signs.push({ F, u: (u0 + u1) / 2, v: (sb + top - .1) / 2, w: .105, W: Math.min(W - .8, 6.4), H: .66, id: o.sign ?? null, bg: c });
+  B.signs.push({ F, u: (u0 + u1) / 2, v: (sb + top - .1) / 2, w: .105, W: Math.min(W - .8, 6.4), H: .66, id: o.sign ?? null, bg: c, span: W });
   const dw = 1.05, dn = o.door ?? B.pick([0, .5, 1]), du = a + (b - a - dw - .5) * dn + .25, dk = v0 + .02, rise = o.rise ?? .48;
   const panes = (x0, x1) => {
     const n = Math.max(1, Math.round((x1 - x0) / 1.7)), z = -d + .05, tr = sb - .62;
@@ -237,6 +237,7 @@ function tank(F, u, w, y, legs) {
 /** Blank side or back wall: plain brick, maybe a few small windows higher up. */
 function plainWall(F, len, h, m, { wins = 0, fh = 3.3, from = 1 } = {}) {
   if (m[0] === L.paint || m[0] === L.stucco || (m[0] === L.plaster && len < 30)) m = F.B.party;
+  if (F.name && F.name === F.B.mural) { wins = 0; const H = Math.min(h - 2.4, (len - 1.6) * 1.25, 15), W = H * .8; F.B.signs.push({ F, u: len / 2, v: 1.2 + H / 2 + Math.max(0, h - 2.4 - H) * .55, w: 0, W, H, id: 'mural', bg: null }); } // a big picture on a bare wall
   if (!wins) { F.front(0, 0, len, h, 0, m); return; }
   const cols = [], n = Math.max(1, Math.floor(len / 4.6)); for (let i = 0; i < n; i++) { const c = len * (i + .5) / n; cols.push([c - .5, c + .5]); }
   const rows = []; for (let f = from; (f + 1) * fh < h - .4; f++) rows.push([f * fh + 1, f * fh + 2.35]);
@@ -402,9 +403,9 @@ function sides(B, S, s, h, wall, fh, g0, wm, shop = false) {
 
 /** Build one building in both versions. Returns { hi:{f,g}, lo:{f,g}, h, signs, stoop }. */
 export function makeBuilding(style, spec, seed) {
-  const a = new Building(seed), b = new Building(seed, true);
+  const a = new Building(seed), b = new Building(seed, true); a.mural = b.mural = spec.mural;
   STYLES[style](a, spec); STYLES[style](b, spec);
-  const signs = a.signs.map((s) => ({ x: s.F.X(s.u, s.w), y: s.v, z: s.F.Z(s.u, s.w), ux: s.F.ux, uz: s.F.uz, W: s.W, H: s.H, id: s.id, bg: s.bg }));
+  const signs = a.signs.map((s) => ({ x: s.F.X(s.u, s.w), y: s.v, z: s.F.Z(s.u, s.w), ux: s.F.ux, uz: s.F.uz, W: s.W, H: s.H, id: s.id, bg: s.bg, span: s.span }));
   const doors = a.doors.map((q) => ({ x: q.F.X(q.u, 0), z: q.F.Z(q.u, 0), nx: q.F.nx, nz: q.F.nz, W: q.W, y: q.y || 0 }));
   return { doors, hi: { f: a.f.build(), g: a.g.v ? a.g.build() : null }, lo: { f: b.f.build(), g: b.g.v ? b.g.build() : null }, h: a.h, signs, stoop: a.stoop, tris: [a.f.tris + a.g.tris, b.f.tris + b.g.tris] };
 }

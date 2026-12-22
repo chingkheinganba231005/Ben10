@@ -19,6 +19,7 @@ import { CityTraffic } from './traffic.js';
 import { arrayMaterial } from './ground.js';
 import { People } from './people.js';
 import { Boats } from './boats.js';
+import { Signs } from './signs.js';
 import { Crowd } from './crowd.js';
 import { cityLit } from './shade.js';
 
@@ -49,7 +50,7 @@ export class CityMap {
   async build(say = () => {}) {
     say('Unpacking the city…'); const gl = new GLTFLoader(this.manager);
     const lo = this.quality < 1, fleet = new CarFleet({ max: lo ? 150 : 230, dents: lo ? 5 : 8 }); if (lo) { fleet.near = 24; fleet.far = 300; }
-    const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager), People.load('./assets/city/', lo ? 64 : 84, this.manager).then((p) => (this.people = p)), Boats.load('./assets/city/', this.manager).then((b) => (this.boats = b))]); this.tex = tex; this.fleet = fleet;
+    const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager), People.load('./assets/city/', lo ? 64 : 84, this.manager).then((p) => (this.people = p)), Boats.load('./assets/city/', this.manager).then((b) => (this.boats = b)), Signs.load('./assets/city/', this.manager, lo).then((s) => (this.signs = s))]); this.tex = tex; this.fleet = fleet;
     say('Raising the buildings…'); const t0 = performance.now();
     this.buildings = new CityBuildings().build(downtown.scene, tex, { quality: this.quality }); this.group.add(this.buildings.group); this.genMs = performance.now() - t0;
     const D = this.dress = new Dress(this.buildings); this.zones = D.zones(); this.ground = buildGround(tex, this.zones, this.buildings.footprints); this.group.add(this.ground);
@@ -60,6 +61,7 @@ export class CityMap {
     await this.trees.build(street.scene, tex.trees, CITY_Z); this.group.add(this.trees.group);
     this.props.build(this.buildings.facadeMat); this.group.add(this.props.mesh);
     this.marks = new Landmarks(this.buildings.facadeMat, { gas: D.gas0, site: D.site0 }).build(); this.group.add(this.marks.group); this.colliders.push(...this.marks.colliders); this.blockers.push(...this.marks.blockers);
+    { const m = this.buildings.footprints.find((f) => f.it.set === 'Downtown_Mall_1' && f.it.block === 'linden-south'); this.signs.build(this.buildings, this.marks, { mart: m && { x: m.x1 + .12, y: 7.5, z: m.cz, ux: 0, uz: -1, W: 14 } }); this.group.add(this.signs.group); }
     this.boats.build(this.buildings.facadeMat); this.group.add(this.boats.group); this.colliders.push(...this.boats.colliders); this.blockers.push(...this.boats.blockers);
     this.group.add(fleet.group); this.traffic = new CityTraffic(fleet, { dress: D, footprints: this.buildings.footprints, moving: lo ? 30 : 56, parked: lo ? 80 : 160 }); this.group.add(this.traffic.lamps);
     for (const f of this.buildings.footprints) { const c = { x: f.cx, z: f.cz + CITY_Z, ux: 1, uz: 0, hx: f.hx, hz: f.hz, top: f.h + CURB }; this.colliders.push(c); this.blockers.push({ ...c, h: f.h + CURB }); }
@@ -83,7 +85,7 @@ export class CityMap {
   setLight(time) {
     if (this._lit === time) return; this._lit = time; const T = TIMES[time]; this.sunDir.copy(T.sun); this.fog.color.copy(T.fog); this.fog.density = T.fogD;
     treeLight.uSunDir.value.copy(T.sun); treeLight.uSunCol.value.setRGB(...T.tree[0]); treeLight.uSkyCol.value.setRGB(...T.tree[1]); treeLight.uGndCol.value.setRGB(...T.tree[2]);
-    this.land.setSun?.(T); this.marks.setSun?.(T); this.relight();
+    this.land.setSun?.(T); this.marks.setSun?.(T); this.signs?.glow((T.dusk || 0) * .45); this.relight();
   }
   /** Sky light for the whole city, taken from the sky dome itself. */
   dayEnv(time = 'day') {

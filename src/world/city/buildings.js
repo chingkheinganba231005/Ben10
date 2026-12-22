@@ -99,7 +99,7 @@ export class CityBuildings {
     const sets = new Map(); downtown.traverse((m) => { if (!m.isMesh) return; const k = (m.name.match(/^Downtown_[A-Za-z]+_\d+(_B)?/) || [])[0]; if (!k) return; const e = sets.get(k) || sets.set(k, { meshes: [], box: new THREE.Box3() }).get(k); e.meshes.push(m); e.box.expandByObject(m, true); });
     for (const [k, e] of [...sets]) { if (!k.endsWith('_B')) continue; const base = sets.get(k.slice(0, -2)); if (base && base.box.intersectsBox(e.box)) { base.meshes.push(...e.meshes); base.box.union(e.box); sets.delete(k); } }
     const sizes = {}; for (const [k, e] of sets) sizes[k] = e.box.getSize(new THREE.Vector3());
-    this.items = layBuildings(sizes); this.alleys = this.items.alleys;
+    this.items = layBuildings(sizes); this.alleys = this.items.alleys; this._murals();
     const used = new Set(this.items.filter((i) => i.set).map((i) => i.set)), byMat = new Map(), M = new THREE.Matrix4();
     for (const k of used) {
       const e = sets.get(k), c = e.box.getCenter(new THREE.Vector3()), off = new THREE.Matrix4().makeTranslation(-c.x, -e.box.min.y, -e.box.max.z), mm = new Map();
@@ -117,7 +117,7 @@ export class CityBuildings {
       for (const g of geos.values()) g.dispose();
     }
     // ---- generated buildings: one batch for walls, one for windows; near ones detailed, far ones light
-    const gen = this.items.filter((i) => !i.set), made = gen.map((it, k) => makeBuilding(it.style, { w: it.w, d: it.d, floors: it.floors, left: it.left, right: it.right }, 1000 + k * 37));
+    const gen = this.items.filter((i) => !i.set), made = gen.map((it, k) => makeBuilding(it.style, { w: it.w, d: it.d, floors: it.floors, left: it.left, right: it.right, mural: it.mural }, 1000 + k * 37));
     let tris = 0; const pack = (part, mat, name) => {
       let nv = 0, ni = 0, n = 0; for (const m of made) for (const l of ['hi', 'lo']) { const g = m[l][part]; if (g) { nv += g.attributes.position.count; ni += g.index.count; n++; } }
       const bm = new THREE.BatchedMesh(made.length, nv, ni, mat); bm.frustumCulled = false; bm.receiveShadow = true; bm.castShadow = false; bm.name = name;
@@ -133,6 +133,16 @@ export class CityBuildings {
     this.genTris = tris; this.count = { set: this.items.length - gen.length, gen: gen.length };
     this.footprints = this.items.map((it) => Object.assign(footprintOf(it), { h: it.h, it, solid: !it.set })); // solid: the walls fill the footprint, so the ground below can be left out
     return this;
+  }
+
+  /** Bare side walls that look out over open ground get a big painted picture. */
+  _murals() {
+    const F = this.items.map(footprintOf), cand = [];
+    this.items.forEach((it, k) => {
+      if (it.set || !/^(tenement|mixed|walkup|loft|corner|apartment)/.test(it.style) && !(it.floors >= 3 && !/rowhouse|shed|glass|tower/.test(it.style))) return;
+      const c = Math.cos(it.rot), s = Math.sin(it.rot), d = it.d; for (const [side, e] of [['right', 1], ['left', -1]]) { if (it[side] || d < 10) continue; const nx = e * c, nz = -e * s, x = it.x + nx * it.w / 2 - s * d / 2, z = it.z + nz * it.w / 2 - c * d / 2; let open = 0; for (let t = 1; t <= 40; t += 1.5) { const px = x + nx * t, pz = z + nz * t; if (F.some((f, j) => j !== k && px > f.x0 - 1 && px < f.x1 + 1 && pz > f.z0 - 1 && pz < f.z1 + 1)) break; open = t; } if (open > 2.6) cand.push({ it, side, x, z, q: Math.min(open, 16) * 2 + Math.min(d, 18) + Math.min(it.floors, 6) * 3 }); }
+    });
+    cand.sort((a, b) => b.q - a.q); const got = []; for (const c of cand) { if (got.length >= 10) break; if (c.it.mural || got.some((g) => Math.hypot(g.x - c.x, g.z - c.z) < 60)) continue; c.it.mural = c.side; got.push(c); } this.murals = got.map(({ x, z, side, it }) => [Math.round(x), Math.round(z), side, it.style, it.floors]);
   }
 
   /** Swap generated buildings between their detailed and light versions by distance (with a little slack). */
