@@ -23,6 +23,7 @@ import { Director } from './game/director.js';
 import { Story } from './game/story.js';
 import { Prologue } from './game/prologue.js';
 import { setSeeThrough } from './world/seethrough.js';
+import { PauseMenu } from './game/pausemenu.js';
 
 // A new version deployed while the game was open removes the old code chunks; reload once instead of breaking mid-story
 window.addEventListener('vite:preloadError', (e) => {
@@ -155,6 +156,7 @@ async function load() {
   world.scene = scene;
   const director = new Director(rig, ui, input);
   game = { scene, camera, renderer, world, particles, pod, omnitrix, rig, player, director, ui, input, audio, assets, ben, gwen, max, heatblast };
+  game.pauseMenu = new PauseMenu(game, { store, gfx: () => preset.label, nextGfx: () => applyPreset(PRESET_ORDER[(PRESET_ORDER.indexOf(presetName) + 1) % PRESET_ORDER.length]) });
   try { game.holoTex = { heatblast: makeHoloTexture(renderer, heatblast.root) }; } catch (e) { console.warn('holo', e); }
   // swap the rendered scene (the prologue's orbit), keeping the post chain
   game.setScene = (sc, { near = 0.08, far = 1500 } = {}) => {
@@ -271,6 +273,7 @@ function frame(ts = 0) {
   // gamepad "start" on the title screen
   if (!game.started && (input.pressed('jump') || input.pressed('advance')) && input.device === 'pad') start();
 
+  game.pauseMenu?.update();
   director.update(dt);
   game.prologue?.update(dt);
   game.offWorld?.update(dt, camera); // a scene away from the forest (Vilgax's ship)

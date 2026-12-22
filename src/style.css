@@ -117,7 +117,18 @@ body.roam #dialog:not(.hidden) ~ #prompt { opacity: 0; }
   width: 40px; height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35);
   color: #fff; font-size: 20px; cursor: pointer;
 }
-body.touch .icon-btn { display: none; }
+body.touch #fsBtn { display: none; }
+#pauseBtn { right: calc(64px + var(--safe-r)); padding: 0; display: flex; align-items: center; justify-content: center; }
+body.touch #pauseBtn { right: auto; bottom: auto; left: calc(14px + var(--safe-l)); top: calc(16px + var(--safe-t)); width: 36px; height: 36px; opacity: .6; z-index: 6; }
+#pauseMenu { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle, rgba(6,12,10,.55), rgba(4,8,7,.82)); }
+#pauseMenu.hidden { display: none; }
+#pauseMenu .pm-box { min-width: min(320px, 80vw); text-align: center; }
+#pauseMenu h2 { margin: 0 0 14px; font: 400 clamp(30px, 6vh, 46px)/1 'Bangers', sans-serif; letter-spacing: 3px; color: var(--omni); text-shadow: 0 3px 10px #000; }
+#pauseMenu .pm-list { display: flex; flex-direction: column; gap: 9px; }
+#pauseMenu .btn.small { width: 100%; padding: 12px 18px; font-size: 14px; letter-spacing: 1.4px; }
+#pauseMenu .btn.small.on { background: rgba(109,255,60,.2); border-color: var(--omni); color: #fff; }
+body.touch #objective { left: calc(62px + var(--safe-l)); }
+body.paused #reticle, body.paused #prompt, body.paused #tButtons { opacity: 0; }
 
 /* ---------- Cinematics ---------- */
 #letterbox .bar { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 20; transition: height .8s cubic-bezier(.6,0,.3,1); }
