@@ -8,18 +8,19 @@ import * as THREE from 'three';
 const white = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); white.needsUpdate = true;
 const U = {
   uShG: { value: white }, uShD: { value: white }, uShRect: { value: new THREE.Vector4(0, 0, 0, 0) },
-  uShM: { value: new THREE.Matrix4() }, uShOn: { value: 0 }, uShRange: { value: 900 }, uShFocus: { value: new THREE.Vector4(0, 0, 30, 42) },
+  uShM: { value: new THREE.Matrix4() }, uShOn: { value: 0 }, uShRange: { value: 900 }, uShFocus: { value: new THREE.Vector4(0, 0, 30, 42) }, uShLamp: { value: new THREE.Vector3(0, 0, 0) },
 };
 export const shadeUniforms = U;
 
 const PARS = /* glsl */`
-uniform sampler2D uShG, uShD; uniform vec4 uShRect, uShFocus; uniform mat4 uShM; uniform float uShOn, uShRange;
-float gCityAO = 1.0;
+uniform sampler2D uShG, uShD; uniform vec4 uShRect, uShFocus; uniform mat4 uShM; uniform float uShOn, uShRange; uniform vec3 uShLamp;
+float gCityAO = 1.0; vec3 gCityLamp = vec3(0.0); // light of the street lamps here
 // sun visibility at a world position (1 = sunlit); also sets gCityAO, the share of open sky
 float cityShade(vec3 wp, vec3 wn) {
   if (uShOn < 0.5) return 1.0;
   vec2 uv = (wp.xz + wn.xz * 1.3 - uShRect.xy) * uShRect.zw;
   vec4 g = texture2D(uShG, uv);
+  gCityLamp = uShLamp * (g.a * (1.0 - smoothstep(3.0, 7.5, wp.y)) * (0.62 + 0.38 * wn.y));
   float up = clamp(wp.y / 26.0, 0.0, 1.0);
   gCityAO = mix(g.g, 1.0, up * up * (3.0 - 2.0 * up));
   float far = smoothstep(uShFocus.z, uShFocus.w, distance(wp.xz, uShFocus.xy));
@@ -35,7 +36,7 @@ float cityShade(vec3 wp, vec3 wn) {
     float h = mix(mix(c.x, c.y, f.x), mix(c.z, c.w, f.x), f.y);
     s = mix(s, h, smoothstep(0.5, 1.2, wp.y));
   }
-  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) { s = 1.0; gCityAO = 1.0; g.b = 1.0; }
+  if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) { s = 1.0; gCityAO = 1.0; g.b = 1.0; gCityLamp = vec3(0.0); }
   return s * mix(1.0, g.b, far * (1.0 - smoothstep(0.5, 3.0, wp.y)));
 }
 `;
@@ -56,14 +57,15 @@ export function cityLit(mat) {
       // characters: the baked shadow joins the realtime one, so walking into a building's shade shades them
       sh.fragmentShader = sh.fragmentShader.replace('void main() {', `${PARS}\nvoid main() {`)
         .replace(/(shadow = all\( bvec2\( directLight\.visible, receiveShadow \) \) \? getShadow\( directionalShadowMap[^;]*;)/g, `$1`)
-        .replace(/getDirectionalLightInfo\( directionalLight, directLight \);/g, `getDirectionalLightInfo( directionalLight, directLight ); { ${WORLD} directLight.color *= mix(0.42, 1.0, cityShade(cityWP, vec3(0.0))); }`);
+        .replace(/getDirectionalLightInfo\( directionalLight, directLight \);/g, `getDirectionalLightInfo( directionalLight, directLight ); { ${WORLD} directLight.color *= mix(0.42, 1.0, cityShade(cityWP, vec3(0.0))); directLight.color += gCityLamp * 0.55; }`);
     };
   } else {
     mat.onBeforeCompile = function (sh, r) {
       prev?.call(this, sh, r); Object.assign(sh.uniforms, U);
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${PARS}`)
         .replace('#include <lights_fragment_begin>', `${WORLD} float citySun = cityShade(cityWP, nonPerturbedNormal * mat3(viewMatrix));\n${LIGHTS()}`)
-        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gCityAO * vec3(1.30, 1.24, 1.14); reflectedLight.indirectSpecular *= mix(gCityAO, 1.0, 0.25);');
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n{ float rgh = smoothstep(0.55, 0.9, roughnessFactor); material.specularF90 = mix(1.0, 0.08, rgh); material.specularColor *= mix(1.0, 0.25, rgh); }') // rough surfaces don't turn into mirrors at a flat angle
+        .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.directDiffuse += gCityLamp * BRDF_Lambert(material.diffuseColor); reflectedLight.indirectDiffuse *= gCityAO * vec3(1.30, 1.24, 1.14); reflectedLight.indirectSpecular *= mix(gCityAO, 1.0, 0.25);');
     };
   }
   mat.customProgramCacheKey = () => pk + '|cityLit';
@@ -162,7 +164,7 @@ export class CityShade {
         for (int i = 0; i < 32; i++) { float r = sqrt((float(i) + 0.5) / 32.0) * w, a = a0 + float(i) * 2.399963; lit += step(z, texture2D(tD, p.xy + vec2(cos(a), sin(a)) * r * texel).r); }
         float tr = 0.0;
         if (hasTrees > 0.5) for (int i = 0; i < 24; i++) { float r = sqrt((float(i) + 0.5) / 24.0) * 1.1, a = a0 + float(i) * 2.399963; tr += 1.0 - step(z, texture2D(tT, p.xy + vec2(cos(a), sin(a)) * r * texel).r); }
-        gl_FragColor = vec4(lit / 32.0, texture2D(tS, vUv).r, 1.0 - 0.72 * tr / 24.0, 1.0); }`,
+        gl_FragColor = vec4(lit / 32.0, texture2D(tS, vUv).r, 1.0 - 0.72 * tr / 24.0, 0.0); }`,
     { tD: { value: this.depthRT.depthTexture }, tT: { value: treeRT?.depthTexture || white }, tS: { value: skyRT.texture }, M: { value: M }, rect, range: { value: cam.far - cam.near }, hasTrees: { value: treeRT ? 1 : 0 },
       texel: { value: new THREE.Vector2(1 / (cam.right - cam.left), 1 / (cam.top - cam.bottom)) } }, this.groundRT); // texel: one metre in the light map
     for (const t of [hRT, treeRT]) if (t) { t.depthTexture.dispose(); t.dispose(); }
@@ -171,6 +173,21 @@ export class CityShade {
     U.uShRect.value.set(x0, z0, 1 / W, 1 / D); U.uShOn.value = 1;
     this.sun = sun.clone();
   }
+  /** Add (sign 1) or take away (−1) the pools of light under street lamps [{ x, z (city), h, r, k }] in the map's alpha. */
+  lamps(list, sign = 1) {
+    if (!list.length) return; const { x0, z0, x1, z1 } = this.rect, W = x1 - x0, D = z1 - z0, n = list.length, P = new Float32Array(n * 12), Q = new Float32Array(n * 16), I = []; const C = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    list.forEach((l, i) => { C.forEach(([a, b], j) => { P.set([((l.x + a * l.r - x0) / W) * 2 - 1, ((l.z + 3000 + b * l.r - z0) / D) * 2 - 1, 0], (i * 4 + j) * 3); Q.set([a * l.r, b * l.r, l.h, l.k], (i * 4 + j) * 4); }); I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); });
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('q', new THREE.BufferAttribute(Q, 4)); g.setIndex(I);
+    this.lampMat ||= new THREE.ShaderMaterial({
+      vertexShader: 'attribute vec4 q; varying vec4 vQ; void main() { vQ = q; gl_Position = vec4(position.xy, 0.0, 1.0); }', depthTest: false, depthWrite: false, side: THREE.DoubleSide, transparent: true,
+      fragmentShader: 'varying vec4 vQ; uniform float R; void main() { float d2 = dot(vQ.xy, vQ.xy), h2 = vQ.z * vQ.z, c = h2 / (h2 + d2), r = sqrt(d2) / (vQ.z * 1.45); gl_FragColor = vec4(0.0, 0.0, 0.0, vQ.w * 0.8 * c * sqrt(c) * (1.0 - smoothstep(0.55, 1.0, r))); }', uniforms: { R: { value: 1 } },
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor,
+    });
+    this.lampMat.blendEquationAlpha = sign > 0 ? THREE.AddEquation : THREE.ReverseSubtractEquation; const m = new THREE.Mesh(g, this.lampMat), s = new THREE.Scene(), r = this.r, ac = r.autoClear, prt = r.getRenderTarget(); m.frustumCulled = false; s.add(m);
+    r.autoClear = false; r.setRenderTarget(this.groundRT); r.render(s, this.qc); r.setRenderTarget(prt); r.autoClear = ac; g.dispose();
+  }
+  /** k: how bright the street lamps are (0 = off). */
+  lampLight(k) { U.uShLamp.value.set(1.0, .60, .27).multiplyScalar(k * 5.2); }
   focus(p, r0, r1) { U.uShFocus.value.set(p.x, p.z, r0, r1); }
   enable(on) { U.uShOn.value = on ? 1 : 0; }
 }

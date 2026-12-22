@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { cityLit } from './shade.js';
 
-export const glassUniforms = { uLit: { value: 0.12 }, uRoomGain: { value: 1 } }; // share of rooms with the lamps on; brightness
+export const glassUniforms = { uLit: { value: 0.12 }, uRoomGain: { value: 1 }, uDayIn: { value: 1 } }; // share of rooms with the lamps on; brightness; daylight coming in
 
 const ROOM = /* glsl */`
-uniform float uLit, uRoomGain;
+uniform float uLit, uRoomGain, uDayIn;
 varying vec2 vRU; flat varying vec4 vRoom; varying vec3 vRay;
 float gh(float n) { return fract(sin(n * 91.345) * 47453.5453); }
 float gh2(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
@@ -50,12 +50,13 @@ vec3 interior(out float bright) {
     bright = 1.0; c = vec3(0.62, 0.56, 0.47); if (flr) c = vec3(0.46, 0.43, 0.38) * (0.9 + 0.15 * det * step(0.5, fract(p.x * 0.8)) ); else if (ceil_) { vec2 g = abs(fract(p.xz / 2.2) - 0.5); c = vec3(0.6, 0.57, 0.5) + smoothstep(0.12, 0.05, length(g)) * vec3(2.0, 1.7, 1.2); }
     else if (back) { c = mix(vec3(0.34, 0.24, 0.17), vec3(0.42, 0.30, 0.21), step(0.5, fract(p.x * 1.4))); float el = step(abs(abs(p.x - sz.x * 0.5) - 1.1), 0.55) * step(p.y, 2.3); c = mix(c, vec3(0.55, 0.52, 0.46), el); }
   }
-  float day = mix(kind < 1.5 ? 0.34 : 0.5, kind < 1.5 ? 0.05 : 0.14, sqrt(depth)); vec3 lit = vec3(day) * vec3(0.9, 0.97, 1.06) + lamp * bright * (kind > 1.5 ? 0.5 : 0.42); c *= lit;
+  float day = mix(kind < 1.5 ? 0.34 : 0.5, kind < 1.5 ? 0.05 : 0.14, sqrt(depth)); vec3 lit = vec3(day * uDayIn) * vec3(0.9, 0.97, 1.06) + lamp * bright * (kind > 1.5 ? 0.5 : 0.42); c *= lit;
   // curtains and blinds just behind the pane
   if (kind < 1.5) {
     float cx = clamp((vRU.x - 0.8) / max(0.4, sz.x - 1.6), 0.0, 1.0), cy = (vRU.y - 0.8) / max(0.5, sz.y - 1.1);
-    if (kind < 0.5) { float a = h2 > 0.88 ? 0.52 : 0.08 + 0.2 * h2; float dr = step(min(cx, 1.0 - cx), a) * step(0.22, h0); vec3 cc = mix(vec3(0.80, 0.77, 0.70), 0.5 + 0.3 * pal(h1), 0.35) * (0.74 + 0.26 * mix(1.0, sin(cx * 90.0 + h0 * 6.0), 0.5 * det)); c = mix(c, cc * 0.40, dr); }
-    else { float dn = h1 > 0.55 ? 0.0 : h2 * 0.75; float bl = step(1.0 - dn, cy); c = mix(c, vec3(0.62, 0.63, 0.62) * (0.62 + 0.2 * mix(0.5, step(0.4, fract(vRU.y * 22.0)), det)) * 0.62, bl); }
+    vec3 drape = vec3(uDayIn) + lamp * bright * (1.0 - uDayIn) * 1.5;
+    if (kind < 0.5) { float a = h2 > 0.88 ? 0.52 : 0.08 + 0.2 * h2; float dr = step(min(cx, 1.0 - cx), a) * step(0.22, h0); vec3 cc = mix(vec3(0.80, 0.77, 0.70), 0.5 + 0.3 * pal(h1), 0.35) * (0.74 + 0.26 * mix(1.0, sin(cx * 90.0 + h0 * 6.0), 0.5 * det)); c = mix(c, cc * 0.40 * drape, dr); }
+    else { float dn = h1 > 0.55 ? 0.0 : h2 * 0.75; float bl = step(1.0 - dn, cy); c = mix(c, vec3(0.62, 0.63, 0.62) * (0.62 + 0.2 * mix(0.5, step(0.4, fract(vRU.y * 22.0)), det)) * 0.62 * drape, bl); }
   }
   return c * uRoomGain;
 }`;

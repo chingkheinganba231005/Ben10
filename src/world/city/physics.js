@@ -161,7 +161,7 @@ export class CityPhysics {
   /** A gust of wind: light things tumble away. */
   gust(pos, dir, range, power) { const x = pos.x, z = pos.z - CITY_Z; for (const o of [...this.act]) { const p = o.body.worldCom(), dx = p.x - x, dz = p.z - z, a = dx * dir.x + dz * dir.z, l = Math.abs(dx * dir.z - dz * dir.x); if (a < 0 || a > range || l > .8 + a * .5) continue; _w.set(dir.x, .35, dir.z).normalize(); this.push(o, _w, power * (1 - a / range * .7), { vcap: 9, spin: .9 }); } this.people?.gust(pos, dir, range, power); }
   /** Slime: cars it lands on are stuck for a while. */
-  goo(pos, r) { const x = pos.x, z = pos.z - CITY_Z; for (const c of this.cars) { const P = this._onCar(c, x, pos.y, z); if (P.d < r) c.stuck = 8; } this.people?.goo(pos, r); }
+  goo(pos, r) { const x = pos.x, z = pos.z - CITY_Z; for (const c of this.map.fleet.cars) { if (!c.on || Math.abs(c.x - x) > 9 || Math.abs(c.z - z) > 9) continue; const P = this._onCar(c, x, pos.y, z); if (P.d < r) c.stuck = 8; } this.people?.goo(pos, r); }
   /** Tiny fingers in the wiring: the nearest machine dies in a shower of sparks. */
   short(pos, r) {
     const x = pos.x, z = pos.z - CITY_Z; let best = null; const see = (d, h) => { if (d < r && (!best || d < best.d)) best = { d, ...h }; };
@@ -228,7 +228,7 @@ export class CityPhysics {
   _wet(o, b, p) { if (p.y > WATER_Y + .1 || inCity(p.x, p.z)) return; if (!o.wet) { o.wet = true; this.fx.splash(this._W(p.x, WATER_Y, p.z), clamp((o.T?.kg || o.D.kg) / 600, .3, 2)); b.setLinearDamping(2.2); b.setAngularDamping(2.5); if (o.D && o.D.kg < 70 && o.D.snd !== 'metal') b.setGravityScale(-.06, true); else b.setGravityScale(.25, true); } else if (o.D && p.y > WATER_Y - .1 && b.gravityScale() < 0) b.setGravityScale(.05, true); else if (o.D && p.y < WATER_Y - .25 && b.gravityScale() > 0 && b.gravityScale() < .1) b.setGravityScale(-.06, true); if (p.y < WATER_Y - 9) { if (o.D) { o.gone = true; this.map.props.mesh.setVisibleAt(o.id, false); this._save(o); this._dropProp(o); } else b.sleep(); } }
   _carLife(dt) {
     let fires = 0; for (const c of [...this.cars]) {
-      if (c.stuck > 0) { c.stuck -= dt; if (c.state === 'drive') { c.v = 0; c.brake = 1; } }
+      if (c.stuck > 0 && c.state !== 'drive') c.stuck -= dt; /* (moving cars: the traffic counts it down) */
       if (c.fuse !== undefined) { c.fuse -= dt; c.burn = Math.min(.34, c.burn + dt * .05); if (fires++ < 4) this.fx.burn(this._W(c.x, c.y + c.T.h * .62, c.z), 1, dt); if (c.fuse <= 0) this.explode(c); }
       else if (c.dead) { c.burn = Math.min(.985, c.burn + dt * 1.6); if (c.smokeT > 0) { c.smokeT -= dt; if (fires++ < 4) this.fx.burn(this._W(c.x, c.y + .7, c.z), Math.max(.25, c.smokeT / 45), dt); } } else if (c.smoking) this.fx.smoke(this._W(c.x + Math.sin(c.yawQ ?? c.yaw) * c.T.hz * .7, c.y + c.T.h * .6, c.z + Math.cos(c.yawQ ?? c.yaw) * c.T.hz * .7), dt);
     }

@@ -149,7 +149,7 @@ export class CityTraffic {
     for (let q = this.cars.length - 1; q >= 0; q--) {
       const c = this.cars[q], P = c.path, T = c.T, end = P.len - c.s, d2 = (c.x - f.x) ** 2 + (c.z - f.z) ** 2;
       if ((d2 > (this.radius + 45) ** 2 && !P.seg?.bridge) || (P.seg?.bridge && d2 > 520 ** 2) || (c.wait > 25 && d2 > 3600 && this.hidden(c.x, c.z, cam.x, cam.z))) { this._drop(c); continue; }
-      if (c.stuck > 0) { c.v = c.acc = 0; c.brake = 1; continue; }
+      if (c.stuck > 0) { c.stuck -= dt; c.v = c.acc = 0; c.brake = 1; continue; }
       let v0 = Math.min(P.vmax, T.vmax * 1.05) * c.mood, gap = 1e3, dv = 0; const see = (g, ov) => { if (g < gap) { gap = g; dv = c.v - ov; } };
       // who is ahead
       const i = P.cars.indexOf(c); if (i > 0) { const o = P.cars[i - 1]; see(o.s - o.len - c.s, o.v); }
