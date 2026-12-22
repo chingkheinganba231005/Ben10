@@ -16,10 +16,18 @@ export const C = {
 const mul = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 
 export class Geo {
-  constructor(extra) { this.p = []; this.n = []; this.uv = []; this.x = []; this.i = []; this.v = 0; this.extra = extra; }
-  get tris() { return this.i.length / 3; }
+  /** room: the number of points if it's known beforehand (then they're written straight into arrays of that size). */
+  constructor(extra, room = 0) {
+    this.p = []; this.n = []; this.uv = []; this.x = []; this.i = []; this.v = 0; this.extra = extra; this.dry = false; // dry: only count the points
+    if (room) { this.room = room; this.p = new Float32Array(room * 3); this.n = new Int8Array(room * 4); this.uv = new Float32Array(room * 2); this.x = new Uint8Array(room * 4); this.i = new Uint32Array(room * 1.5); }
+  }
+  get tris() { return this.dry || this.room ? this.v / 2 : this.i.length / 3; }
   build() {
     const g = new THREE.BufferGeometry();
+    if (this.room) {
+      g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.n, 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2)); g.setAttribute('tint', new THREE.BufferAttribute(this.x, 4));
+      g.setIndex(new THREE.BufferAttribute(this.i, 1)); g.computeBoundingSphere(); g.computeBoundingBox(); return g;
+    }
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3));
     g.setAttribute('normal', new THREE.BufferAttribute(new Int8Array(this.n), 4, true));
     g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.uv), 2));
@@ -37,7 +45,13 @@ class Frame {
   Z(u, w) { return this.oz + this.uz * u + this.nz * w; }
   /** Quad through four (u,v,w) points, counter-clockwise from outside; normal given in the frame's (u,v,w). */
   q(a, b, c, d, n, m, k = 1, uvm = 0) {
-    const G = this.B.f, l = m[0], col = m[1], t = T[l] * (m[2] || 1), nx = this.ux * n[0] + this.nx * n[2], nz = this.uz * n[0] + this.nz * n[2], b0 = G.v, o = this.B.uo;
+    const G = this.B.f; if (G.dry) { G.v += 4; return; }
+    const l = m[0], col = m[1], t = T[l] * (m[2] || 1), nx = this.ux * n[0] + this.nx * n[2], nz = this.uz * n[0] + this.nz * n[2], b0 = G.v, o = this.B.uo;
+    if (G.room) {
+      const r = Math.min(255, col[0] * k * 255), g = Math.min(255, col[1] * k * 255), e = Math.min(255, col[2] * k * 255); let v = b0;
+      for (const p of [a, b, c, d]) { const i = v * 3, j = v * 4, h = v * 2; G.p[i] = this.X(p[0], p[2]); G.p[i + 1] = p[1]; G.p[i + 2] = this.Z(p[0], p[2]); G.n[j] = nx * 127; G.n[j + 1] = n[1] * 127; G.n[j + 2] = nz * 127; G.uv[h] = (uvm === 1 ? p[2] : p[0]) / t + o; G.uv[h + 1] = (uvm === 2 ? p[2] : p[1]) / t; G.x[j] = r; G.x[j + 1] = g; G.x[j + 2] = e; G.x[j + 3] = l; v++; }
+      const i = b0 * 1.5; G.i[i] = G.i[i + 3] = b0; G.i[i + 1] = b0 + 1; G.i[i + 2] = G.i[i + 4] = b0 + 2; G.i[i + 5] = b0 + 3; G.v = v; return;
+    }
     for (const p of [a, b, c, d]) {
       G.p.push(this.X(p[0], p[2]), p[1], this.Z(p[0], p[2])); G.n.push(nx * 127, n[1] * 127, nz * 127, 0);
       const U = uvm === 0 ? p[0] : uvm === 1 ? p[2] : p[0], V = uvm === 2 ? p[2] : p[1];
@@ -403,11 +417,14 @@ function sides(B, S, s, h, wall, fh, g0, wm, shop = false) {
   plainWall(S.back, s.w, h, wall, { wins: 1, fh });
 }
 
-/** Build one building in both versions. Returns { hi:{f,g}, lo:{f,g}, h, signs, stoop }. */
+/** Build one building: its light version, the windows of both, its signs and doors. Returns { nv, hi:{g}, lo:{f,g}, h, signs, stoop }.
+ *  The detailed walls are only counted (nv points); makeWalls builds them when somebody comes near. */
 export function makeBuilding(style, spec, seed) {
-  const a = new Building(seed), b = new Building(seed, true); a.mural = b.mural = spec.mural;
+  const a = new Building(seed), b = new Building(seed, true); a.mural = b.mural = spec.mural; a.f.dry = true;
   STYLES[style](a, spec); STYLES[style](b, spec);
   const signs = a.signs.map((s) => ({ x: s.F.X(s.u, s.w), y: s.v, z: s.F.Z(s.u, s.w), ux: s.F.ux, uz: s.F.uz, W: s.W, H: s.H, id: s.id, bg: s.bg, span: s.span, trade: s.trade }));
   const doors = a.doors.map((q) => ({ x: q.F.X(q.u, 0), z: q.F.Z(q.u, 0), nx: q.F.nx, nz: q.F.nz, W: q.W, y: q.y || 0 }));
-  return { doors, hi: { f: a.f.build(), g: a.g.v ? a.g.build() : null }, lo: { f: b.f.build(), g: b.g.v ? b.g.build() : null }, h: a.h, signs, stoop: a.stoop, tris: [a.f.tris + a.g.tris, b.f.tris + b.g.tris] };
+  return { doors, nv: a.f.v, hi: { g: a.g.v ? a.g.build() : null }, lo: { f: b.f.build(), g: b.g.v ? b.g.build() : null }, h: a.h, signs, stoop: a.stoop, tris: [a.f.tris + a.g.tris, b.f.tris + b.g.tris] };
 }
+/** The detailed walls of one building (nv: how many points makeBuilding counted). */
+export function makeWalls(style, spec, seed, nv) { const a = new Building(seed); a.mural = spec.mural; a.f = new Geo(1, nv); STYLES[style](a, spec); return a.f.build(); }

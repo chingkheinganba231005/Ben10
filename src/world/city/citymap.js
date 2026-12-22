@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { CITY_Z, CURB, QUAY_X, WATER_Y, SUN as SUNV, cityGround, inCity } from './plan.js';
-import { loadArray } from './texarray.js';
+import { ktxLoader, loadKTX, send, sendGeometry } from '../../core/ktx.js';
 import { buildGround, G } from './ground.js';
 import { CityBuildings } from './buildings.js';
 import { CityShade } from './shade.js';
@@ -44,30 +44,30 @@ export class CityMap {
     this.colliders = []; this.blockers = []; this.shadowR = 45; this.sunDir = SUN.clone(); this.fog = new THREE.FogExp2(0xffffff, 0.00072); this.fog.color.setRGB(.42, .58, .82);
   }
   async _tex() {
-    const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), L = new THREE.TextureLoader(this.manager), U = './assets/city/tex/';
-    const one = async (n, srgb) => { const t = await L.loadAsync(`${U}${n}.jpg`); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
-    const pair = async (n) => { const [d, m] = await Promise.all([one(n + '_d', true), one(n + '_n')]); return { d, n: m }; };
-    const arr = async (n) => { const [d, m] = await Promise.all([loadArray(`${U}${n}_d.jpg`, { srgb: true, aniso: Math.min(4, aniso), manager: this.manager }), loadArray(`${U}${n}_n.jpg`, { aniso: 2, manager: this.manager })]); return { d, n: m }; };
-    const [road, walk, facade, ground, td, tn] = await Promise.all([pair('road'), pair('walk'), arr('facade'), arr('ground'), L.loadAsync(U + 'trees_d.webp'), L.loadAsync(U + 'trees_n.jpg')]);
-    td.colorSpace = THREE.SRGBColorSpace; for (const t of [td, tn]) { t.generateMipmaps = true; t.anisotropy = 2; } return { road, walk, facade, ground, trees: { d: td, n: tn } };
+    const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()), one = (n, a = aniso, repeat = true) => loadKTX(`./assets/city/tex/${n}.ktx2`, { aniso: a, repeat });
+    const pair = async (n, a, b) => { const [d, m] = await Promise.all([one(n + '_d', a), one(n + '_n', b)]); return { d, n: m }; };
+    const [road, walk, facade, ground, trees] = await Promise.all([pair('road'), pair('walk'), pair('facade', Math.min(4, aniso), 2), pair('ground', Math.min(4, aniso), 2), Promise.all([one('trees_d', 2, false), one('trees_n', 2, false)])]);
+    return { road, walk, facade, ground, trees: { d: trees[0], n: trees[1] } };
   }
   async build(say = () => {}) {
-    say('Unpacking the city…'); const gl = new GLTFLoader(this.manager);
+    const step = async (m) => { say(m); await new Promise((r) => setTimeout(r, 30)); }; // (the pause lets the words appear, and the tablet tidy its memory)
+    await step('Unpacking the city…'); const gl = new GLTFLoader(this.manager); gl.setKTX2Loader(ktxLoader(this.renderer, this.manager));
     const lo = this.quality < 1, fleet = new CarFleet({ max: lo ? 150 : 230, dents: lo ? 5 : 8 }); if (lo) { fleet.near = 24; fleet.far = 300; }
     const [tex, downtown, street] = await Promise.all([this._tex(), gl.loadAsync('./assets/city/downtown.glb'), gl.loadAsync('./assets/city/street_trees.glb'), fleet.load('./assets/city/', this.manager), People.load('./assets/city/', lo ? 64 : 84, this.manager).then((p) => (this.people = p)), Boats.load('./assets/city/', this.manager).then((b) => (this.boats = b)), Signs.load('./assets/city/', this.manager, lo).then((s) => (this.signs = s))]); this.tex = tex; this.fleet = fleet;
-    say('Raising the buildings…'); const t0 = performance.now();
+    for (const g of [downtown, street]) g.scene.traverse((o) => { const m = o.material; if (m?.map) { m.map.anisotropy = 4; for (const t of [m.map, m.roughnessMap, m.normalMap]) if (t && t.mipmaps[0]?.data) send(t); } });
+    await step('Raising the buildings…'); const t0 = performance.now();
     this.buildings = new CityBuildings().build(downtown.scene, tex, { quality: this.quality }); this.group.add(this.buildings.group); this.genMs = performance.now() - t0;
     const D = this.dress = new Dress(this.buildings); this.zones = D.zones(); this.ground = buildGround(tex, this.zones, this.buildings.footprints); this.group.add(this.ground);
     const pm = new THREE.Mesh(D.paint.build(), cityLit(arrayMaterial(tex.ground, { macro: 0.3, offset: true }))); pm.name = 'paint'; pm.receiveShadow = true; this.group.add(pm);
-    say('Growing the hills…'); this.land = new Land().build(tex.ground, { quality: this.quality }); this.group.add(this.land.group);
-    this.trees = new TreeField(); this.land.plant((k, x, y, z, s, r, t) => this.trees.add(k, x, y, z, s, r, t), this.quality);
+    await step('Growing the hills…'); this.land = new Land().build(tex.ground, { quality: this.quality }); this.group.add(this.land.group);
+    await step('Planting the trees…'); this.trees = new TreeField(); this.land.plant((k, x, y, z, s, r, t) => this.trees.add(k, x, y, z, s, r, t), this.quality);
     this.props = new PropField(); D.land = (x, z) => this.land.heightAt(x, z); D.place(this.trees, this.props);
     await this.trees.build(street.scene, tex.trees, CITY_Z); this.group.add(this.trees.group);
-    this.props.build(this.buildings.facadeMat); this.group.add(this.props.mesh);
+    await step('Setting up the streets…'); this.props.build(this.buildings.facadeMat); this.group.add(this.props.mesh);
     this.marks = new Landmarks(this.buildings.facadeMat, { gas: D.gas0, site: D.site0 }).build(); this.group.add(this.marks.group); this.colliders.push(...this.marks.colliders); this.blockers.push(...this.marks.blockers);
     this.fair = new Fair(this.buildings.facadeMat, (x, z) => this.land.heightAt(x, z)).build(); this.group.add(this.fair.group); this.colliders.push(...this.fair.colliders); this.blockers.push(...this.fair.blockers);
     { const m = this.buildings.footprints.find((f) => f.it.set === 'Downtown_Mall_1' && f.it.block === 'linden-south'); this.signs.build(this.buildings, this.marks, { mart: m && { x: m.x1 + .12, y: 7.5, z: m.cz, ux: 0, uz: -1, W: 14 } }); this.group.add(this.signs.group); }
-    this.boats.build(this.buildings.facadeMat); this.group.add(this.boats.group); this.colliders.push(...this.boats.colliders); this.blockers.push(...this.boats.blockers);
+    await step('Launching the boats…'); this.boats.build(this.buildings.facadeMat); this.group.add(this.boats.group); this.colliders.push(...this.boats.colliders); this.blockers.push(...this.boats.blockers);
     this.group.add(fleet.group); this.traffic = new CityTraffic(fleet, { dress: D, footprints: this.buildings.footprints, moving: lo ? 30 : 56, parked: lo ? 80 : 160 }); this.group.add(this.traffic.lamps);
     for (const f of this.buildings.footprints) { const c = { x: f.cx, z: f.cz + CITY_Z, ux: 1, uz: 0, hx: f.hx, hz: f.hz, top: f.h + CURB }; this.colliders.push(c); this.blockers.push({ ...c, h: f.h + CURB }); }
     this.colliders.push(...this.props.colliders); this._solids();

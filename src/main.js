@@ -24,6 +24,7 @@ import { Story } from './game/story.js';
 import { Prologue } from './game/prologue.js';
 import { setSeeThrough } from './world/seethrough.js';
 import { PauseMenu } from './game/pausemenu.js';
+import { guard, watchContext } from './core/loadguard.js';
 
 // A new version deployed while the game was open removes the old code chunks; reload once instead of breaking mid-story
 window.addEventListener('vite:preloadError', (e) => {
@@ -51,6 +52,7 @@ if (!PRESETS[presetName]) presetName = 'balanced';
 // tablets and phones: same look, but shadows refresh every other frame and MSAA stays at 2 (a tile GPU pays per sample)
 if (isMobile) { PRESETS.quality.shadowEvery = 2; PRESETS.quality.msaa = 2; PRESETS.quality.bloom = 0.6; PRESETS.quality.people = 64; PRESETS.balanced.people = 48; }
 let preset = PRESETS[presetName];
+if (guard.lite) for (const p of Object.values(PRESETS)) { p.msaa = 0; p.pr = Math.min(p.pr, 1.25); p.floor = Math.min(p.floor, 0.85); p.shadow = 1024; p.people = Math.min(p.people, 36); }
 const basePR = () => Math.min(devicePixelRatio || 1, preset.pr);
 let pixelRatio = basePR();
 // Retina screens already supersample at 2x, so heavy MSAA on top is wasted work: drop to 2 samples there
@@ -59,7 +61,9 @@ const showFps = params.has('fps') || store.get('ben10.fps') === '1';
 
 // ------------------------------------------------------------------ renderer
 const canvas = document.getElementById('game');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+// (no depth buffer on the canvas itself: the 3D picture is drawn in the buffers below, the canvas only gets the finished one)
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, depth: false, powerPreference: 'high-performance', stencil: false });
+watchContext(canvas);
 renderer.setPixelRatio(pixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
@@ -76,8 +80,11 @@ const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.08, 1
 scene.add(camera);
 
 // ------------------------------------------------------------------ post
-const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, samples: msaaFor() });
-const composer = new EffectComposer(renderer, rt);
+// Of the two full-screen buffers only one ever holds the 3D scene, so only that one has depth and anti-aliasing (they take
+// far more memory than the picture itself: 60 MB on an iPad); the other just passes the picture on.
+const rt = new THREE.WebGLRenderTarget(innerWidth * pixelRatio, innerHeight * pixelRatio, { type: THREE.HalfFloatType, depthBuffer: false });
+const composer = new EffectComposer(renderer, rt), sceneRT = composer.renderTarget2;
+sceneRT.depthBuffer = true; sceneRT.samples = msaaFor();
 composer.setPixelRatio(pixelRatio);
 const renderPass = new RenderPass(scene, camera);
 composer.addPass(renderPass);
@@ -207,7 +214,7 @@ async function load() {
   scene.remove(pod.group);
   if (game.prologue) { camera.far = 200000; renderer.compile(game.prologue.space.scene, camera); camera.far = 1500; }
   loadFill.style.width = '100%';
-  setProgress('Ready.');
+  setProgress(guard.stopped ? `Last time the city stopped loading at “${guard.stopped.replace(/…$/, '')}”. This time it loads lighter.` : 'Ready.');
   for (const id of ['roamBtn', 'ch3Btn']) document.getElementById(id).disabled = false;
   const btn = document.getElementById('startBtn'); btn.disabled = false; btn.focus();
   document.getElementById('title').classList.add('ready');
@@ -363,7 +370,7 @@ const fpsEl = showFps ? Object.assign(document.body.appendChild(document.createE
 function applyPreset(name) {
   presetName = name; preset = PRESETS[name]; store.set('ben10.gfx', name);
   pixelRatio = basePR();
-  for (const t of [composer.renderTarget1, composer.renderTarget2]) { t.samples = msaaFor(); t.dispose(); }
+  if (sceneRT.samples !== msaaFor()) { sceneRT.samples = msaaFor(); sceneRT.dispose(); }
   applySize();
   gfxBtn.textContent = `Graphics: ${preset.label}`;
   if (!game) return;

@@ -1,8 +1,8 @@
 // Every vehicle in the city in one batched draw: bodies and wheels in two levels of detail, tinted paint, brake
 // lights, sirens, dents (real geometry, from a small pool of editable bodies) and burnt-out wrecks.
-// Data: public/assets/city/cars.bin + cars_c/cars_m.webp (tools/city/bake_cars.py, pack_cars.py). Nose is +z.
+// Data: public/assets/city/cars.bin + cars_c/cars_m.ktx2 (tools/city/bake_cars.py, pack_cars.py, tools/ktx). Nose is +z.
 import * as THREE from 'three';
-import { loadArray } from './texarray.js';
+import { loadKTX } from '../../core/ktx.js';
 import { cityLit } from './shade.js';
 
 /** Weight in kg and how each type drives. */
@@ -69,7 +69,7 @@ export class CarFleet {
   constructor({ max = 260, dents = 8 } = {}) { this.max = max; this.nDents = dents; this.cars = []; this.near = 36; this.far = 420; this._m = new THREE.Matrix4(); this._w = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YXZ'); this._p = new THREE.Vector3(); this._s = new THREE.Vector3(1, 1, 1); this._c = new THREE.Color(); }
   async load(base = './assets/city/', manager = THREE.DefaultLoadingManager) {
     const get = async (u) => { manager.itemStart(u); try { return await (await fetch(u)).arrayBuffer(); } finally { manager.itemEnd(u); } };
-    const [buf, c, m] = await Promise.all([get(base + 'cars.bin'), loadArray(base + 'cars_c.webp', { srgb: true, aniso: 1, manager }), loadArray(base + 'cars_m.webp', { aniso: 1, manager })]);
+    const [buf, c, m] = await Promise.all([get(base + 'cars.bin'), loadKTX(base + 'cars_c.ktx2', { aniso: 1 }), loadKTX(base + 'cars_m.ktx2', { aniso: 1 })]);
     const hl = new DataView(buf).getUint32(0, true), H = this.head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), vo = 4 + hl, io = vo + H.verts * 20;
     this.types = {}; this.tex = { c, m };
     const geo = ([v0, nv, i0, ni]) => {

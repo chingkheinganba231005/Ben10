@@ -2,7 +2,8 @@
 // the title screen.
 import * as THREE from 'three';
 import { loadCity, CITY_Z } from '../world/city.js';
-import { FORM_INFO, infoOf, loadForms } from './forms.js';
+import { FORM_INFO, infoOf, loadForm, loadForms } from './forms.js';
+import { guard } from '../core/loadguard.js';
 import { FormWheel } from './wheel.js';
 import { Powers } from './powers.js';
 import { MiniMap } from './minimap.js';
@@ -23,15 +24,19 @@ export const wheelItems = () => {
 
 /** Load whatever is still missing for free roam (the city and all the forms). */
 export function preloadRoam(g, say) {
-  return (g._roamP ||= Promise.all([loadCity(g, say), loadForms(g)]).then(async ([city]) => { await city.startPhysics(); return city; }));
+  return (g._roamP ||= (async () => {
+    const step = (m) => { guard.step(m); say(m); }, small = g.world.quality < 1, pending = loadCity(g, say); if (small) await pending; // tablets: one big thing at a time
+    step('Calling the aliens…'); const all = loadForms(g, small ? [] : undefined); if (small) for (const f of FORM_INFO) await loadForm(g, f.id);
+    const [city] = await Promise.all([pending, all]); step('Waking the city up…'); await city.startPhysics(); guard.done(20000); return city;
+  })());
 }
 
 export async function freeRoam(story, { time = 'day' } = {}) {
   const g = story.g, { ui, player, rig, world, gwen, max, audio, omnitrix } = g;
   story.state = 'roam'; story.ext = null; ui.objective(null); ui.setMarker(null); ui.prompt(null); ui.boss(null); player.onAttack = player.onLand = null; player.aimTargets = null; player.rooted = false;
-  let ready = false; const pending = preloadRoam(g, (m) => { if (!ready) ui.caption('Washington B.C.', m, 0); }); pending.then(() => { ready = true; }, () => {}); await sleep(30);
-  await ui.fade(1, ready ? 700 : 300);
-  if (!ready) { ui.caption('Washington B.C.', 'Loading the city…', 0); g.hold = true; }
+  const here = !!g._cityP; await ui.fade(1, here ? 700 : 300); // (it's already loaded when Chapter 3 has just ended)
+  if (!here) { ui.caption('Washington B.C.', 'Loading the city…', 0); g.hold = true; await sleep(60); }
+  const pending = preloadRoam(g, (m) => ui.caption('Washington B.C.', m, 0));
   const city = await pending.finally(() => { g.hold = false; }); g.city = city;
   // everyone in place, by day, before the picture comes back
   if (!city.active) { city.time = time; city.enter(); } else { city.setTime(time); city.setPlace('street'); }

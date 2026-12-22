@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Terrain } from './terrain.js';
 import { Sky } from './sky.js';
+import { loadTreeTextures } from './treetex.js';
 import { Forest, Grass, scatterInstanced, windUniforms, setViewCone } from './vegetation.js';
 import { buildRV } from './rv.js';
 import { CollisionWorld, objectColliders, footprint } from './collide.js';
@@ -23,9 +24,8 @@ export class World {
     const A = this.assets, scene = this.scene;
     progress?.('Painting the forest floor…');
     const [ground, leaves, dirt, burn, bark, hdr] = await Promise.all([
-      A.pbr('forest_ground_04'), A.pbr('forest_leaves_04'), A.pbr('dirt_floor'), A.pbr('burned_ground_01'), A.pbrFull('pine_bark'), A.hdri('moonlit_golf'),
+      A.pbr('forest_ground_04'), A.pbr('forest_leaves_04'), A.pbr('dirt_floor'), A.pbr('burned_ground_01'), A.pbr('pine_bark'), A.hdri('moonlit_golf'),
     ]);
-    this.barkTex = bark;
     // ---------- environment lighting ----------
     const pmrem = new THREE.PMREMGenerator(A.renderer);
     const env = pmrem.fromEquirectangular(hdr).texture;
@@ -69,7 +69,7 @@ export class World {
 
     // ---------- terrain ----------
     progress?.('Shaping the valley…');
-    this.terrain = new Terrain({ ground, leaves, dirt, burn });
+    this.terrain = new Terrain({ ground, leaves, dirt, burn }); this.groundTex = [ground, leaves, dirt, burn].flatMap(Object.values);
     scene.add(this.terrain.mesh);
     const H = (x, z) => this.terrain.heightAt(x, z);
     this.fireLight.position.y = H(FIRE.x, FIRE.z) + 0.8;
@@ -78,7 +78,7 @@ export class World {
     progress?.('Growing pine trees…');
     await new Promise((r) => setTimeout(r, 0));
     await lodReady;
-    this.forest = new Forest(scene, this.terrain, this.quality);
+    await loadTreeTextures(); this.forest = new Forest(scene, this.terrain, this.quality);
     this.colliders.push(...this.forest.colliders);
     progress?.('Planting grass…');
     this.grass = new Grass(scene, this.terrain, this.quality >= 1 ? 26000 : 11000, this.quality >= 1 ? 60 : 44);

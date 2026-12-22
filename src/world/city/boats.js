@@ -5,6 +5,7 @@ import { Kit } from './kit.js';
 import { L } from './facades.js';
 import { CITY_Z, CURB, QUAY_X, QUAY_Z, WATER_Y, rng } from './plan.js';
 import { cityLit } from './shade.js';
+import { loadKTX } from '../../core/ktx.js';
 
 const DECK = WATER_Y + .55; // top of the jetty
 export const JETTY = { z: 150, x0: QUAY_X, x1: QUAY_X + 6.6, x2: 300, hw: 1.25, gate: 1.3, fingers: [247, 255.4, 263.8, 272.2, 280.6, 289, 297.4], len: 9.4 };
@@ -22,8 +23,8 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Eule
 
 export class Boats {
   static async load(base, manager) {
-    const [buf, tex] = await Promise.all([fetch(base + 'boats.bin').then((r) => r.arrayBuffer()), new THREE.TextureLoader(manager).loadAsync(base + 'boats.webp')]);
-    tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; const b = new Boats(); b.tex = tex; const n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n; b.types = {};
+    const [buf, tex] = await Promise.all([fetch(base + 'boats.bin').then((r) => r.arrayBuffer()), loadKTX(base + 'boats.ktx2', { repeat: false })]);
+    const b = new Boats(); b.tex = tex; const n = new DataView(buf).getUint32(0, true), H = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), o = 4 + n; b.types = {};
     for (const T of H.types) { const g = new THREE.BufferGeometry(), at = (C, k, s, norm) => new THREE.BufferAttribute(new C(buf, o + T[k], T.nv * s), s, norm); g.setAttribute('position', at(Float32Array, 'p', 3)); g.setAttribute('normal', at(Int8Array, 'n', 4, true)); g.setAttribute('uv', at(Uint16Array, 'u', 2, true)); g.setAttribute('color', at(Uint8Array, 'c', 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, o + T.i, T.ni), 1)); T.geo = g; b.types[T.name] = T; }
     return b;
   }

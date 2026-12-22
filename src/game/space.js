@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { release } from '../core/release.js';
+import { loadKTX } from '../core/ktx.js';
 import { mulberry32 } from '../core/noise.js';
 
 // The prologue's space battle: Earth at dawn seen from orbit, a fleeing courier ship, the warship
@@ -286,11 +288,9 @@ export class SpaceScene {
     this.podSource = pod;
   }
 
-  async build(loader) {
+  async build() {
     const S = this.scene;
-    const load = (f, srgb = true) => new Promise((res) => loader.load('./assets/textures/space/' + f, (t) => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; res(t); }, undefined, () => res(null)));
-    const [day, night, spec, clouds] = await Promise.all([load('earth_day.jpg'), load('earth_night.jpg'), load('earth_spec.jpg', false), load('earth_clouds.jpg', false)]);
-    for (const t of [day, night, spec, clouds]) if (t) t.wrapS = THREE.RepeatWrapping;
+    const [day, night, spec, clouds] = await Promise.all(['day', 'night', 'spec', 'clouds'].map((n) => loadKTX(`./assets/textures/space/earth_${n}.ktx2`, { aniso: 8 }).catch(() => null)));
 
     // sky
     this.stars = stars(7000, 90000); S.add(this.stars);
@@ -441,7 +441,5 @@ export class SpaceScene {
     this._trail(dt);
   }
 
-  dispose() {
-    this.scene.traverse((o) => { o.geometry?.dispose?.(); if (o.material && o.material !== this.podSource.mat) { o.material.map?.dispose?.(); o.material.dispose?.(); } });
-  }
+  dispose() { release([this.scene], [this.podSource.group]); } // (the pod itself comes down in the forest)
 }

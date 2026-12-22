@@ -4,6 +4,7 @@
 // turn and a ragdoll can take over at any moment. City coordinates throughout (the mesh sits in the city's group).
 import * as THREE from 'three';
 import { cityLit } from './shade.js';
+import { loadKTX } from '../../core/ktx.js';
 
 const NB = 22, SLOTS = 25, W = 96, COL = 75; // bones, bones + (hand, back, skull), texture width, first colour texel
 export const B = { hips: 0, spine: 1, chest: 2, upperChest: 3, neck: 4, head: 5, lShoulder: 6, lUpperArm: 7, lLowerArm: 8, lHand: 9, lUpperLeg: 10, lLowerLeg: 11, lFoot: 12, lToes: 13, rShoulder: 14, rUpperArm: 15, rLowerArm: 16, rHand: 17, rUpperLeg: 18, rLowerLeg: 19, rFoot: 20, rToes: 21 };
@@ -169,14 +170,9 @@ export class Person {
 export class People {
   constructor(max = 64) { this.max = max; this.list = []; this.data = new Float32Array(max * W * 4); }
   static async load(base = './assets/city/', max = 64, manager) {
-    const P = new People(max), img = (n) => new THREE.ImageLoader(manager).loadAsync(base + n), get = (n) => fetch(base + n);
-    const [h, bin, ah, ab, d, m] = await Promise.all([get('people.json').then((r) => r.json()), get('people.bin').then((r) => r.arrayBuffer()), get('people_anim.json').then((r) => r.json()), get('people_anim.bin').then((r) => r.arrayBuffer()), img('people_d.webp'), img('people_m.webp')]);
-    P.clips = new Clips(ah, ab); P._texture(d, m); P._build(h, bin); return P;
-  }
-  /** Colour and tint mask come as two pictures; joined here so nothing premultiplies the alpha. */
-  _texture(d, m) {
-    const c = document.createElement('canvas'), W_ = c.width = d.width, H_ = c.height = d.height, x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(m, 0, 0); const a = x.getImageData(0, 0, W_, H_).data; x.drawImage(d, 0, 0); const p = x.getImageData(0, 0, W_, H_).data; for (let i = 0; i < p.length; i += 4) p[i + 3] = a[i];
-    const t = this.map = new THREE.DataTexture(new Uint8Array(p.buffer), W_, H_, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 4; t.needsUpdate = true; this.atlasK = 1216 / 1280;
+    const P = new People(max), get = (n) => fetch(base + n);
+    const [h, bin, ah, ab, map] = await Promise.all([get('people.json').then((r) => r.json()), get('people.bin').then((r) => r.arrayBuffer()), get('people_anim.json').then((r) => r.json()), get('people_anim.bin').then((r) => r.arrayBuffer()), loadKTX(base + 'people.ktx2', { repeat: false })]);
+    P.clips = new Clips(ah, ab); P.map = map; P.atlasK = 1216 / 1280; P._build(h, bin); return P;
   }
   _build(h, bin) {
     this.heads = {}; this.bodies = {}; const geos = []; let nv = 0, ni = 0; const vk = 1 / this.atlasK;

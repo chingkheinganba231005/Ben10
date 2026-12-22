@@ -96,6 +96,6 @@ The street plan, buildings, shop fronts, shop and street names, signs, murals, b
 | `city/boats.bin` (rowing boats) | Marina | ["Rowing Boat" by J.J.West](https://sketchfab.com/3d-models/rowing-boat-748e9f5262a24a489d10af0d87e0e9f7) and ["Wooden Boat" by lpfeffer](https://sketchfab.com/3d-models/wooden-boat-77ac6ee9b69e49179279da0fb2560efa) | CC-BY-4.0 |
 | `city/street_trees.glb` | Street trees | ["oak trees" by DJMaesen](https://sketchfab.com/3d-models/oak-trees-d841c3bcc5324daebee50f45619e05fc) | CC-BY-4.0 |
 
-- **Townspeople** (`city/people.bin`, `people_*.webp`): bodies, hair and clothes recombined and recoloured from the VRoid Project (pixiv) samples "HairSample_Male", "Sakurada Fumiriya", "Base_Male", "AvatarSample_D", "Sendagaya Shino", "Base_Female" and "HairSample_Female" — CC0.
+- **Townspeople** (`city/people.bin`, `people.ktx2`): bodies, hair and clothes recombined and recoloured from the VRoid Project (pixiv) samples "HairSample_Male", "Sakurada Fumiriya", "Base_Male", "AvatarSample_D", "Sendagaya Shino", "Base_Female" and "HairSample_Female" — CC0.
 - **Textures** (`city/tex/`): facades, paving, road and ground packed from CC0 [Poly Haven](https://polyhaven.com) materials.
 - **Lettering on the signs**: Pacifico, Oswald, Alfa Slab One, Bungee, Playfair Display, Righteous, Abril Fatface, Bebas Neue, Lobster Two, Josefin Sans, Limelight, Fredoka and Rye — SIL Open Font License (Google Fonts); the city and street names are made up.

@@ -2,6 +2,7 @@
 // grand staircase to the back landing and a glass-and-iron vaulted skylight. It is a set of its own, far away from
 // the city's streets (nothing of the two is ever seen together).
 import * as THREE from 'three';
+import { retile } from '../core/ktx.js';
 import { CITY_Z } from './city/plan.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -12,8 +13,7 @@ export const MUSEUM_IN = V(0, 0, -1500);
 export function buildHall(city, mar, pav) {
   const O = MUSEUM_IN, g = new THREE.Group(); g.position.set(O.x, 0, O.z - CITY_Z); city.group.add(g);
   const W = 12, Z0 = -33, Z1 = 18, GAL = 6.5, TOP = 14;   // half-width, back/front wall, gallery floor, cornice
-  const tex = (t, rx, ry) => { const c = t.clone(); c.wrapS = c.wrapT = THREE.RepeatWrapping; c.repeat.set(rx, ry); c.needsUpdate = true; return c; };
-  const stone = (rx, ry, color, rough = 0.7) => new THREE.MeshStandardMaterial({ map: tex(mar.d, rx, ry), normalMap: tex(mar.n, rx, ry), color, roughness: rough });
+  const stone = (rx, ry, color, rough = 0.7) => new THREE.MeshStandardMaterial({ map: retile(mar.d, rx, ry), normalMap: retile(mar.n, rx, ry), color, roughness: rough });
   // Victorian terracotta: buff blocks with bands of slate blue-grey, fine mortar joints (repeats every 2 m)
   const tc = document.createElement('canvas'); tc.width = tc.height = 512; const tx = tc.getContext('2d');
   const rows = [['#c9a77c', 92], ['#c4a175', 92], ['#8d949a', 40], ['#c8a679', 92], ['#c1a073', 92], ['#ccab80', 104]];
@@ -27,7 +27,7 @@ export function buildHall(city, mar, pav) {
     ry += h;
   });
   const terra = new THREE.CanvasTexture(tc); terra.colorSpace = THREE.SRGBColorSpace; terra.wrapS = terra.wrapT = THREE.RepeatWrapping; terra.anisotropy = 8;
-  const terraM = (rx, rym) => { const t = terra.clone(); t.repeat.set(rx, rym); t.needsUpdate = true; return new THREE.MeshStandardMaterial({ map: t, normalMap: tex(mar.n, rx, rym), normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.88 }); };
+  const terraM = (rx, rym) => { return new THREE.MeshStandardMaterial({ map: retile(terra, rx, rym), normalMap: retile(mar.n, rx, rym), normalScale: new THREE.Vector2(0.35, 0.35), roughness: 0.88 }); };
   const wallM = terraM(20, 6), colM = stone(1, 3, 0x8e9aa3, 0.72), trimM = stone(4, 1, 0xb08c62, 0.8), darkM = stone(2, 2, 0x5e6870, 0.75);
   for (const m of [wallM, colM, trimM, darkM]) m.envMapIntensity = 0.35;
   const add = (geo, m, x, y, z, ry = 0, cast = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; o.castShadow = cast; o.receiveShadow = true; g.add(o); return o; };
@@ -38,7 +38,7 @@ export function buildHall(city, mar, pav) {
   fx.fillStyle = '#8a6e52'; fx.fillRect(0, 0, 512, 14); fx.fillRect(0, 0, 14, 512);
   fx.fillStyle = '#b79c78'; fx.beginPath(); fx.moveTo(256, 120); fx.lineTo(392, 256); fx.lineTo(256, 392); fx.lineTo(120, 256); fx.fill();
   const inlay = new THREE.CanvasTexture(fc); inlay.colorSpace = THREE.SRGBColorSpace; inlay.wrapS = inlay.wrapT = THREE.RepeatWrapping; inlay.repeat.set(W * 2 / 3, (Z1 - Z0) / 3); inlay.anisotropy = 8;
-  const floorM = new THREE.MeshStandardMaterial({ map: inlay, normalMap: tex(mar.n, 8, 16), normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.78, metalness: 0.0, envMapIntensity: 0.25 }); // honed, not polished
+  const floorM = new THREE.MeshStandardMaterial({ map: inlay, normalMap: retile(mar.n, 8, 16), normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.78, metalness: 0.0, envMapIntensity: 0.25 }); // honed, not polished
   const floor = add(new THREE.PlaneGeometry(W * 2, Z1 - Z0), floorM, 0, 0, (Z0 + Z1) / 2, 0, false); floor.rotation.x = -Math.PI / 2;
   // outer walls, with tall blind arches and windows
   box(0.8, TOP + 1, Z1 - Z0, wallM, -W - 0.4, (TOP + 1) / 2, (Z0 + Z1) / 2);

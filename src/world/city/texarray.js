@@ -1,25 +1,5 @@
-// Texture arrays: many square layers behind one sampler, so walls of a dozen materials share a draw call.
-// Files are vertical strips of layers (see tools/city/pack_textures.py).
-import * as THREE from 'three';
-
-export async function loadArray(url, { srgb = false, aniso = 4, manager = THREE.DefaultLoadingManager } = {}) {
-  manager.itemStart(url);
-  try {
-    const blob = await (await fetch(url)).blob();
-    const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-    const S = bmp.width, n = Math.round(bmp.height / S), data = new Uint8Array(S * S * 4 * n);
-    const c = document.createElement('canvas'); c.width = c.height = S;
-    const x = c.getContext('2d', { willReadFrequently: true });
-    x.setTransform(1, 0, 0, -1, 0, S); // first row = bottom of the picture, so v runs up a wall
-    for (let i = 0; i < n; i++) { x.drawImage(bmp, 0, i * S, S, S, 0, 0, S, S); data.set(x.getImageData(0, 0, S, S).data, i * S * S * 4); }
-    bmp.close?.();
-    const t = new THREE.DataArrayTexture(data, S, S, n);
-    t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-    t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true;
-    return t;
-  } finally { manager.itemEnd(url); }
-}
+// Shader helper for the city's layered textures (many square layers behind one sampler, so walls of a dozen materials
+// share a draw call; the layers are packed by tools/city/pack_textures.py and compressed by tools/ktx/encode.mjs).
 
 /** GLSL: normal from a map's xy, in a frame built from screen derivatives of position and uv. */
 export const PERTURB = /* glsl */`

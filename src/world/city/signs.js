@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { CURB, rng } from './plan.js';
 import { cityLit } from './shade.js';
+import { loadKTX } from '../../core/ktx.js';
 
 /** The trade behind a name, so that the room behind the window fits it (facades.js TRADES). */
 const TRADE = [[4, /OYSTERS|CHOWDER|Coffee|NOODLE|Kettle|Bakery|Diner|HERON|Kitchen|BEAN|Grain|DELI|GRILL|SLICE|Saffron|STACK|Taco|Ladle|CAFE|Rye|Dip|Pine|Cheese|MEATS/i], [5, /TAILOR|OUTFITTERS|Thrift|Baby|Umbrellas|SOLE|SHOE|Velvet|Fabrics|Ribbon|Surf|Kids/i], [6, /LAUNDRY|Cleaners/i], [7, /CROWN|Nails|DENTAL/i], [10, /MOSS|Florist/i], [8, /Fruit|Grocery|Market/i], [9, /OPTICS|JEWELERS|GALLERY|CAMERAS|FRAMES|Antiques|GUITARS|CLOCK|Kites|Easel|CYCLES|BEDS|Travel|BANK|FITNESS/i]];
@@ -26,8 +27,8 @@ class Sheet {
 
 export class Signs {
   static async load(base, manager, small) {
-    const L = new THREE.TextureLoader(manager), tex = async (n) => { const t = await L.loadAsync(base + n); if (small) { const c = document.createElement('canvas'); c.width = t.image.width / 2; c.height = t.image.height / 2; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(t.image, 0, 0, c.width, c.height); t.image = c; } t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = small ? 2 : 8; return t; };
-    const s = new Signs(); [s.info, s.map, s.wall] = await Promise.all([fetch(base + 'signs.json').then((r) => r.json()), tex('signs.webp'), tex('murals.webp')]); return s;
+    const tex = (n) => loadKTX(base + n, { aniso: small ? 2 : 8, repeat: false });
+    const s = new Signs(); [s.info, s.map, s.wall] = await Promise.all([fetch(base + 'signs.json').then((r) => r.json()), tex('signs.ktx2'), tex('murals.ktx2')]); return s;
   }
 
   build(buildings, marks, places = {}) {

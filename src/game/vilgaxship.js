@@ -1,3 +1,5 @@
+import { release } from '../core/release.js';
+import { loadKTX } from '../core/ktx.js';
 import * as THREE from 'three';
 import { Character } from '../characters/character.js';
 import { glowTexture, hullTextures, boxUV, stars, SpaceScene } from './space.js';
@@ -88,7 +90,7 @@ export class VilgaxShip {
     const g = this.g;
     // ---------- exterior: reuse the prologue's orbit (Earth, sun, stars), only the wrecked warship in it
     this.space = new SpaceScene(g.pod);
-    await this.space.build(new THREE.TextureLoader());
+    await this.space.build();
     this.space.courier.visible = false; this.space.pod.visible = false;
     const war = this.space.warship; war.position.set(0, 40, -900); war.rotation.set(0.12, 2.6, -0.22);
     this.space.onUpdate = (dt, t) => {
@@ -134,8 +136,7 @@ export class VilgaxShip {
     // Earth and stars outside (far, unfogged)
     const outside = new THREE.Group(); S.add(outside);
     const st = stars(2500, 900); st.material.fog = false; outside.add(st); this.stars = st;
-    const day = await new THREE.TextureLoader().loadAsync('./assets/textures/space/earth_day.jpg').catch(() => null);
-    if (day) day.colorSpace = THREE.SRGBColorSpace;
+    const day = await loadKTX('./assets/textures/space/earth_day.ktx2', { aniso: 8 }).catch(() => null);
     const earth = new THREE.Mesh(new THREE.SphereGeometry(260, 96, 64), new THREE.MeshStandardMaterial({ map: day, color: day ? 0xffffff : 0x2a5fa0, roughness: 0.8, emissive: 0x0a1830, emissiveIntensity: 0.5 }));
     earth.material.fog = false; earth.position.set(60, -230, -520); earth.rotation.set(0.4, 2.2, 0); outside.add(earth); this.earth = earth;
     const sunL = new THREE.DirectionalLight(0xfff0dd, 2.2); sunL.position.set(-400, 200, -300); sunL.target = earth; outside.add(sunL);
@@ -264,7 +265,7 @@ export class VilgaxShip {
     this._applyFold();
   }
 
-  dispose() { this.space?.dispose(); }
+  dispose() { this.space?.dispose(); release([this.scene], [this.g.pod.group, this.g.scene]); }
 }
 
 /**
@@ -352,6 +353,6 @@ export async function vilgaxCutscene(story, shipP) {
   S.boltMat.color.setRGB(0.35, 3.2, 0.5);
   // back home
   g.offWorld = null; ship.mode = null; ship.alarmOn = false;
-  g.setScene(null); rig.noFloor = false;
+  g.setScene(null); rig.noFloor = false; ship.dispose(); // (it isn't seen again: make room)
   d.end();
 }

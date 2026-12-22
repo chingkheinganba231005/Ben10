@@ -397,7 +397,7 @@ function clearDir(g, p, base, len, avoid = []) {
 
 export async function heroChoice(story, wrecks) {
   // start loading Chapter 3 now, during the talk, so the city is ready when this chapter ends
-  import('./chapter3.js').then((m) => m.preload(story.g)).catch((e) => console.warn('ch3 preload', e));
+  if (story.g.world.quality >= 1) import('./chapter3.js').then((m) => m.preload(story.g)).catch((e) => console.warn('ch3 preload', e)); // (tablets can't hold the forest and the city together: they load it behind the chapter's card)
   const g = story.g, { director: d, ui, player, audio, max, gwen, rig } = g; const H = story.H;
   const ben = player.char, bp = player.pos.clone();
   const wp = (wrecks || []).map((w) => w.pos.clone());

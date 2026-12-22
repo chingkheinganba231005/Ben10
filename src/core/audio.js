@@ -52,6 +52,9 @@ export class Audio {
   /** The sounds of the city: crashes, glass, horns, pavement underfoot, the hum of the streets. */
   addCity() { return (this._cityP ||= this.ctx ? this._load(CITY.map((k) => [k, `city/${k}.mp3`])) : Promise.resolve()); }
 
+  /** On a tablet, let go of what only plays at the camp and in space (30 MB unpacked) once the city takes over. */
+  leaveForest() { for (const k of ['campfire', 'crickets', 'rumble', 'rvEngine', 'rvOff', 'rvBrake', 'shipEngine', 'plasmaHeavy']) { if (this.loops[k]) this.stopLoop(k, 0.1); delete this.buffers[k]; } }
+
   /** Call from a user gesture (Start button): resumes WebAudio and primes the music elements for iOS. */
   unlock() {
     if (this.ctx && this.ctx.state !== 'running') this.ctx.resume();

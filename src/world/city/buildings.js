@@ -2,7 +2,7 @@
 // along the rest of every street. All buildings sharing a material are one batched draw, culled one by one.
 import * as THREE from 'three';
 import { BLOCKS, block, rng, CURB } from './plan.js';
-import { makeBuilding } from './facades.js';
+import { makeBuilding, makeWalls } from './facades.js';
 import { arrayMaterial } from './ground.js';
 import { glassMaterial } from './glass.js';
 import { cityLit } from './shade.js';
@@ -93,9 +93,10 @@ export function footprintOf(it) {
 const TINTS = [[1, 1, 1], [.95, .93, .90], [1.0, .96, .90], [.90, .92, .95], [.86, .85, .84], [1.05, 1.02, .97]];
 
 export class CityBuildings {
-  constructor() { this.group = new THREE.Group(); this.group.name = 'cityBuildings'; this.items = []; this.signs = []; this.batches = []; this.lodAt = 95; }
+  constructor() { this.group = new THREE.Group(); this.group.name = 'cityBuildings'; this.items = []; this.signs = []; this.batches = []; this.lodAt = 95; this.queue = []; }
 
   build(downtown, tex, { quality = 1 } = {}) {
+    if (quality < 1) this.lodAt = 80;
     // ---- the uploaded set, grouped into buildings; each building's meshes merged per material, front at z = 0
     downtown.updateMatrixWorld(true);
     const sets = new Map(); downtown.traverse((m) => { if (!m.isMesh) return; const k = (m.name.match(/^Downtown_[A-Za-z]+_\d+(_B)?/) || [])[0]; if (!k) return; const e = sets.get(k) || sets.set(k, { meshes: [], box: new THREE.Box3() }).get(k); e.meshes.push(m); e.box.expandByObject(m, true); });
@@ -112,22 +113,23 @@ export class CityBuildings {
     for (const it of this.items) if (it.set) { it.h = sizes[it.set].y; it.tint = TINTS[Math.floor(R() * TINTS.length)]; if (/^(linden|main)-south$/.test(it.block)) it.tint = TINTS[0]; }
     for (const [mat, geos] of byMat) {
       const insts = this.items.filter((i) => geos.has(i.set)); let nv = 0, ni = 0; for (const g of geos.values()) { nv += g.attributes.position.count; ni += g.index.count; }
-      const glassy = /glass|window/i.test(mat.name); mat.envMapIntensity = glassy ? 1 : .75; if (mat.map) mat.map.anisotropy = 4;
+      const glassy = /glass|window/i.test(mat.name); mat.envMapIntensity = glassy ? 1 : .75; mat.metalnessMap = null;
+      mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_ROUGHNESSMAP\n material.specularColor *= texelRoughness.r;\n#endif'); }; mat.customProgramCacheKey = () => 'cityset'; // red = how strongly it shines
       const bm = new THREE.BatchedMesh(insts.length, nv, ni, cityLit(mat)); const ids = new Map(); for (const [k, g] of geos) ids.set(k, bm.addGeometry(g));
       for (const it of insts) { const id = bm.addInstance(ids.get(it.set)); bm.setMatrixAt(id, T.makeRotationY(it.rot).setPosition(it.x, CURB, it.z)); bm.setColorAt(id, col.setRGB(...it.tint)); }
       bm.castShadow = false; bm.receiveShadow = true; bm.frustumCulled = false; bm.name = 'set:' + mat.name; this.group.add(bm); this.batches.push(bm);
       for (const g of geos.values()) g.dispose();
     }
     // ---- generated buildings: one batch for walls, one for windows; near ones detailed, far ones light
-    const gen = this.items.filter((i) => !i.set), made = gen.map((it, k) => makeBuilding(it.style, { w: it.w, d: it.d, floors: it.floors, left: it.left, right: it.right, mural: it.mural }, 1000 + k * 37));
+    const gen = this.items.filter((i) => !i.set), made = gen.map((it, k) => { it.spec = [it.style, { w: it.w, d: it.d, floors: it.floors, left: it.left, right: it.right, mural: it.mural }, 1000 + k * 37]; return makeBuilding(...it.spec); });
     let tris = 0; const pack = (part, mat, name) => {
       let nv = 0, ni = 0, n = 0; for (const m of made) for (const l of ['hi', 'lo']) { const g = m[l][part]; if (g) { nv += g.attributes.position.count; ni += g.index.count; n++; } }
       const bm = new THREE.BatchedMesh(made.length, nv, ni, mat); bm.frustumCulled = false; bm.receiveShadow = true; bm.castShadow = false; bm.name = name;
-      made.forEach((m, k) => { const it = gen[k], h = m.hi[part], l = m.lo[part]; if (!h) return; const gh = bm.addGeometry(h), gl = l ? bm.addGeometry(l) : gh, id = bm.addInstance(gl); bm.setMatrixAt(id, T.makeRotationY(it.rot).setPosition(it.x, CURB, it.z)); (it.lod ||= []).push([bm, id, gh, gl]); if (part === 'g') it.panes = [bm, gh]; it.h = m.h; h.dispose(); l?.dispose(); });
+      made.forEach((m, k) => { const it = gen[k], h = m.hi[part], l = m.lo[part]; if (!h) return; const gh = bm.addGeometry(h), gl = l ? bm.addGeometry(l) : gh, id = bm.addInstance(gl); bm.setMatrixAt(id, T.makeRotationY(it.rot).setPosition(it.x, CURB, it.z)); (it.lod ||= []).push([bm, id, gh, gl]); if (part === 'g') it.panes = [bm, gh]; it.h = m.h; m.hi[part] = m.lo[part] = null; });
       this.group.add(bm); this.batches.push(bm); return bm;
     };
     this.facadeMat = cityLit(arrayMaterial(tex.facade, { env: .45, macro: .3, grime: .3 })); this.glassMat = glassMaterial();
-    pack('f', this.facadeMat, 'facades'); pack('g', this.glassMat, 'glass');
+    this._walls(gen, made, T); pack('g', this.glassMat, 'glass');
     gen.forEach((it, k) => { const m = made[k], s = Math.sin(it.rot), c = Math.cos(it.rot); it.tris = m.tris; tris += m.tris[0]; const W = (x, z) => [it.x + x * c + z * s, it.z - x * s + z * c]; it.near = -1;
       for (const q of m.signs) { const [x, z] = W(q.x, q.z), ux = q.ux * c + q.uz * s, uz = -q.ux * s + q.uz * c; this.signs.push({ ...q, x, z, y: q.y + CURB, ux, uz, item: it }); }
       it.doors = (m.doors || []).filter((q) => q.nz > .5).map((q) => { const [x, z] = W(q.x, q.z); return { x, z, W: q.W, y: q.y }; });
@@ -135,6 +137,35 @@ export class CityBuildings {
     this.genTris = tris; this.count = { set: this.items.length - gen.length, gen: gen.length };
     this.footprints = this.items.map((it) => Object.assign(footprintOf(it), { h: it.h, it, solid: !it.set })); // solid: the walls fill the footprint, so the ground below can be left out
     return this;
+  }
+
+  /** The walls: everybody's light version in one batch; next to it a pool in which the detailed walls of the buildings near the
+   *  camera are built when they're needed (all of the city's at once would take 70 MB). */
+  _walls(gen, made, T) {
+    let nv = 0, ni = 0, top = 0; for (const m of made) { nv += m.lo.f.attributes.position.count; ni += m.lo.f.index.count; }
+    const batch = (n, v, i, name) => { const bm = new THREE.BatchedMesh(n, v, i, this.facadeMat); bm.frustumCulled = false; bm.receiveShadow = true; bm.castShadow = false; bm.name = name; this.group.add(bm); this.batches.push(bm); return bm; };
+    // how much room: enough for the busiest spot in the city, and some for the gaps
+    const F = gen.map(footprintOf), r = this.lodAt + 10; for (let x = -340; x < 280; x += 12) for (let z = -550; z < 430; z += 12) { let v = 0; for (let i = 0; i < F.length; i++) { const f = F[i], a = Math.max(0, Math.abs(x - f.cx) - f.hx), b = Math.max(0, Math.abs(z - f.cz) - f.hz); if (a * a + b * b < r * r) v += made[i].nv; } top = Math.max(top, v); }
+    const room = Math.ceil(top * 1.16 / 4) * 4, far = batch(gen.length, nv, ni, 'facades'), near = batch(gen.length, room, room * 1.5, 'facadesNear'), G = near._geometryInfo;
+    near._initializeGeometry(made[0].lo.f); this.pool = { far, near, free: [[0, room]], room };
+    gen.forEach((it, k) => {
+      const g = made[k].lo.f, id = far.addInstance(far.addGeometry(g)); far.setMatrixAt(id, T.makeRotationY(it.rot).setPosition(it.x, CURB, it.z)); it.h = made[k].h;
+      // an entry in the pool for each building, which gets its place there when it's built
+      const e = G.length, b = g.boundingBox, nv = made[k].nv; G.push({ vertexStart: 0, vertexCount: 0, reservedVertexCount: 0, indexStart: 0, indexCount: 0, reservedIndexCount: 0, start: 0, count: 0, boundingBox: b.clone(), boundingSphere: g.boundingSphere.clone(), active: true }); near._geometryCount = G.length;
+      const n = near.addInstance(e); near.setMatrixAt(n, T); near.setVisibleAt(n, false); it.wall = { id, n, e, nv, at: -1 }; made[k].lo.f = null;
+    });
+  }
+  /** Build a building's detailed walls. False: no room just now. */
+  _raise(it) {
+    const { far, near, free } = this.pool, w = it.wall, n = w.nv; let q = -1; for (let i = 0; i < free.length; i++) if (free[i][1] >= n && (q < 0 || free[i][1] < free[q][1])) q = i; if (q < 0) return false;
+    const f = free[q], g = near._geometryInfo[w.e]; w.at = f[0]; f[0] += n; f[1] -= n; if (!f[1]) free.splice(q, 1);
+    g.vertexStart = w.at; g.indexStart = w.at * 1.5; g.reservedVertexCount = n; g.reservedIndexCount = n * 1.5; near.setGeometryAt(w.e, makeWalls(...it.spec, n));
+    near.setVisibleAt(w.n, true); far.setVisibleAt(w.id, false); return true;
+  }
+  /** Back to the light walls; the room is free for others. */
+  _fold(it) {
+    const { far, near } = this.pool, w = it.wall; near.setVisibleAt(w.n, false); far.setVisibleAt(w.id, true); const L = this.pool.free; L.push([w.at, w.nv]); w.at = -1; L.sort((a, b) => a[0] - b[0]);
+    const o = []; for (const f of L) { const p = o[o.length - 1]; if (p && p[0] + p[1] === f[0]) p[1] += f[1]; else o.push(f); } this.pool.free = o;
   }
 
   /** Bare side walls that look out over open ground get a big painted picture. */
@@ -161,14 +192,21 @@ export class CityBuildings {
     return out.sort((a, b) => a.d - b.d);
   }
 
-  /** Swap generated buildings between their detailed and light versions by distance (with a little slack). */
+  /** Swap generated buildings between their detailed and light versions by distance (with a little slack). Detailed walls are
+   *  built nearest first, a few milliseconds' worth per frame; after a jump (a cut to another place) most of them at once. */
   update(x, z, force) {
-    if (!force && this._x !== undefined && Math.hypot(x - this._x, z - this._z) < 6) return; this._x = x; this._z = z;
-    for (const it of this.items) {
-      if (!it.lod) continue; const f = this.footprints[it.fi ??= this.items.indexOf(it)], dx = Math.max(0, Math.abs(x - f.cx) - f.hx), dz = Math.max(0, Math.abs(z - f.cz) - f.hz), d = Math.hypot(dx, dz), near = d < this.lodAt + (it.near === 1 ? 10 : 0) ? 1 : 0;
-      if (near === it.near) continue; it.near = near; for (const [bm, id, hi, lo] of it.lod) bm.setGeometryIdAt(id, near ? hi : lo);
+    const step = this._x === undefined ? 1e9 : Math.hypot(x - this._x, z - this._z), Q = this.queue;
+    if (force || step >= 6) {
+      this._x = x; this._z = z; Q.length = 0;
+      this.items.forEach((it, i) => {
+        if (!it.wall) return; const f = this.footprints[i], d = Math.hypot(Math.max(0, Math.abs(x - f.cx) - f.hx), Math.max(0, Math.abs(z - f.cz) - f.hz));
+        if (it.near === 1) { if (d > this.lodAt + 10) { this._fold(it); this._show(it, 0); } } else if (d < this.lodAt) { it.away = d; Q.push(it); }
+      });
+      Q.sort((a, b) => b.away - a.away);
     }
+    if (!Q.length) return; const t = performance.now(), ms = force ? 1e3 : step > 30 ? 60 : 2; do { const it = Q.pop(); if (this._raise(it)) this._show(it, 1); } while (Q.length && performance.now() - t < ms);
   }
+  _show(it, near) { it.near = near; for (const [bm, id, hi, lo] of it.lod || []) bm.setGeometryIdAt(id, near ? hi : lo); }
 }
 
 /** Merge [geometry, matrix] pairs into one indexed position/normal/uv geometry. */

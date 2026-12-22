@@ -1,5 +1,6 @@
 // The open city as the game sees it: the streets (city/citymap.js), the museum's great hall (museumhall.js), and the
 // switch between them and the forest. Lives far from the forest (z = CITY_Z) in the same scene.
+import { release } from '../core/release.js';
 import * as THREE from 'three';
 import { CITY_Z, WEST_X, NORTH_Z, QUAY_X, QUAY_Z } from './city/plan.js';
 import { LAKE } from './city/land.js';
@@ -9,6 +10,9 @@ import { MUSEUM } from './city/landmarks.js';
 import { cityLitAll } from './city/shade.js';
 import { CarSound } from './city/carsound.js';
 import { buildHall, MUSEUM_IN } from './museumhall.js';
+import { ktxLoader, loadKTX } from '../core/ktx.js';
+import { guard } from '../core/loadguard.js';
+import { treePictures } from './treetex.js';
 import { lavaUniforms } from '../characters/heatblast.js';
 
 export { CITY_Z, MUSEUM_IN };
@@ -25,8 +29,9 @@ export class City {
 
   async build(say) {
     const { assets, scene, renderer, world } = this.g;
+    ktxLoader(renderer, assets.manager); const floor = async (n) => { const [d, m, arm] = await Promise.all(['diff', 'nor', 'arm'].map((k) => loadKTX(`./assets/city/tex/${n}_${k}.ktx2`, { aniso: 8 }))); return { d, n: m, arm }; };
     const map = this.map = new CityMap({ scene, renderer, quality: world.quality, sky: world.sky, manager: assets.manager });
-    const [, pav, mar, bust] = await Promise.all([map.build(say), assets.pbrFull('pavement'), assets.pbrFull('marble'), assets.model('marble_bust_01').catch(() => null)]);
+    const [, pav, mar, bust] = await Promise.all([map.build(say), floor('pavement'), floor('marble'), assets.model('marble_bust_01').catch(() => null)]);
     this.traffic = map.traffic; this.fleet = map.fleet; this.props = map.props; this.trees = map.trees;
     // the story's places, read off the buildings themselves
     const spot = (set, block) => map.buildings.footprints.find((f) => f.it.set === set && f.it.block === block);
@@ -111,19 +116,9 @@ export class City {
     for (const f of world.fires) f.intensity = 0; // the campfire and the forest fires go out (the city adds its own)
     this.map.shadowR = world.moon.shadow.mapSize.x >= 2048 ? 45 : 36; world.shadowRange(this.map.shadowR, 120);
     this.lightCast();
-    this._release();
+    releaseForest(this.g);
     this.map.enter(this.time || 'day'); this.setPlace('street', true);
     this.traffic.setMode('flow'); this.crowd = this.map.startCrowd(C); if (this.crowd) { this.crowd.fx = this.fx; this.crowd.clear(); }
-  }
-
-  /** The story never goes back from the city to the forest, so everything only the forest needs is given back: textures and
-   *  buffers on the graphics card, and the decoded pictures. That's a good part of a tablet's memory. */
-  _release() {
-    const g = this.g, hid = new Set(this.hidden), keep = new Set(), T = new Set(), Q = new Set(), each = (o, f) => { for (const m of [].concat(o.material || [])) { for (const k in m) if (m[k]?.isTexture) f(m[k]); if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k]?.value; if (v?.isTexture) f(v); } } if (o.geometry) f(o.geometry); };
-    const put = (x) => (x.isTexture ? T : Q).add(x), walk = (o, h) => { h ||= hid.has(o); each(o, h ? put : (x) => { keep.add(x); if (x.source) keep.add(x.source); }); for (const c of o.children) walk(c, h); };
-    walk(g.scene, false); for (const c of [...Object.values(g.player.forms), g.gwen, g.max, ...(g.extra || []), g.omnitrix && { root: g.omnitrix.group }]) if (c?.root) walk(c.root, false); if (g.scene.environment) keep.add(g.scene.environment); if (this._env0) keep.add(this._env0);
-    let mb = 0; for (const t of T) { if (keep.has(t) || keep.has(t.source) || t.isRenderTargetTexture) continue; const im = t.source?.data; if (im?.width) mb += im.width * im.height * 4 * 1.33 / 1048576; t.dispose(); if (typeof ImageBitmap !== 'undefined' && im instanceof ImageBitmap) { im.close(); t.source.data = null; } }
-    let n = 0; for (const q of Q) if (!keep.has(q)) { q.dispose(); n++; } this.released = { mb: Math.round(mb), geometries: n };
   }
 
   /** Characters take the city's baked sun and sky light too. */
@@ -224,8 +219,21 @@ export class City {
   _ob(i, p, r, v) { const o = (this._obs ||= [])[i] ||= {}; o.x = p.x; o.y = p.y; o.z = p.z - CITY_Z; o.r = r; o.vx = v?.x || 0; o.vz = v?.z || 0; return o; }
 }
 
-/** Load (once) and return the city. */
+/** The story never goes back from the city to the forest, so everything only the forest needs is given back: textures and
+ *  meshes on the graphics chip, the decoded pictures and the page's own copies. Tablets can't hold both places at once. */
+export function releaseForest(g) {
+  const { world, scene } = g; if (g.prologue) { g.prologue.space.dispose(); g.prologue = null; } // (the opening in space, if it hasn't been played)
+  if (g.forestGone || !world.forestSet) return; g.forestGone = true;
+  const aims = new Set(); scene.traverse((o) => { if (o.isLight && o.target) aims.add(o.target); }); // (what the sun and the lamps point at must stay, or they stop turning)
+  const gone = scene.children.filter((o) => world.forestSet.has(o) && o !== world.sky.mesh && o !== g.camera && !o.isLight && !aims.has(o)); for (const o of gone) scene.remove(o);
+  // what's left in the scene stays, and so do the van and everybody who comes along
+  const cast = [...Object.values(g.player.forms), g.gwen, g.max, ...(g.extra || [])].map((c) => c?.root), t = world.terrain;
+  g.released = release(gone, [scene, world.rv, ...cast, g.omnitrix?.group, scene.environment, ...treePictures()], [...world.groundTex, t.splatTex, t.heightTex]); // (the ground's pictures sit inside its shader)
+  if (world.quality < 1) g.audio.leaveForest();
+}
+
+/** Load (once) and return the city. Behind a loading card (nothing is drawn) the forest makes room first. */
 export async function loadCity(g, say) {
-  if (!g._cityP) g._cityP = new City(g).build(say);
+  if (!g._cityP) { if (g.hold) releaseForest(g); g._cityP = new City(g).build((m) => { guard.step(m); say(m); }).then((c) => { guard.done(20000); return c; }); }
   return g._cityP;
 }

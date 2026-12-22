@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+import { ktxLoader, loadKTX, forgetWhenSent } from './ktx.js';
 
 export class Assets {
   constructor(renderer, onProgress) {
@@ -11,6 +12,7 @@ export class Assets {
     this.gltf = new GLTFLoader(this.manager);
     this.vrmLoader = new GLTFLoader(this.manager);
     this.vrmLoader.register((p) => new VRMLoaderPlugin(p));
+    const ktx = ktxLoader(renderer, this.manager); this.gltf.setKTX2Loader(ktx); this.vrmLoader.setKTX2Loader(ktx); // (the models' pictures are compressed: tools/ktx)
     this.tex = new THREE.TextureLoader(this.manager);
     this.rgbe = new RGBELoader(this.manager);
     this.models = {}; this.textures = {};
@@ -19,7 +21,7 @@ export class Assets {
 
   async model(name) {
     if (this.models[name]) return this.models[name];
-    const g = await this.gltf.loadAsync(`./assets/models/${name}/${name}.gltf`);
+    const g = await this.gltf.loadAsync(`./assets/models/${name}.glb`);
     g.scene.traverse((o) => {
       if (o.isMesh) {
         o.castShadow = true; o.receiveShadow = true;
@@ -27,7 +29,7 @@ export class Assets {
         if (m.map) m.map.anisotropy = this.maxAniso;
       }
     });
-    this.models[name] = g.scene;
+    this.models[name] = forgetWhenSent(g.scene);
     return g.scene;
   }
 
@@ -40,13 +42,8 @@ export class Assets {
   }
 
   async pbr(name) {
-    const [d, n] = await Promise.all([this.texture(`${name}_diff.jpg`), this.texture(`${name}_nor.jpg`, false)]);
+    const [d, n] = await Promise.all(['diff', 'nor'].map((k) => loadKTX(`./assets/textures/${name}_${k}.ktx2`, { aniso: this.maxAniso })));
     return { d, n };
-  }
-
-  async pbrFull(name) {
-    const [d, n, arm] = await Promise.all([this.texture(`${name}_diff.jpg`), this.texture(`${name}_nor.jpg`, false), this.texture(`${name}_arm.jpg`, false)]);
-    return { d, n, arm };
   }
 
   async hdri(name) {
@@ -61,7 +58,7 @@ export class Assets {
     VRMUtils.removeUnnecessaryVertices(g.scene);
     VRMUtils.combineSkeletons?.(g.scene);
     VRMUtils.rotateVRM0(vrm);
-    vrm.scene.traverse((o) => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
+    forgetWhenSent(vrm.scene).traverse((o) => { o.frustumCulled = false; if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; } });
     return vrm;
   }
 }

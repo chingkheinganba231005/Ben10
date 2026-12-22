@@ -4,6 +4,7 @@ import { simplify } from './lod.js';
 import { seeBlocks, seeCopy } from './seethrough.js';
 import { Tree } from '@dgreenheck/ez-tree';
 import { mulberry32, fbm } from '../core/noise.js';
+import { treeTex } from './treetex.js';
 import { CAMP, CRASH, CRASH_RADIUS, TRAIL, ROAD, ROAD_EXT, DRIVE, RV, distToPolyline, BURN_TARGETS } from './layout.js';
 
 // ---------- shared wind injection that works with InstancedMesh ----------
@@ -53,13 +54,13 @@ export function makeTreeVariant(v, lod) {
   }
   if (v.leafTint) t.options.leaves.tint = v.leafTint;
   t.generate();
-  const bm = t.branchesMesh.material, lm = t.leavesMesh.material;
+  const bm = t.branchesMesh.material, lm = t.leavesMesh.material, bt = 'bark_' + t.options.bark.type, lt = 'leaf_' + t.options.leaves.type;
   const bark = new THREE.MeshStandardMaterial({
-    map: bm.map, normalMap: bm.normalMap, aoMap: bm.aoMap, roughness: 0.95, color: 0x9a8f86,
+    map: treeTex(bt + '_d', bm.map), normalMap: treeTex(bt + '_n', bm.normalMap), aoMap: treeTex(bt + '_a', bm.aoMap), roughness: 0.95, color: 0x9a8f86,
     normalScale: new THREE.Vector2(1.4, 1.4),
   });
   const leaves = new THREE.MeshStandardMaterial({
-    map: lm.map, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85,
+    map: treeTex(lt, lm.map), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85,
     color: new THREE.Color(v.leafTint ?? 0xffffff).multiply(new THREE.Color(0.78, 0.86, 0.74)),
   });
   // fake subsurface: brighten back-lit leaves a touch
@@ -81,7 +82,7 @@ export function makeTreeVariant(v, lod) {
   // crown extent (for keeping cutscene cameras out of the leaves)
   lg.computeBoundingBox();
   const lb = lg.boundingBox, crownR = Math.max(-lb.min.x, lb.max.x, -lb.min.z, lb.max.z) * 0.8;
-  return { bark, leaves, barkSee, leavesSee, bg, lg, crownR, crownY0: lb.min.y, crownY1: lb.max.y, trunkR: Math.min(trunkR, 1.6), tris: (bg.index.count + lg.index.count) / 3 };
+  return { leafType: t.options.leaves.type, bark, leaves, barkSee, leavesSee, bg, lg, crownR, crownY0: lb.min.y, crownY1: lb.max.y, trunkR: Math.min(trunkR, 1.6), tris: (bg.index.count + lg.index.count) / 3 };
 }
 
 /** Distant-tree LOD: a quarter of the bark triangles and every other leaf card, enlarged to keep the canopy full. */

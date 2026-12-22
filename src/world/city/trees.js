@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SUN } from './plan.js';
 import { KINDS, SIZE, streetTree } from './treekinds.js';
 import { makeTreeVariant } from '../vegetation.js';
+import { SOLID } from '../treetex.js';
 import { shadeUniforms, SHADE_PARS, cityLit } from './shade.js';
 
 export const light = { uSunDir: { value: new THREE.Vector3(...SUN).normalize() }, uSunCol: { value: new THREE.Color() }, uSkyCol: { value: new THREE.Color() }, uGndCol: { value: new THREE.Color() } };
@@ -20,12 +21,6 @@ function part(geo, share, grow) {
   const L = [...C.values()], even = grow !== 1; for (const c of L) { const b = c.b = new THREE.Box3(); c.v = new Set(); for (const i of c.t) for (let k = 0; k < 3; k++) { c.v.add(I[i + k]); b.expandByPoint(_p.fromBufferAttribute(p, I[i + k])); } c.w = even ? (c.n * .61803) % 1 : -b.getSize(_s).length(); }
   L.sort((a, b) => a.w - b.w); const out = [], want = I.length * share; for (const c of L) { if (out.length >= want) break; if (even) { c.b.getCenter(_s); for (const v of c.v) { _p.fromBufferAttribute(p, v).sub(_s).multiplyScalar(grow).add(_s); p.setXYZ(v, _p.x, _p.y, _p.z); } } for (const i of c.t) out.push(I[i], I[i + 1], I[i + 2]); }
   g.setIndex(out); return g;
-}
-/** A place on a leaf picture that is solid, for the wood that shares its material in the shadow mesh. */
-function solidTexel(tex) {
-  const n = 32, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); let best = [.5, .5], m = -1;
-  try { x.drawImage(tex.image, 0, 0, n, n); const d = x.getImageData(0, 0, n, n).data, A = (i, j) => d[(j * n + i) * 4 + 3]; for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const a = Math.min(A(i, j), A(i - 1, j), A(i + 1, j), A(i, j - 1), A(i, j + 1)); if (a > m) { m = a; best = [(i + .5) / n, tex.flipY ? 1 - (j + .5) / n : (j + .5) / n]; } } } catch { /* unreadable picture: the middle will do */ }
-  return best;
 }
 const DITHER = 'float ign(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }';
 
@@ -80,20 +75,20 @@ export class TreeField {
     // ---- real trees, a few dozen of each kind at most, moved to wherever the player is
     const used = [...new Set(this.list.filter((t) => t.y > -50).map((t) => t.k))]; this.pools = [];
     for (const k of used) {
-      const D = KINDS[k], parts = [];
+      const D = KINDS[k], parts = []; let type = 'street';
       if (D.glb) streetTree(streetGlb, D.glb, D.h).traverse((m) => { if (m.isMesh) parts.push([m.geometry.clone().applyMatrix4(m.matrixWorld), m.material, /leaves/.test(m.material.name)]); });
-      else { const v = makeTreeVariant(D.ez, 'low'); parts.push([v.bg, v.bark, false], [v.lg, v.leaves, true]); await new Promise((r) => setTimeout(r)); }
+      else { const v = makeTreeVariant(D.ez, 'low'); type = v.leafType; parts.push([v.bg, v.bark, false], [v.lg, v.leaves, true]); await new Promise((r) => setTimeout(r)); }
       const at = new THREE.InstancedBufferAttribute(new Float32Array(cap * 16), 16).setUsage(THREE.DynamicDrawUsage); // one list of places, shared by bark and leaves
       const ms = parts.map(([geo, mat, leaf]) => {
         const m = new THREE.InstancedMesh(!leaf && k === 7 ? part(geo, .3, 1) : geo, leaf ? leafMaterial(mat, k) : barkMaterial(mat), 1); m.instanceMatrix = at; m.frustumCulled = false; m.receiveShadow = true; m.count = 0; m.name = 'tree:' + D.name; this.group.add(m); return m;
       });
-      this.pools[k] = { ms, cap, at, sh: this._caster(parts, cap, D.name), n: 0, ns: 0, H: SIZE[k] };
+      this.pools[k] = { ms, cap, at, sh: this._caster(parts, cap, D.name, type), n: 0, ns: 0, H: SIZE[k] };
     }
     return this;
   }
   /** What throws the shadow: trunk, main branches and fewer, larger leaves in one mesh. It is never in the picture itself. */
-  _caster(parts, cap, name) {
-    const P = [], T = [], tex = parts.find((p) => p[2])[1].map, [u, v] = solidTexel(tex);
+  _caster(parts, cap, name, type) {
+    const P = [], T = [], tex = parts.find((p) => p[2])[1].map, [u, v] = SOLID[type];
     for (const [geo, , leaf] of parts) { const g = part(geo, leaf ? .4 : .34, leaf ? 1.5 : 1), q = g.attributes.position, w = g.attributes.uv, I = g.index.array; for (let i = 0; i < I.length; i++) { const a = I[i]; P.push(q.getX(a), q.getY(a), q.getZ(a)); T.push(leaf ? w.getX(a) : u, leaf ? w.getY(a) : v); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(T, 2));
     const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ map: tex, alphaTest: .3, side: THREE.DoubleSide, colorWrite: false, depthWrite: false }), cap); m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.castShadow = true; m.count = 0; m.visible = false; m.name = 'treeShadow:' + name;

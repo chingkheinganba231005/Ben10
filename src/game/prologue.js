@@ -16,7 +16,7 @@ export class Prologue {
     this.accelPitch = 0; this.roll = 0;
   }
 
-  build() { return this.space.build(new THREE.TextureLoader()); }
+  build() { return this.space.build(); }
 
   /** Per frame, from the main loop. */
   update(dt) {

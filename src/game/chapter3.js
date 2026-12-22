@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { Character } from '../characters/character.js';
 import { loadForms } from './forms.js';
+import { guard } from '../core/loadguard.js';
 import { loadCity, CITY_Z, MUSEUM_IN } from '../world/city.js';
 import { every, transformTo, timeoutBack, Debris, clearCut, LABEL } from './chapter2b.js';
 import { npcWalk } from './chapter2.js';
@@ -17,11 +18,13 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ------------------------------------------------------------------ loading
 let _p = null;
-export function preload(g) {
+export function preload(g, say) {
   if (_p) return _p;
   _p = (async () => {
+    const first = loadCity(g, say); if (g.world.quality < 1) await first; // tablets: one big thing at a time
+    if (g.world.quality < 1) { guard.step('Calling the actors…'); say?.('Calling the actors…'); }
     const [city, animoV, dadV, kidV, frog, bird, trex] = await Promise.all([
-      loadCity(g), g.assets.vrm('animo.vrm'), g.assets.vrm('cash.vrm'), g.assets.vrm('jt.vrm'),
+      first, g.assets.vrm('animo.vrm'), g.assets.vrm('cash.vrm'), g.assets.vrm('jt.vrm'),
       import('../characters/creatures.js').then((m) => m.loadFrog(g.assets)),
       import('../characters/creatures.js').then((m) => m.loadBird(g.assets)),
       import('../characters/trex.js').then((m) => m.loadTRex(g.assets, { length: 10 })),
@@ -45,7 +48,7 @@ export function preload(g) {
     if (sz.x > sz.z) skel.rotation.y = Math.PI / 2;
     skel.visible = false; g.scene.add(skel);
     trex.model.traverse((o) => { if (o.isMesh) o.userData.live = o.material; });
-    return (g.ch3S = { city, animo, dad, kid, frog, bird, trex, skel });
+    guard.done(20000); return (g.ch3S = { city, animo, dad, kid, frog, bird, trex, skel });
   })();
   return _p;
 }
@@ -63,16 +66,14 @@ const face = (c, p) => { c.root.rotation.y = Math.atan2(p.x - c.root.position.x,
 export async function chapter3(story, from = null) {
   const g = story.g;
   g.ui.objective(null);
-  const pending = preload(g);
-  let ready = false; pending.then(() => { ready = true; }, () => {});
-  await new Promise((r) => setTimeout(r, 50));
+  let ready = false; if (_p) { _p.then(() => { ready = true; }, () => {}); await new Promise((r) => setTimeout(r, 50)); }
   const card = !ready;
   if (card) { // still loading: say so on the black screen instead of a silent pause
     await g.ui.fade(1, 400);
     g.ui.caption('CHAPTER 3', 'Loading Washington B.C.…', 0);
   }
-  g.hold = card; // nothing to draw behind the card: the whole processor goes into loading
-  const S = await pending.finally(() => { g.hold = false; });
+  g.hold = card; // nothing to draw behind the card: the whole processor goes into loading (and the forest makes room for the city)
+  const S = await preload(g, (m) => { if (g.hold) g.ui.caption('CHAPTER 3', m, 0); }).finally(() => { g.hold = false; });
   if (card) { g.ui.hideCaption(); if (from) g.ui.fade(0, 600); } // (jumping straight to a later part: no arrival fade-in)
   story.state = 'ch3'; story.ch3 = S;
   const fx = { debris: new Debris(g.world.scene, g.world.terrain) };
