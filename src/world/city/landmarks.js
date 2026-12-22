@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { Kit } from './kit.js';
 import { L, C } from './facades.js';
-import { CURB, WATER_Y, CITY_Z, QUAY_X, QUAY_Z } from './plan.js';
+import { CURB, WATER_Y, CITY_Z, QUAY_X, QUAY_Z, NORTH_Z, YARD_X } from './plan.js';
 import { light } from './trees.js';
 import { BRIDGE, TUNNEL, bridgeY } from './land.js';
 import { FOUNTAIN } from './dress.js';
@@ -15,7 +15,7 @@ export class Landmarks {
   constructor(mat, extra = {}) { this.mat = mat; this.extra = extra; this.group = new THREE.Group(); this.group.name = 'landmarks'; this.colliders = []; this.blockers = []; this.casters = []; this.lights = []; }
   mesh(k, name) { const m = new THREE.Mesh(k.build(), this.mat); m.name = name; m.castShadow = true; m.receiveShadow = true; this.group.add(m); this.casters.push(m); return m; }
   col(x, z, hx, hz, top, block = true, rot = 0) { const c = { x, z: z + CITY_Z, ux: Math.cos(rot), uz: -Math.sin(rot), hx, hz, top }; this.colliders.push(c); if (block && top > 3) this.blockers.push({ ...c, h: top }); return c; }
-  build() { this.museum(); this.fountain(); if (this.extra.gas) this.gas(this.extra.gas); if (this.extra.site) this.site(this.extra.site); this.cranes(); this.bridge(); this.tunnel(); return this; }
+  build() { this.museum(); this.fountain(); if (this.extra.gas) this.gas(this.extra.gas); if (this.extra.site) this.site(this.extra.site); this.cranes(); this.bridge(); this.tunnel(); this.quay(); return this; }
 
   // ---- museum: rusticated base, giant order of pilasters with tall arched windows, portico and dome
   museum() {
@@ -93,6 +93,17 @@ export class Landmarks {
     this.col(tx, tz, 2, 2, 34, false); k.pop(); this.mesh(k, 'site'); this.siteFloors = { x0: x0 - .6, x1: x1 + .6, z0: z0 - .6, z1: z1 + .6, FH, N };
   }
 
+  /** The sea walls: granite blocks under a broad coping, dark where the tide reaches, with ladders, rings and fenders. */
+  quay() {
+    const k = new Kit(), Y = WATER_Y, block = (c) => [L.ashlar, c], top = [L.concrete, [.80, .78, .73]], bands = [[Y - 2.4, Y + .16, block([.17, .20, .14])], [Y + .16, Y + .62, block([.40, .41, .34])], [Y + .62, CURB - .34, block([.70, .68, .63])]];
+    // along = position on the wall, out = towards the sea; east wall runs in z, south wall in x
+    const run = (a0, a1, at) => { const n = Math.max(1, Math.round((a1 - a0) / 9)); for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n; for (const [y0, y1, m] of bands) k.quad(at(b, .06, y0), at(a, .06, y0), at(a, .06, y1), at(b, .06, y1), m); const p = at((a + b) / 2, -.02, CURB - .34), q = at(b, 0, 0), r = at(a, 0, 0), w = Math.abs(q[0] - r[0]), d = Math.abs(q[2] - r[2]); k.box(p[0], p[1], p[2], w ? w - .03 : .5, .345, d ? d - .03 : .5, top, { b: .035 }); } };
+    const E = (a, o, y) => [QUAY_X + o, y, a], S = (a, o, y) => [a, y, QUAY_Z - o]; run(QUAY_Z, BRIDGE.z - BRIDGE.hw, E); run(BRIDGE.z + BRIDGE.hw, NORTH_Z + 4, E); run(YARD_X, QUAY_X, S);
+    const ladder = (at, a) => { for (const s of [-.21, .21]) k.tube([at(a + s, .02, CURB + .02), at(a + s, .2, CURB - .1), at(a + s, .2, Y - 1.2)], .022, IRON, { seg: 5 }); for (let y = CURB - .3; y > Y - 1; y -= .3) k.tube([at(a - .21, .2, y), at(a + .21, .2, y)], .016, IRON, { seg: 4 }); };
+    const tyre = (at, a, y) => { const o = []; for (let i = 0; i < 12; i++) { const t = i / 12 * Math.PI * 2; o.push(at(a + Math.cos(t) * .36, .2, y + Math.sin(t) * .36)); } k.tube(o, .12, [L.plaster, [.07, .07, .075]], { seg: 6, closed: true }); k.tube([at(a, .2, y + .46), at(a, .16, CURB - .05)], .014, IRON, { seg: 4 }); };
+    for (let a = QUAY_Z + 22; a < NORTH_Z; a += 44) if (Math.abs(a - BRIDGE.z) > 12) ladder(E, a); for (let a = YARD_X + 20; a < QUAY_X - 8; a += 42) { ladder(S, a); for (const d of [8, 16, 24, 32]) if (a + d < QUAY_X - 4) tyre(S, a + d, Y + .55); }
+    this.mesh(k, 'quay');
+  }
   cranes() { // two gantry cranes on rails along the quay
     for (const [X, col] of [[-128, RED], [60, YEL]]) { const k = new Kit(), z0 = QUAY_Z + 4, z1 = QUAY_Z + 24, H = 27; k.push(X, CURB, 0); const leg = (x, z, x2, z2, y1) => k.tube([[x, .9, z], [x2, y1, z2]], .5, col, { seg: 4 });
       for (const x of [-7, 7]) { for (const z of [z0, z1]) { k.box(x, 0, z, 2.6, .9, 1.1, IRON, { b: .06 }); for (const s of [-.8, .8]) { k.push(x + s, .35, z - .6, 0, Math.PI / 2); k.lathe(0, 0, 0, [[.34, 0], [.34, 1.2], [0, 1.2]], IRON, { seg: 10 }); k.pop(); } k.tube([[x, .9, z], [x * .8, H, z]], .55, col, { seg: 4 }); } k.tube([[x * .95, 6, z0], [x * .95, 6, z1]], .4, col, { seg: 4 }); k.tube([[x * .95, 6, z0], [x * .82, H - 1, z1]], .24, col, { seg: 4 }); k.tube([[x * .8, H, z0], [x * .8, H, z1]], .5, col, { seg: 4 }); } for (const z of [z0, z1]) { k.tube([[-6.6, 6, z], [6.6, 6, z]], .4, col, { seg: 4 }); k.tube([[-5.6, H, z], [5.6, H, z]], .5, col, { seg: 4 }); }

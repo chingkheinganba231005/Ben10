@@ -87,9 +87,10 @@ export class Audio {
     return { source: s, gain: g };
   }
 
-  loop(name, volume = 1, bus = 'amb') {
+  /** Start a loop; `as` names it when the same recording is wanted twice. */
+  loop(name, volume = 1, bus = 'amb', as = name) {
     if (!this.ready || !this.buffers[name]) return null;
-    if (this.loops[name]) return this.loops[name];
+    if (this.loops[as]) return this.loops[as];
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain();
     s.buffer = this.buffers[name]; s.loop = true; if (LOOPS[name]) [s.loopStart, s.loopEnd] = LOOPS[name]; g.gain.value = 0;
     s.connect(g).connect(bus === 'sfx' ? this.sfx : this.amb);
@@ -97,7 +98,7 @@ export class Audio {
     s.start(0, LOOPS[name]?.[0] || 0);
     const l = { source: s, gain: g, target: volume };
     g.gain.setTargetAtTime(volume, c.currentTime, 0.8);
-    this.loops[name] = l;
+    this.loops[as] = l;
     return l;
   }
   setLoopVolume(name, v, tc = 0.3) {

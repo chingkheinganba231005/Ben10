@@ -57,6 +57,7 @@ export function landHeight(x, z, out) {
   return h;
 }
 
+const LIP = .3; // the sea is deep right up to the quay's walls
 function axis(knots, lo, hi, fine, grow) { // coordinates through the given lines: fine steps between them, growing outwards
   const s = [...knots].sort((a, b) => a - b), o = [];
   for (let i = 1; i < s.length; i++) { const n = Math.max(1, Math.round((s[i] - s[i - 1]) / fine)); for (let k = 0; k < n; k++) o.push(lerp(s[i - 1], s[i], k / n)); } o.push(s[s.length - 1]);
@@ -67,7 +68,7 @@ export class Land {
   constructor() { this.group = new THREE.Group(); this.group.name = 'land'; }
 
   build(tex, { quality = 1, bridgeTex } = {}) {
-    const f = quality < 1 ? 8 : 6.5, X = this.X = axis([-520, TUNNEL.x - 2, TUNNEL.x, WEST_X, WEST_X - 4, YARD_X, YARD_X - 4, -140, 40, QUAY_X, 330], -860, 700, f, 1.07), Z = this.Z = axis([-640, QUAY_Z, SW_Z - 4, SW_Z, TUNNEL.z - 11.6, TUNNEL.z - 5.4, TUNNEL.z + 5.4, TUNNEL.z + 11.6, NORTH_Z, NORTH_Z + 4, 560], -900, 860, f, 1.07), nx = X.length, nz = Z.length;
+    const f = quality < 1 ? 8 : 6.5, X = this.X = axis([-520, TUNNEL.x - 2, TUNNEL.x, WEST_X, WEST_X - 4, YARD_X, YARD_X - 4, -140, 40, QUAY_X, QUAY_X + LIP, 330], -860, 700, f, 1.07), Z = this.Z = axis([-640, QUAY_Z - LIP, QUAY_Z, SW_Z - 4, SW_Z, TUNNEL.z - 11.6, TUNNEL.z - 5.4, TUNNEL.z + 5.4, TUNNEL.z + 11.6, NORTH_Z, NORTH_Z + 4, 560], -900, 860, f, 1.07), nx = X.length, nz = Z.length;
     const H = this.H = new Float32Array(nx * nz), K = new Array(nx * nz), rec = {};
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const e = 1e-3, x = X[i], z = Z[j], k = j * nx + i; // on the town's edge take the height just outside it
       H[k] = landHeight(x, z, rec); const c = inCity(x + e, z + e) || inCity(x - e, z - e) || inCity(x + e, z - e) || inCity(x - e, z + e); if (c) { H[k] = x < 0 && Math.abs(z - TUNNEL.z) < 5.5 ? -.12 : CURB; rec.dc = 0; rec.L = 50; rec.kind = 0; } K[k] = { ...rec, c }; }
@@ -93,7 +94,7 @@ export class Land {
       const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1, cx = (X[i] + X[i + 1]) / 2, cz = (Z[j] + Z[j + 1]) / 2; if (inCity(cx, cz) || (cx > TUNNEL.x - 2 && cx < TUNNEL.x && Math.abs(cz - TUNNEL.z) < 11.6)) continue; // (open behind the tunnel's portal)
       const mn = Math.min(H[a], H[b], H[c], H[d]), mx = Math.max(H[a], H[b], H[c], H[d]), inLake = Math.hypot((cx - LAKE.x) / LAKE.rx, (cz - LAKE.z) / LAKE.rz) < 1.7;
       if (inLake ? mn < LAKE.y + .1 : mn < WATER_Y + .1) wi.push([a, b, c, d, inLake]);
-      if (mx < WATER_Y - 9) continue; const key = Math.floor(cx / CH) * 99 + Math.floor(cz / CH); (I.get(key) || I.set(key, []).get(key)).push(a, c, b, b, c, d);
+      if (mx < WATER_Y - 9 || (cx > QUAY_X && cx < QUAY_X + LIP && cz < NORTH_Z) || (cz < QUAY_Z && cz > QUAY_Z - LIP && cx > YARD_X && cx < QUAY_X + LIP)) continue; /* the quay's stone wall stands here */ const key = Math.floor(cx / CH) * 99 + Math.floor(cz / CH); (I.get(key) || I.set(key, []).get(key)).push(a, c, b, b, c, d);
     }
     for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < NA; i++) {
       const i1 = (i + 1) % NA, q = [j * NA + i, j * NA + i1, (j + 1) * NA + i, (j + 1) * NA + i1], [a, b, c, d] = q.map((v) => v + ringBase), hs = q.map((v) => H2[v]), cx = (RP[q[0]][0] + RP[q[3]][0]) / 2, cz = (RP[q[0]][1] + RP[q[3]][1]) / 2;

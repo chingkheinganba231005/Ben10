@@ -2,12 +2,12 @@
 // z = CITY_Z; everything inside is in city coordinates (see plan.js).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { CITY_Z, CURB, QUAY_X, SUN as SUNV, cityGround, inCity } from './plan.js';
+import { CITY_Z, CURB, QUAY_X, WATER_Y, SUN as SUNV, cityGround, inCity } from './plan.js';
 import { loadArray } from './texarray.js';
 import { buildGround, G } from './ground.js';
 import { CityBuildings } from './buildings.js';
 import { CityShade } from './shade.js';
-import { Land, BRIDGE, TUNNEL, bridgeY } from './land.js';
+import { Land, LAKE, BRIDGE, TUNNEL, bridgeY } from './land.js';
 import { TreeField, light as treeLight } from './trees.js';
 import { TRUNK } from './treekinds.js';
 import { CityPhysics } from './physics.js';
@@ -130,6 +130,10 @@ export class CityMap {
     if (x > BRIDGE.x0 - 1 && x < BRIDGE.x1 + 28 && Math.abs(q - BRIDGE.z) < BRIDGE.hw + 2) { const b = bridgeY(x); if (y === undefined || y > b - 2.2) return b + (Math.abs(q - BRIDGE.z) > BRIDGE.hw ? .22 : 0); }
     if (x < TUNNEL.x + 22 && x > TUNNEL.x - 26 && Math.abs(q - TUNNEL.z) < 6.6 && (y === undefined || y < 6)) return 0;
     return this.land.heightAt(x, q);
+  }
+  /** Height of the water over a point (the bay, the harbour, the lake in the park), or null where it's dry. */
+  waterAt(x, z) {
+    const q = z - CITY_Z; if (inCity(x, q)) return null; const y = Math.hypot((x - LAKE.x) / LAKE.rx, (q - LAKE.z) / LAKE.rz) < 1.7 ? LAKE.y : WATER_Y; return this.land.heightAt(x, q) < y ? y : null;
   }
   update(dt, t, camera, focus) {
     this.buildings.update(camera.position.x, camera.position.z - CITY_Z);

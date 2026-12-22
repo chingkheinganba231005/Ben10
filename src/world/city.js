@@ -1,7 +1,8 @@
 // The open city as the game sees it: the streets (city/citymap.js), the museum's great hall (museumhall.js), and the
 // switch between them and the forest. Lives far from the forest (z = CITY_Z) in the same scene.
 import * as THREE from 'three';
-import { CITY_Z } from './city/plan.js';
+import { CITY_Z, WEST_X, NORTH_Z, QUAY_X, QUAY_Z } from './city/plan.js';
+import { LAKE } from './city/land.js';
 import { CityMap } from './city/citymap.js';
 import { PropField } from './city/props.js';
 import { MUSEUM } from './city/landmarks.js';
@@ -10,7 +11,7 @@ import { buildHall, MUSEUM_IN } from './museumhall.js';
 import { lavaUniforms } from '../characters/heatblast.js';
 
 export { CITY_Z, MUSEUM_IN };
-const V = (x, y, z) => new THREE.Vector3(x, y, z), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3(), _c = new THREE.Vector3();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), V = (x, y, z) => new THREE.Vector3(x, y, z), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _v = new THREE.Vector3(), _c = new THREE.Vector3();
 
 /** Half width and half length of the shadow under each form. */
 const BLOB = { ben: [.23, .25], heatblast: [.36, .38], wildmutt: [.62, 1.0], diamondhead: [.5, .5], xlr8: [.34, .5], greymatter: [.07, .07], fourarms: [.85, .75], stinkfly: [.5, .9] };
@@ -68,6 +69,8 @@ export class City {
 
   // ------------------------------------------------------------------ ground
   heightAt(x, z, y) { return z < 1000 ? this.floorAt(x, z) : this.map.heightAt(x, z, y); }
+  /** Height of the water over a point, or null where it's dry. */
+  waterAt(x, z) { return z < 1000 ? null : this.map.waterAt(x, z); }
   /** What is underfoot, for footsteps. */
   surfaceAt(x, z) { return z < 1000 ? 'stone' : this.map.surfaceAt(x, z); }
 
@@ -100,7 +103,7 @@ export class City {
     t.scorch = () => {};
     this._list = world.colliders.splice(0); world.colliders.push(...this.colliders);
     const C = world.collision; C.stepUp = 0.36; C.flatTops = true; C.moving = (x, z, r) => this.map.carBoxes(x, z, r); C.gives = (c) => !!this.map.phys?.gives(c);
-    this._blk = rig.blockers; rig.blockers = this.blockers;
+    this._blk = rig.blockers; rig.blockers = this.blockers; rig.waterAt = (x, z) => this.waterAt(x, z);
     world.noValley = true; world.city = this;
     this._sun = world.sky.uniforms.uSunDir.value.clone(); this._env0 = scene.environment;
     for (const l of [world.fireLight, world.porchLight, world.lanternLight]) { l.intensity = 0; l.visible = false; } // an off light still renders its shadow map unless hidden
@@ -124,7 +127,7 @@ export class City {
     this.group.visible = this.map.group.visible = false; for (const o of this.hidden) o.visible = true;
     t.heightAt = this._h; t.splatAt = this._s; t.scorch = this._sc;
     world.colliders.length = 0; world.colliders.push(...this._list); C.stepUp = 0; C.flatTops = false; C.moving = null; C.gives = null; this.tidy(); this.live = false;
-    rig.blockers = this._blk; world.noValley = false; world.city = null;
+    rig.blockers = this._blk; rig.waterAt = null; world.noValley = false; world.city = null; this._quiet();
     world.sky.uniforms.uSunDir.value.copy(this._sun); world.sky.uniforms.uClear.value = 0; world.sky.uniforms.uDusk.value = 0; scene.environment = this._env0; this.map.shade.enable(false);
     for (const l of [world.fireLight, world.porchLight, world.lanternLight]) l.visible = true;
     world.shadowRange(28, 70); this.g.setScene(null); this.g.look = null;
@@ -165,7 +168,7 @@ export class City {
     else _f.copy(player.pos);
     if (_f.y > 8) _f.addScaledVector(this.g.world.moonDir, -_f.y / Math.max(0.2, this.g.world.moonDir.y)); // high up: the shadows wanted are those on the ground
     _f.y = Math.max(0, Math.min(_f.y, 6)); this.g.world.placeSun(_f);
-    if (this.place !== 'street') return;
+    this._sounds(dt, camera, player); if (this.place !== 'street') return;
     // eyes (and cameras) adapt: a street in the shade is seen brighter, coming out into the sun it settles again
     if ((this._ex = (this._ex || 0) + 1) % 6 === 1) this._sunny = this.map.sunny(_f.x, _f.z);
     const want = 1.42 - 0.40 * this._sunny; this.exposure = this.exposure === undefined || this._cutAt !== rig.cuts ? want : this.exposure + (want - this.exposure) * Math.min(1, dt * 1.4); this._cutAt = rig.cuts;
@@ -185,6 +188,17 @@ export class City {
     }
     this.fx?.update(dt); this.map.update(dt, t, camera, _f);
   }
+  /** The sound of the place: streets hum more where there's traffic, waves along the quay, birds where there are trees. */
+  _sounds(dt, camera, player) {
+    const A = this.g.audio; if (!A?.ready || !A.buffers.amb_city || !this.g.started) return; if (!A.loops.amb_city) { A.loop('amb_city', 0); A.loop('amb_water', 0); }
+    if ((this._sn = (this._sn || 0) - dt) > 0) return; this._sn = .25; const x = camera.position.x, z = camera.position.z - CITY_Z, y = camera.position.y, out = this.place === 'street';
+    let near = 0; for (const c of this.traffic.cars) { const d = Math.hypot(c.x - x, c.z - z); if (d < 70 && c.v > 1) near += 1 - d / 70; }
+    const town = clamp(1 - Math.max(0, WEST_X - x, x - QUAY_X, z - NORTH_Z, QUAY_Z - z) / 130, 0, 1), shore = clamp(1 - Math.max(0, Math.min(QUAY_X - 4 - x, z + 455, 1e9)) / 34, 0, 1) * (z < 300 ? 1 : 0), lake = clamp(1.7 - Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz), 0, 1);
+    const wind = clamp(1 - y / 130, .25, 1), park = clamp((z - NORTH_Z + 12) / 40, 0, 1) * (z < 520 ? 1 : 0), square = clamp(1 - Math.hypot(x + 154, z + 17) / 46, 0, 1), hills = clamp((WEST_X + 20 - x) / 60, 0, 1), day = this.time === 'day' ? 1 : .35;
+    A.setLoopVolume('amb_city', out ? (.12 + .26 * Math.min(1, near / 3.2)) * (.3 + .7 * town) * (1 - park * .45) * wind : .05, 1.2);
+    A.setLoopVolume('amb_water', out ? Math.max(shore * .5, lake * .3) * clamp(1 - (y - 4) / 40, .1, 1) : 0, 1.0); this.birds = out ? Math.max(park, square * .55, hills, .12) * .42 * day * wind : 0;
+  }
+  _quiet() { const A = this.g.audio; this.birds = 0; if (A?.loops.amb_city) { A.stopLoop('amb_city', 1); A.stopLoop('amb_water', 1); } }
   /** Where the main characters stand, for the soft shadow under them. */
   _feet(player) {
     const g = this.g, F = this._ft ||= [], P = this._fp ||= []; F.length = 0; for (const c of [player.char, g.gwen, g.max, ...(g.extra || [])]) {

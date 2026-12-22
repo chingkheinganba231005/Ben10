@@ -299,7 +299,7 @@ function frame(ts = 0) {
     const fire = world.fires[0] || { pos: camera.position, intensity: 0 }, dF = camera.position.distanceTo(fire.pos), day = world.day || 0;
     const wild = !inSpace && !world.city; // the city brings its own sounds
     audio.setLoopVolume('crickets', wild ? 0.55 * (1 - day) : 0, 1.5);
-    audio.setLoopVolume('birds', wild ? 0.6 * day : 0, 1.5);
+    audio.setLoopVolume('birds', wild ? 0.6 * day : world.city?.birds || 0, 1.5);
     audio.setLoopVolume('campfire', !wild ? 0 : Math.min(1, fire.intensity) * 0.9 * Math.max(0, 1 - dF / 16) ** 1.5, 0.4);
   }
   particles.update(dt, t);
@@ -314,7 +314,7 @@ function frame(ts = 0) {
     rig.update(dt, null, player.pos);
   } else {
     if (!director.active) { rig.targetDist = player.spec.dist ?? 3.6; rig.side = player.spec.side ?? 0.45; }
-    rig.update(dt, director.active || menu ? null : input, player.pos, player.spec.cam, player.char.speed > 0.5, player.yaw);
+    rig.update(dt, director.active || menu ? null : input, player.pos, player.spec.cam + (player.swim ? 0.34 : 0), player.char.speed > 0.5, player.yaw);
   }
   if (!inSpace && world.city) world.city.frame(dt, t, camera, player, rig);
   if (!inSpace) world.updateLod(camera); // after the camera moved: no frame drawn with last frame's culling

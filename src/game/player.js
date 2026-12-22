@@ -33,6 +33,7 @@ export class Player {
     const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.4, 0.9) });
     this._coreGeo = new THREE.SphereGeometry(0.16, 12, 8); this._coreMat = coreMat;
     for (const c of Object.values(forms)) c.onFootstep = (ch, sp) => {
+      const wy = world.city?.waterAt?.(ch.position.x, ch.position.z); if (wy != null && ch.position.y < wy - 0.04) { world.city.fx?.wade(_t.copy(ch.position).setY(wy), 0.35); return; } // wading
       const s = world.terrain.splatAt(ch.position.x, ch.position.z);
       audio.footstep(clamp(sp / 4, 0.4, 1.2) * (ch.isHeatblast ? 1.4 : 1), s.surface || (s.dirt > 0.5 ? 'dirt' : 'leaves'));
       if (ch.isHeatblast) particles.burst(ch.position, 4, [3, 1.2, 0.3], 1.5, 0.4, 0.05, 4);
@@ -41,7 +42,7 @@ export class Player {
 
   placeAt(x, z, yaw = 0) {
     this.pos.set(x, this.world.terrain.heightAt(x, z), z);
-    this.yaw = yaw; this.vy = 0; this.grounded = true; this.curSpeed = 0; this.yawRate = 0; this.vel.set(0, 0, 0); this.scriptSpeed = null;
+    this.yaw = yaw; this.vy = 0; this.grounded = true; this.swim = false; this.climb = null; this.curSpeed = 0; this.yawRate = 0; this.vel.set(0, 0, 0); this.scriptSpeed = null;
     this._sync();
   }
 
@@ -91,6 +92,8 @@ export class Player {
   update(dt, input, rig, t) {
     this.rig = rig;
     const c = this.char, hb = this.isHeatblast;
+    if (this.climb) { this._climbing(dt); return; }
+    const wy = this.world.city?.waterAt?.(this.pos.x, this.pos.z) ?? null, wade = wy !== null && !this.swim && this.pos.y < wy - 0.12 && !this.spec.fly;
     let speed = 0;
     if (this.controls && input) {
       const f = rig.forward(_f), r = rig.right(_r);
@@ -101,7 +104,7 @@ export class Player {
       const sprint = input.held('sprint') || this.sprintToggle;
       const S = this.spec;
       const maxSp = sprint ? S.sprint : S.walk; // GTA-style: a natural walk by default, hold sprint to run
-      let target = mag < 0.05 ? 0 : mag * maxSp;
+      let target = mag < 0.05 ? 0 : mag * (this.swim ? (sprint ? Math.max(2.7, S.sprint * 0.42) : Math.max(1.5, S.walk * 0.5)) : wade ? maxSp * 0.7 : maxSp);
       // Turning has angular inertia: fast runners carve wide arcs, and a hard reversal brakes first.
       if (mag > 0.05) {
         const targetYaw = Math.atan2(mv.x, mv.z);
@@ -114,12 +117,12 @@ export class Player {
       this.yaw = wrapAngle(this.yaw + this.yawRate * dt);
       c.turnRate = this.yawRate;
       const prevSp = this.curSpeed;
-      const acc = !this.grounded ? 1.5 : target > this.curSpeed ? S.acc : 7.5;
+      const acc = this.swim ? 2.4 : !this.grounded ? 1.5 : target > this.curSpeed ? S.acc : 7.5;
       this.curSpeed = damp(this.curSpeed, target, acc, dt);
       c.accel = damp(c.accel || 0, (this.curSpeed - prevSp) / Math.max(dt, 1e-3), 6, dt);
       speed = this.curSpeed;
       const tv = _t.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(this.curSpeed);
-      const grip = this.grounded ? 14 : 2.5;
+      const grip = this.swim ? 3.5 : this.grounded ? 14 : 2.5;
       this.vel.x = damp(this.vel.x, tv.x, grip, dt); this.vel.z = damp(this.vel.z, tv.z, grip, dt);
       if (input.pressed('jump') && this.grounded && !S.fly) {
         this.vy = S.jump; this.grounded = false;
@@ -131,7 +134,7 @@ export class Player {
       }
       // attack (Heatblast fireball)
       this.attackCooldown -= dt;
-      if (input.pressed('attack') && this.attackCooldown <= 0) {
+      if (input.pressed('attack') && this.attackCooldown <= 0 && !this.swim) {
         const tap = input.device === 'touch' ? input.lastTap : null;
         if (hb) this.fireball(rig, tap);
         else this.onAttack?.(this.formName, rig, tap); // (each chapter's handler looks at the form)
@@ -152,6 +155,8 @@ export class Player {
       }
       if (this.pos.y > (this.world.city ? 95 : this.world.terrain.heightAt(this.pos.x, this.pos.z) + 70)) tvy = Math.min(tvy, 0);
       this.vy = damp(this.vy, tvy, 3, dt);
+    } else if (this.swim) { // held up by the water, with the swell
+      this.vy += ((wy ?? this.pos.y) - this.sink + Math.sin(t * 1.8) * 0.03 - this.pos.y) * 26 * dt; this.vy *= Math.exp(-7 * dt);
     } else this.vy -= 20 * dt;
     if (input?.device === 'touch' && hb && !this.grounded && input.pressed('jump')) this.hoverOn = true; // touch: tap Jump in the air to hover
     if (this.grounded) this.hoverOn = false;
@@ -161,15 +166,18 @@ export class Player {
     }
     const R = this.spec.r, steps = Math.max(1, Math.ceil(Math.hypot(this.vel.x, this.vel.z) * dt / 0.25));
     for (let i = 0; i < steps; i++) {
-      this.pos.x += this.vel.x * dt / steps; this.pos.z += this.vel.z * dt / steps;
+      const ox = this.pos.x, oz = this.pos.z; this.pos.x += this.vel.x * dt / steps; this.pos.z += this.vel.z * dt / steps;
+      if (wy !== null && this.pos.y < wy - 0.3) this._quay(ox, oz, wy, R);
       const bx = this.pos.x, bz = this.pos.z;
       this.world.resolveCollision(this.pos, R);
       if (this.spec.fast && (Math.abs(bx - this.pos.x) + Math.abs(bz - this.pos.z)) > 0.02 && this.curSpeed > 10) { // glance off at speed
         this.curSpeed *= 0.6; this.onBump?.();
       }
     }
+    if (this.climb) { this._sync(); return; }
     this.pos.y += this.vy * dt;
-    const gh = Math.max(this.world.terrain.heightAt(this.pos.x, this.pos.z, this.pos.y), this.world.collision.groundAt(this.pos.x, this.pos.z, this.pos.y));
+    let gh = Math.max(this.world.terrain.heightAt(this.pos.x, this.pos.z, this.pos.y), this.world.collision.groundAt(this.pos.x, this.pos.z, this.pos.y));
+    if (wy !== null) gh = this._water(dt, t, input, wy, gh); else if (this.swim) { this.swim = false; this.wall = 0; }
     if (this.pos.y <= gh) {
       if (!this.grounded && this.vy < -6) {
         c.playAction('land', 0.35); if (hb) this.particles.burst(this.pos, 20, [3, 1.2, 0.3], 3, 0.5, 0.07, 5);
@@ -178,16 +186,54 @@ export class Player {
       this.pos.y = gh; this.vy = 0; this.grounded = true;
     } else if (this.pos.y > gh + 0.25) this.grounded = false;
     if (this.grounded && this.pos.y > gh && !this.spec.fly) this.pos.y = gh; // snap down slopes
-    c.speed = this.scriptSpeed ?? Math.hypot(this.vel.x, this.vel.z); c.grounded = this.grounded; c.vy = this.vy;
+    c.speed = this.scriptSpeed ?? Math.hypot(this.vel.x, this.vel.z); c.grounded = this.grounded && !this.swim; c.vy = this.vy;
     this._sync();
     if (hb) {
-      emitHeatblastFlames(c, this.particles, dt, 1);
+      if (!this.swim) emitHeatblastFlames(c, this.particles, dt, 1); // (the water puts him out for the moment)
       lavaUniforms.uTime.value = t;
       const L = this.world.fxLight; L.position.copy(this.pos).setY(this.pos.y + 2.4); // above the flame crown: lights the ground around him without blowing out his own body
       L.intensity = 2.2 + Math.sin(t * 17) * 0.35 + Math.sin(t * 7) * 0.35; L.distance = 10;
       if (this.grounded && c.speed > 0.5 && Math.random() < dt * 6) this.world.terrain.scorch(this.pos.x, this.pos.z, 0.9, 0.25);
     }
     this._updateProjectiles(dt);
+  }
+
+  /** How deep the feet hang while floating: the head and shoulders stay out. */
+  get sink() { return this.spec.cam * 0.67; }
+  /** In or over water: float where it's deep, wade where it isn't, run across it when fast enough. Returns the ground. */
+  _water(dt, t, input, wy, gh) {
+    const S = this.spec, fx = this.world.city.fx, deep = gh < wy - this.sink - 0.03, top = _t.copy(this.pos).setY(wy);
+    if (S.fly) return Math.max(gh, wy + 0.35);
+    if (S.fast && this.curSpeed > 11 && this.pos.y > wy - this.sink - 0.4 && deep) { // too fast to sink
+      if (this.swim) { this.swim = false; this.pos.y = wy; } if ((this._wake = (this._wake || 0) - dt) <= 0) { this._wake = 0.07; fx?.wade(top, 0.8); } return Math.max(gh, wy - 0.03);
+    }
+    if (!this.swim) {
+      if (deep && this.pos.y < wy - this.sink * 0.55) { const k = clamp(-this.vy / 9, 0.15, 1); this.swim = true; this.grounded = false; this.wall = 0; fx?.splash(top, k); this.rig?.shake?.(k * 0.25); this.vy *= 0.55; this.curSpeed *= 0.5; if (this.isHeatblast) { fx?.steam(top, 1); this.audio.play('fireball', { volume: 0.4, rate: 0.6 }); } }
+      return gh;
+    }
+    if (!deep) { this.swim = false; return gh; }
+    // strokes: rings and a soft splash; steam while something hot is in the water
+    if ((this._stroke = (this._stroke || 0) - dt * (0.5 + this.curSpeed * 0.45)) <= 0) { this._stroke = 1; fx?.wade(_t.copy(this.pos).setY(wy).addScaledVector(_d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), S.r), clamp(this.curSpeed / 4, 0.12, 0.6)); }
+    if (this.isHeatblast && Math.random() < dt * 14) fx?.steam(_t.copy(this.pos).setY(wy + 0.1), 0.25);
+    return Math.min(gh, this.pos.y - 1); // nothing to stand on
+  }
+  /** The quay's walls, seen from the water: slide along them; keep swimming at one (or press jump) to climb out. */
+  _quay(ox, oz, wy, R) {
+    const T = this.world.terrain, p = this.pos, r = R + 0.1, wall = (x, z) => T.heightAt(x, z, p.y) > wy + 0.5; let nx = 0, nz = 0;
+    if (wall(p.x + Math.sign(this.vel.x) * r, oz)) { nx = Math.sign(this.vel.x); p.x = ox; } if (wall(p.x, p.z + Math.sign(this.vel.z) * r)) { nz = Math.sign(this.vel.z); p.z = oz; }
+    if (!nx && !nz) { this.wall = Math.max(0, (this.wall || 0) - 0.01); return; }
+    const push = nx * Math.sin(this.yaw) + nz * Math.cos(this.yaw); if (nx) this.vel.x = 0; if (nz) this.vel.z = 0;
+    if (this.swim && push > 0.55 && this.curSpeed > 0.3) { this.wall = (this.wall || 0) + 0.03; if (this.wall > 0.5) { const l = Math.hypot(nx, nz); this.climbOut(nx / l, nz / l, wy); } }
+  }
+  /** Up and over the edge. */
+  climbOut(nx, nz, wy) {
+    const a = this.pos.clone(), b = a.clone(); b.x += nx * (this.spec.r * 2 + 1.35); b.z += nz * (this.spec.r * 2 + 1.35); const h = this.world.terrain.heightAt(b.x, b.z, wy + 6); if (h < wy + 0.3) return; b.y = h;
+    this.climb = { t: 0, T: 0.95, a, b }; this.swim = false; this.wall = 0; this.yaw = Math.atan2(nx, nz); this.vel.set(0, 0, 0); this.curSpeed = 0; this.vy = 0; this.world.city.fx?.wade(_t.copy(a).setY(wy), 0.9);
+  }
+  _climbing(dt) {
+    const m = this.climb, c = this.char; m.t += dt; const k = Math.min(1, m.t / m.T), up = Math.min(1, k / 0.62), on = clamp((k - 0.42) / 0.58, 0, 1), e = (u) => u * u * (3 - 2 * u), rail = 1.12;
+    this.pos.lerpVectors(m.a, m.b, e(on)); this.pos.y = m.a.y + (m.b.y + rail - m.a.y) * e(up) - rail * e(clamp((k - 0.66) / 0.34, 0, 1)); c.speed = 0; c.grounded = false; c.vy = 0; this.grounded = false; this._sync();
+    if (k >= 1) { this.climb = null; this.grounded = true; this.vy = 0; c.grounded = true; c.playAction('land', 0.35); this.drip = 3; this.world.resolveCollision(this.pos, this.spec.r); this.world.city.fx?.wade(_t.copy(this.pos), 0.3); }
   }
 
   /**
@@ -252,6 +298,7 @@ export class Player {
       }
       _pp.copy(p.pos); p.pos.addScaledVector(p.vel, dt);
       this.particles.fireball(p.pos, p.vel);
+      const wy = this.world.city?.waterAt?.(p.pos.x, p.pos.z); if (wy != null && p.pos.y < wy) { this.world.scene.remove(p.mesh); this.projectiles.splice(i, 1); const f = this.world.city.fx, at = _t.copy(p.pos).setY(wy); f?.splash(at, 0.35); f?.steam(at, 0.9); continue; } // hiss
       const gy = T.heightAt(p.pos.x, p.pos.z, p.pos.y); let hit = p.life <= 0 || p.pos.y < gy + 0.1;
       let target = null;
       if (!hit && this.world.collision.hit(p.pos, gy, 6)) hit = true;
