@@ -65,15 +65,15 @@ const CYCLE = 40; // seconds: green one way, amber, all red, and the same for th
 export class CityTraffic {
   constructor(fleet, { dress, footprints, moving = 34, parked = 150, radius = 240 } = {}) {
     this.fleet = fleet; this.net = new RoadNet(); this.cars = []; this.R = rng(77); this.want = moving; this.maxParked = parked; this.radius = radius; this.mode = 'flow'; this.time = 0; this.obstacles = []; this.signals = dress?.signals || [];
-    this.onHonk = null; this.closed = new Set(); this._bitmap(footprints || []); this._parking(dress?.bays || []); this._lamps();
+    this.onHonk = null; this.closed = new Set(); this._bitmap(footprints || []); this._parking(dress?.bays || [], dress); this._lamps();
   }
   /** Which 3 m squares have a building on them (cars only appear where a building hides them). */
   _bitmap(fs) { this.bx = -345; this.bz = -545; this.bw = 210; this.bh = 330; const b = this.bits = new Uint8Array(this.bw * this.bh); for (const f of fs) if (f.h > 5) for (let i = Math.floor((f.cx - f.hx - this.bx) / 3); i <= (f.cx + f.hx - this.bx) / 3; i++) for (let j = Math.floor((f.cz - f.hz - this.bz) / 3); j <= (f.cz + f.hz - this.bz) / 3; j++) if (i >= 0 && j >= 0 && i < this.bw && j < this.bh) b[j * this.bw + i] = 1; }
   hidden(x, z, cx, cz) { const d = Math.hypot(x - cx, z - cz), n = Math.ceil(d / 2.6); let h = 0; for (let k = 2; k < n - 1; k++) { const i = Math.floor((cx + (x - cx) * k / n - this.bx) / 3), j = Math.floor((cz + (z - cz) * k / n - this.bz) / 3); if (i >= 0 && j >= 0 && i < this.bw && j < this.bh && this.bits[j * this.bw + i] && ++h > 1) return true; } return false; }
 
   // ------------------------------------------------------------ parked cars
-  _parking(bays) {
-    const R = rng(1203), S = this.spots = []; const add = (x, z, rot, y, p) => { if (R() > p) return; const type = pick(PARKED, R()); S.push({ x: x + (R() - .5) * .25, z: z + (R() - .5) * .3, y, rot: rot + (R() - .5) * .05 + (y > .1 && R() < .25 ? Math.PI : 0), type, c: Math.floor(R() * 12), car: null, off: false }); };
+  _parking(bays, dress) {
+    const R = rng(1203), S = this.spots = []; const add = (x, z, rot, y, p) => { if (R() > p) return; const type = pick(PARKED, R()), T = this.fleet.types?.[type]; if (dress?.blocked?.(x, z, T?.hx || .95, (T?.hz || 2.4) + .1, rot)) return; S.push({ x: x + (R() - .5) * .25, z: z + (R() - .5) * .3, y, rot: rot + (R() - .5) * .05 + (y > .1 && R() < .25 ? Math.PI : 0), type, c: Math.floor(R() * 12), car: null, off: false }); };
     for (const b of bays) add(b.x, b.z, b.rot, .15, b.full);
     for (const s of SEGS) if (s.kind === 2 && s.hw > 5.2) { const L = s.a1 - s.a0; for (const side of [1, -1]) for (let d = 14 + 3.1; d < L - 14 - 3; d += 6.2) { const u = side * (s.hw - 1.12); add(s.along === 'z' ? s.c + u : s.a0 + d, s.along === 'z' ? s.a0 + d : s.c + u, s.along === 'z' ? (side < 0 ? 0 : Math.PI) : side > 0 ? Math.PI / 2 : -Math.PI / 2, 0, .58); } }
     this.cells = new Map(); for (const p of S) { const k = this._k(p.x, p.z); (this.cells.get(k) || this.cells.set(k, []).get(k)).push(p); }

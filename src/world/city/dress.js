@@ -2,6 +2,7 @@
 // Order: zones() before the ground is built (it only needs the buildings), then place() to add trees and props.
 import { BLOCKS, SEGS, NODES, block, rng, CURB, QUAY_X, QUAY_Z, NORTH_Z, SW_Z, YARD_X, WEST_X } from './plan.js';
 import { G, Surf } from './ground.js';
+import { TRUNK } from './treekinds.js';
 
 const ASPH = [.66, .66, .68], CONC = [.80, .79, .77], LAWN = [.92, 1, .88], PAINT = [.93, .92, .88], YEL = [.86, .62, .16], STONE = [.95, .93, .90];
 const HOUSES = new Set(['ridge-north', 'ridge-foundry']), YARDS = new Set(['ridge-south', 'ridge-maple', 'ridge-union', 'ridge-flatiron', 'alder-flatiron']);
@@ -9,6 +10,12 @@ export const FOUNTAIN = { x: -154, z: -17, r: 7.5 }; // middle of the square
 /** Places that stay free of trees and furniture: the story's scenes. [x0, x1, z0, z1] */
 const KEEP = [[-13, 13, -131, -87], [-17, 17, 144, 184]];
 const kept = (x, z, m = 0) => KEEP.some(([a, b, c, d]) => x > a - m && x < b + m && z > c - m && z < d + m);
+
+/** How deep two outlines reach into each other (separating axes; negative = apart). */
+const depth = (a, b) => { let m = 1e9; for (const [ux, uz] of [[a.ux, a.uz], [-a.uz, a.ux], [b.ux, b.uz], [-b.uz, b.ux]]) { const r = (q) => Math.abs(ux * q.ux + uz * q.uz) * q.hx + Math.abs(-ux * q.uz + uz * q.ux) * q.hz; m = Math.min(m, r(a) + r(b) - Math.abs((a.x - b.x) * ux + (a.z - b.z) * uz)); if (m < 0) break; } return m; };
+/** Who stays where two things would overlap, and what belongs together anyway. */
+const RANK = { signal: 10, shelter: 9, container: 9, pump: 9, lamp: 8, lampPark: 8, cart: 8, stop: 7, hydrant: 7, fenceIron: 6, fence: 6, fenceWood: 6, table: 5, bench: 5, rack: 4, cabinet: 4, mailbox: 4, meter: 3, news: 3, bin: 3, planter: 3, chair: 3, parasol: 4, bike: 2, aboard: 1, carton: 1, trash: 1, cone: 1 };
+const PAIRS = new Set(['parasol+table', 'chair+parasol', 'chair+table', 'bike+rack', 'fence+mailbox', 'planter+lampPark']);
 
 export class Dress {
   constructor(buildings) { this.b = buildings; this.R = rng(911); this.paint = new Surf(); this.bays = []; this.fp = {}; for (const f of buildings.footprints) (this.fp[f.it.block] ||= []).push(f); this.jobs = []; this.solids = []; }
@@ -168,8 +175,21 @@ export class Dress {
     this.fence = (type, ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), m = type === 'fenceIron' ? 2.4 : 2, n = Math.max(1, Math.round(L / m)); if (L < .8) return; const rot = Math.atan2(-(bz - az), bx - ax); for (let i = 0; i < n; i++) { const t = (i + .5) / n; P.add(type, ax + (bx - ax) * t, az + (bz - az) * t, rot, { y: CURB, s: L / n / m }); } };
     this.cafe = (x, z) => { const a = this.r(0, 1); this.p('table', x, z, 0); this.p('chair', x + .75, z + .05, -Math.PI / 2 + a * .3); this.p('chair', x - .75, z - .05, Math.PI / 2 + a * .3); };
     for (const j of this.jobs) j(this);
-    this.streets(); this.shops(); this.promenade(); this.harbour(); this.edges();
+    this.streets(); this.shops(); this.promenade(); this.harbour(); this.edges(); this._untangle();
     return this;
+  }
+  /** Outline of a prop (or a car: hx, hz) on the ground. */
+  _box(o) { const r = o.D ? o.D.r : [o.hx, o.hz], s = o.s ?? 1, a = Array.isArray(r); return { x: o.x, z: o.z, ux: Math.cos(o.rot), uz: -Math.sin(o.rot), hx: (a ? r[0] : r) * s, hz: (a ? r[1] : r) * s }; }
+  /** The last look round: nothing stands inside something else. The less important of the two goes. */
+  _untangle() {
+    const L = this.P.list, F = this.b.footprints, cell = new Map(), key = (i, j) => i * 4096 + j, gone = new Set(), noTree = new Set(), box = new Map(); const B = (o) => box.get(o) || (box.set(o, this._box(o)), box.get(o));
+    for (const o of L) { if (o.D.flat) continue; const k = key(Math.floor(o.x / 7), Math.floor(o.z / 7)); (cell.get(k) || cell.set(k, []).get(k)).push(o); } const around = (x, z, f) => { const i = Math.floor(x / 7), j = Math.floor(z / 7); for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (const o of cell.get(key(i + a, j + b)) || []) if (!gone.has(o)) f(o); };
+    this.blocked = (x, z, hx, hz, rot) => { const q = this._box({ x, z, hx, hz, rot }); let hit = false; around(x, z, (o) => { if (!hit && depth(B(o), q) > .05) hit = true; }); return hit; };
+    const rank = (t) => RANK[t] ?? 5, friends = (a, b) => a === b && /pallet|carton|spool|load|container|crate|barrel/.test(a) || /^fence/.test(a) && /^fence/.test(b) || PAIRS.has(a + '+' + b) || PAIRS.has(b + '+' + a);
+    for (const o of L) { if (o.D.flat || gone.has(o)) continue; if (o.y < 1) for (const f of F) if (Math.min(f.hx - Math.abs(o.x - f.cx), f.hz - Math.abs(o.z - f.cz)) > .12) { gone.add(o); break; } if (gone.has(o)) continue; around(o.x, o.z, (p) => { if (p === o || gone.has(o) || Math.abs(p.y - o.y) > .5 || friends(o.type, p.type) || depth(B(o), B(p)) < .08) return; gone.add(rank(o.type) < rank(p.type) ? o : p); }); }
+    for (const t of this.T.list) { if (!TRUNK[t.k] || t.z > 262 || t.x < WEST_X) continue; const r = TRUNK[t.k] * t.s, q = { x: t.x, z: t.z, ux: 1, uz: 0, hx: r, hz: r }; around(t.x, t.z, (o) => { if (depth(B(o), q) < .04) return; if (o.type === 'shelter') noTree.add(t); else gone.add(o); }); }
+    if (noTree.size) { for (const t of noTree) for (const o of L) if (o.type === 'grate' && Math.hypot(o.x - t.x, o.z - t.z) < .3) gone.add(o); const K = this.T.list.filter((t) => !noTree.has(t)); this.T.list.length = 0; for (const t of K) { t.i = this.T.list.length; this.T.list.push(t); } this.trees = this.trees.filter((t) => !noTree.has(t)); }
+    if (gone.size) { const K = L.filter((o) => !gone.has(o)); L.length = 0; for (const o of K) { o.i = L.length; L.push(o); } this.signals = this.signals.filter((s) => !gone.has(s.prop)); } this.untangled = [gone.size, noTree.size];
   }
   streets() {
     const R = this.R;
