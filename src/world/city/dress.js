@@ -40,7 +40,7 @@ export class Dress {
       const kind = HOUSES.has(b.id) ? 'houses' : YARDS.has(b.id) ? 'yards' : { 'alder-maple': 'square', 'linden-north': 'plaza', 'alder-north': 'school', 'linden-foundry': 'site', 'linden-maple': 'gas', 'linden-flatiron': 'wedge' }[b.id] || (b.row === 0 ? 'works' : 'lot');
       this[kind](b, I, z, add); z.kind = kind;
     }
-    return out;
+    return this.zones0 = out;
   }
   // ---- block kinds: each sets its ground and queues the furniture
   line(x0, z0, x1, z1, w = .1, c = PAINT) { const y = CURB + .006; if (Math.abs(x1 - x0) > Math.abs(z1 - z0)) this.paint.rect(x0, z0 - w / 2, x1, z0 + w / 2, y, G.plaster ?? G.concrete, c); else this.paint.rect(x0 - w / 2, z0, x0 + w / 2, z1, y, G.concrete, c); }
@@ -178,8 +178,24 @@ export class Dress {
     this.fence = (type, ax, az, bx, bz) => { const L = Math.hypot(bx - ax, bz - az), m = type === 'fenceIron' ? 2.4 : 2, n = Math.max(1, Math.round(L / m)); if (L < .8) return; const rot = Math.atan2(-(bz - az), bx - ax); for (let i = 0; i < n; i++) { const t = (i + .5) / n; P.add(type, ax + (bx - ax) * t, az + (bz - az) * t, rot, { y: CURB, s: L / n / m }); } };
     this.cafe = (x, z) => { const a = this.r(0, 1); this.p('table', x, z, 0); this.p('chair', x + .75, z + .05, -Math.PI / 2 + a * .3); this.p('chair', x - .75, z - .05, Math.PI / 2 + a * .3); };
     for (const j of this.jobs) j(this);
-    this.streets(); this.shops(); this.promenade(); this.harbour(); this.edges(); this._untangle();
+    this.streets(); this.shops(); this.promenade(); this.harbour(); this.edges(); this.courts(); this._untangle();
     return this;
+  }
+  /** Bare paving between the buildings (forecourts, courts behind the towers) becomes a place to sit: trees, benches, planters, a food cart. */
+  courts() {
+    const HARD = new Set([G.concrete, G.paving, G.granite, G.brick]); this.courtSpots = [];
+    for (const b of BLOCKS) {
+      const z = this.zones0?.[b.id]; if (!z || /^(site|works|gas|plaza)$/.test(z.kind)) continue; const I = this.inner(b), W = Math.floor(I.X1 - I.X0), H = Math.floor(I.Z1 - I.Z0), D = new Int16Array(W * H).fill(99), Q = [], fs = this.fp[b.id] || [];
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const x = I.X0 + i + .5, y = I.Z0 + j + .5; let l = z.base[0]; for (const r of z.rects) if (x > r[0] && x < r[2] && y > r[1] && y < r[3]) l = r[4]; const free = HARD.has(l) && !fs.some((f) => x > f.x0 - .3 && x < f.x1 + .3 && y > f.z0 - .3 && y < f.z1 + .3) && !this.near(x, y, .4); if (!free || !i || !j || i === W - 1 || j === H - 1) { D[j * W + i] = 0; Q.push(j * W + i); } }
+      for (let q = 0; q < Q.length; q++) { const k = Q[q], i = k % W, j = (k - i) / W, d = D[k] + 1; for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = i + u, c = j + v; if (a < 0 || c < 0 || a >= W || c >= H || D[c * W + a] <= d) continue; D[c * W + a] = d; Q.push(c * W + a); } }
+      const spots = []; for (let k = 0; k < D.length; k++) if (D[k] >= 5) spots.push([D[k], k]); spots.sort((p, q) => q[0] - p[0] || (p[1] * 7919) % 104729 - (q[1] * 7919) % 104729); const put = [];
+      for (const [d, k] of spots) { const x = I.X0 + k % W + .5, y = I.Z0 + Math.floor(k / W) + .5; if (put.some((p) => Math.hypot(p[0] - x, p[1] - y) < 8.5)) continue; put.push([x, y, d]); }
+      put.forEach(([x, y, d], n) => { this.courtSpots.push([x, y, d, b.id]); const t = (n * 7 + b.id.length) % 6, a = n % 2 ? 0 : Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+        if (t === 0 && d >= 6) { this.p('cart', x, y, a); for (const e of [-1, 1]) { const tx = x + s * 3.1 + c * e * 1.5, tz = y + c * 3.1 - s * e * 1.5; this.cafe(tx, tz); this.p('parasol', tx + .06, tz + .62); } }
+        else if (t === 1) { this.p('planterBox', x, y, a); for (const e of [-1, 1]) this.p('bench', x + s * e * 1.5, y + c * e * 1.5, e > 0 ? a : a + Math.PI); }
+        else if (t === 4) { this.p('rack', x, y, a); if (this.R() < .7) this.p('bike', x + c * .35, y - s * .35, a + .05); this.p('planter', x + c * 2.6, y - s * 2.6); this.p('planter', x - c * 2.6, y + s * 2.6); }
+        else { if (this.tree(this.pick([0, 1, 1, 4]), x, y, this.r(.72, .92), 1.1)) this.p('grate', x, y); for (const e of [-1, 1]) if (t !== 2 || e > 0) this.p('bench', x + s * e * 1.7, y + c * e * 1.7, e > 0 ? a : a + Math.PI); if (t === 5) this.p('bin', x + c * 1.9, y - s * 1.9, a); if (t === 3) this.p('lampPark', x + c * 2.8, y - s * 2.8); } });
+    }
   }
   /** Outline of a prop (or a car: hx, hz) on the ground. */
   _box(o) { const r = o.D ? o.D.r : [o.hx, o.hz], s = o.s ?? 1, a = Array.isArray(r); return { x: o.x, z: o.z, ux: Math.cos(o.rot), uz: -Math.sin(o.rot), hx: (a ? r[0] : r) * s, hz: (a ? r[1] : r) * s }; }

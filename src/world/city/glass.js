@@ -25,6 +25,8 @@ float bx(vec2 p, vec2 b) { vec2 d = abs(p) - b; return (1.0 - smoothstep(-gPx, g
 float ci(vec2 p, float r) { return 1.0 - smoothstep(r - gPx, r + gPx, length(p)); }
 float planks(float x, float w, float det) { return 1.0 - 0.22 * det * step(fract(x / w), 0.07) + 0.12 * det * (gh(floor(x / w)) - 0.5); }
 // one upright plane inside the room at depth z: where the line of sight meets it, and whether it is in front of the wall
+float rayBox(vec3 o, vec3 d, vec3 b, out vec3 n) { vec3 m = 1.0 / d, k = abs(m) * b, a = -m * o - k, z = -m * o + k; float t0 = max(max(a.x, a.y), a.z), t1 = min(min(z.x, z.y), z.z); n = -sign(d) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz); return t0 > t1 || t1 < 0.0 ? 1e9 : t0; }
+#define BOX(at, half_, id_) q = rayBox(o - at, rd, half_, n); if (q < best) { best = q; nb = n; m = id_; }
 bool upright(vec3 ro, vec3 rd, float z, float t, vec3 sz, out vec3 q) { float k = z / rd.z; q = ro + rd * k; return k < t && q.x > 0.15 && q.x < sz.x - 0.15; }
 void pendants(vec3 ro, vec3 rd, float t, vec3 sz, float z, float w, vec3 shade, inout vec3 c, inout vec3 glow, inout float depth) {
   vec3 q; if (!upright(ro, rd, z, t, sz, q) || q.y < 1.9) return; float f = (fract(q.x / w) - 0.5) * w;
@@ -50,9 +52,12 @@ vec3 fitted(float k, vec3 ro, vec3 rd, vec3 sz, vec3 p, float t, bool back, bool
     if (upright(ro, rd, sz.z - 1.6, t, sz, u) && u.x > 0.8 && u.x < sz.x - 0.5 && u.y < 1.12) { // counter with a lit cake case
       c = wood * planks(u.x, 0.5, det) * 0.95; if (u.y > 1.04) c = vec3(0.74, 0.69, 0.62); depth = 0.6; float cs = bx(vec2(u.x - sz.x * 0.42, u.y - 0.68), vec2(sz.x * 0.17, 0.27)); vec2 g = vec2(u.x / 0.15, (u.y - 0.41) / 0.18), gi = floor(g), gf = fract(g) - vec2(0.5, 0.32); vec3 cake = mix(vec3(0.62, 0.55, 0.46), mix(vec3(0.62, 0.36, 0.16), 0.5 + 0.45 * pal(gh2(gi)), 0.35), step(length(gf * vec2(1.0, 1.3)), 0.36) * det); c = mix(c, cake, cs); glow += cake * cs * vec3(0.42, 0.33, 0.20); }
     pendants(ro, rd, t, sz, sz.z - 1.9, 1.25, mut(h.x) * 0.8, c, glow, depth);
-    if (upright(ro, rd, 1.25, t, sz, u)) { float w = 2.1, f = (fract(u.x / w + h.w) - 0.5) * w, y = u.y, a = abs(f); // tables for two along the window
-      float m = max(max(bx(vec2(f, y - 0.75), vec2(0.37, 0.022)), bx(vec2(f, y - 0.37), vec2(0.028, 0.37))), bx(vec2(f, y - 0.02), vec2(0.2, 0.02))), s = max(max(bx(vec2(a - 0.66, y - 0.46), vec2(0.2, 0.022)), bx(vec2(a - 0.85, y - 0.68), vec2(0.022, 0.24))), max(bx(vec2(a - 0.48, y - 0.22), vec2(0.014, 0.23)), bx(vec2(a - 0.84, y - 0.22), vec2(0.014, 0.23)))); float cup = bx(vec2(a - 0.15, y - 0.81), vec2(0.035, 0.04));
-      if (max(max(m, s), cup) > 0.01) { c = mix(c, wood * 0.75, m); c = mix(c, mut(h.x + 0.13) * 0.8, s); c = mix(c, vec3(0.85, 0.82, 0.76), cup); glow *= 1.0 - max(m, s); depth = mix(depth, 0.14, max(m, s)); } }
+    if (upright(ro, rd, 1.25, t, sz, u) && u.y < 1.35) { // tables for two along the window, solid ones
+      float w = 2.1, id = floor(u.x / w + h.w); vec3 o = ro - vec3((id + 0.5 - h.w) * w, 0.0, 1.25), n, nb = vec3(0.0, 0.0, 1.0); float best = t, m = 0.0, q;
+      if ((id + 0.5 - h.w) * w > 0.8 && (id + 0.5 - h.w) * w < sz.x - 0.8) {
+        BOX(vec3(0.0, 0.75, 0.0), vec3(0.36, 0.018, 0.36), 1.0) BOX(vec3(0.0, 0.37, 0.0), vec3(0.03, 0.36, 0.03), 2.0) BOX(vec3(0.0, 0.02, 0.0), vec3(0.2, 0.02, 0.2), 2.0) BOX(vec3(-0.13, 0.80, 0.08), vec3(0.035, 0.04, 0.035), 3.0) BOX(vec3(0.12, 0.80, -0.1), vec3(0.035, 0.04, 0.035), 3.0)
+        for (float e = -1.0; e < 2.0; e += 2.0) { BOX(vec3(e * 0.66, 0.45, 0.0), vec3(0.19, 0.022, 0.19), 4.0) BOX(vec3(e * 0.855, 0.76, 0.0), vec3(0.016, 0.12, 0.18), 4.0) for (float g = -0.17; g < 0.2; g += 0.34) { BOX(vec3(e * 0.855, 0.44, g), vec3(0.016, 0.44, 0.014), 5.0) BOX(vec3(e * 0.49, 0.22, g), vec3(0.014, 0.22, 0.014), 5.0) } }
+        if (m > 0.5) { vec3 k1 = m < 1.5 ? wood * 1.25 : m < 2.5 ? vec3(0.10, 0.09, 0.085) : m < 3.5 ? vec3(0.80, 0.77, 0.71) : m < 4.5 ? mut(h.x + 0.13) * 0.9 : mut(h.x + 0.13) * 0.55; c = k1 * (nb.y > 0.5 ? 1.12 : abs(nb.x) > 0.5 ? 0.72 : 0.88); glow *= 0.0; depth = 0.14; } } }
     pendants(ro, rd, t, sz, 1.6, 2.1, mut(h.x) * 0.8, c, glow, depth);
   } else if (k < 5.5) {
     vec3 wall = mix(vec3(0.80, 0.76, 0.70), 0.45 + 0.4 * tone, 0.3); c = wall; if (flr) c = vec3(0.50, 0.38, 0.27) * planks(p.x, 0.18, det);

@@ -51,6 +51,12 @@ for li, name in enumerate(ORDER):
         elif k == 'tyre': c[q] = np.clip(c[q], .012, .035); rough[q] = .92
         elif k == 'gloss': c[q] = np.clip(c[q], 0, .06) + .006; rough[q] = .3
         elif k == 'black': c[q] = np.clip(c[q], .004, .05); rough[q] = np.clip(rough[q], .55, .95)
+    if name == 'suv':  # the model's plates spell a word in raised letters: plain plates with a number painted straight through both layers instead
+        FONT = {'4': '101101111001001', '7': '111001010010010', 'K': '101110100110101', 'R': '110101110101101', '2': '110001010100111', '9': '111101111001110', ' ': '0' * 15}
+        for q, z0, z1, side in ((P[..., 1] > 2.195, 1.005, 1.118, 1), (P[..., 1] < -2.28, .52, .67, -1)):
+            hit = q & (np.abs(P[..., 0]) < .272) & (h_ := (P[..., 2] > z0) & (P[..., 2] < z1)) & (ids >= 4) & (np.array([not re.search('CARPAINT|TIRES', m) for m in j['mats']])[np.clip(ids, 0, None)]); zc = (z0 + z1) / 2
+            u = (P[..., 0] * side + .20) / .40 * 7; n = np.floor(u).astype(int); fx = np.floor((u - n) * 4).astype(int); fy = np.floor((zc + .036 - P[..., 2]) / .0144).astype(int); ok = hit & (n >= 0) & (n < 7) & (fx < 3) & (fy >= 0) & (fy < 5)
+            c[hit] = (.62, .62, .58); rough[hit] = .45; paint[hit] = 0; lamp[hit] = 0; metal[hit] = 0; ink = np.zeros_like(hit); bits = np.array([[int(b) for b in FONT[ch]] for ch in 'KR4 729']); ink[ok] = bits[n[ok], fy[ok] * 3 + fx[ok]] > 0; c[ink] = (.03, .05, .16)
     grow = np.asarray(Image.fromarray(((paint > .9) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(9))) > 128; paint[grow] = 1  # the tint reaches past the edge, so no pale fringe
     h = P[..., 2]; dust = np.clip((.62 - h) / .5, 0, 1) * (np.where(paint == .5, 0, 1)) * (ids >= 0) * .3; c = c * (1 - dust[..., None]) + np.array([.17, .145, .115], np.float32) * dust[..., None] * .7; rough = rough * (1 - dust * .8) + .85 * dust * .8  # road dust low down
     c *= (.3 + .7 * ao)[..., None]; pages_c.append((np.clip(srgb(c), 0, 1) * 255 + .5).astype(np.uint8))
@@ -59,6 +65,9 @@ for li, name in enumerate(ORDER):
     px = lambda u: (np.clip((u[:, 0] % 1) * RES, 0, RES - 1).astype(int), np.clip((1 - u[:, 1] % 1) * RES, 0, RES - 1).astype(int))
     for part in ('near', 'wheel', 'far'):
         p, n, u = (g[f'{part}_{k}'] for k in 'pnu')
+        if name == 'suv' and part == 'near':  # without the raised word on the plates
+            C = p.reshape(-1, 3, 3).mean(1); uu = u.reshape(-1, 3, 2).mean(1); xx, yy = px(uu); grey = np.array(['GREY' in m for m in j['mats']])[np.clip(ids[yy, xx], 0, None)] & (np.abs(C[:, 0]) < .275) & (((C[:, 1] > 2.2) & (C[:, 2] > 1.0) & (C[:, 2] < 1.12)) | ((C[:, 1] < -2.28) & (C[:, 2] > .51) & (C[:, 2] < .68)))
+            keep = np.repeat(~grey, 3); print('  letters out:', int(grey.sum()), 'triangles'); p, n, u = p[keep], n[keep], u[keep]
         if part == 'far' and name == 'bus':  # light enough already: the near body with its wheels in place
             a = [[p_, n_, u_] for p_, n_, u_ in [(g['near_p'], g['near_n'], g['near_u'])]]
             for sx in (1, -1):

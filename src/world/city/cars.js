@@ -50,6 +50,7 @@ function material(c, m) {
       .replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = max(carM.r, 0.05);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = carM.g;')
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n{ float sp = max(reflectedLight.directSpecular.r, max(reflectedLight.directSpecular.g, reflectedLight.directSpecular.b)); reflectedLight.directSpecular *= sp > 0.7 ? (0.7 + 0.6 * (1.0 - exp(-(sp - 0.7) * 0.5))) / sp : 1.0; }') // the sun in a windscreen sparkles, it does not explode
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += carE;');
   };
   mat.customProgramCacheKey = () => 'citycars'; return cityLit(mat);
