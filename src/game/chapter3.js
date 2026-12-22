@@ -401,6 +401,7 @@ async function mmart(story, S, fx) {
       if (clock - nag > 3) { nag = clock; story.bark('Grey Matter', frog.stun > 0 ? 'Closer — I need to be right under it!' : "Its hide is too thick. I have to wait until it lands!", player.char); }
     }
   };
+  let endT = 0;
   await every(story, (dt) => {
     clock += dt;
     story.omniTime = Math.max(30, story.omniTime - dt); ui.omni(true, story.omniTime / 120, 'GREY MATTER');
@@ -415,7 +416,7 @@ async function mmart(story, S, fx) {
     ui.setMarker(stunned ? belly().setY(frog.root.position.y + frog.height + 0.6) : null);
     if (!busy && hits < NEEDED) { cool -= dt; if (cool <= 0) frogHop(); }
     if (g.cheat && (g.cheatT = (g.cheatT || 0) + dt) > 8) { hits = NEEDED; g.cheatT = 0; }
-    if (hits >= NEEDED && !busy) done = true;
+    if (hits >= NEEDED && !busy && (endT += dt) > 0.6) done = true; // the last hit lands (and empties the bar) before the fight ends
     if (done) return { done: true };
     const near = stunned && Math.hypot(player.pos.x - frog.root.position.x, player.pos.z - frog.root.position.z) < REACH;
     const touch = g.input.device === 'touch';

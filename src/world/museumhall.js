@@ -183,6 +183,8 @@ export function buildHall(city, mar, pav) {
     city.colliders.push({ x: O.x + sx * 6.4, z: O.z + (sz0 + Z0) / 2, ux: 1, uz: 0, hx: 2.2, hz: (sz0 - Z0) / 2, top: GAL });
   }
   city.colliders.push({ x: O.x, z: O.z + Z1 + 0.6, ux: 1, uz: 0, hx: W, hz: 0.8, top: 30 }, { x: O.x, z: O.z + Z0 - 0.6, ux: 1, uz: 0, hx: W, hz: 0.8, top: 30 });
+  // the camera stays inside the hall too
+  for (const [x, z, hx, hz] of [[-W - 1, (Z0 + Z1) / 2, 1.2, (Z1 - Z0) / 2 + 2], [W + 1, (Z0 + Z1) / 2, 1.2, (Z1 - Z0) / 2 + 2], [0, Z1 + 0.8, W + 2, 1.0], [0, Z0 - 0.8, W + 2, 1.0]]) city.blockers.push({ x: O.x + x, z: O.z + z, ux: 1, uz: 0, hx, hz, h: 30 });
   // tall oak display cabinets against the aisle walls, glass fronts, specimens on shelves
   const oak = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.55 });
   const glassF = new THREE.MeshStandardMaterial({ color: 0xdfeaf0, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 0.1, depthWrite: false });

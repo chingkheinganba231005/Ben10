@@ -7,6 +7,7 @@ import { CityMap } from './city/citymap.js';
 import { PropField } from './city/props.js';
 import { MUSEUM } from './city/landmarks.js';
 import { cityLitAll } from './city/shade.js';
+import { CarSound } from './city/carsound.js';
 import { buildHall, MUSEUM_IN } from './museumhall.js';
 import { lavaUniforms } from '../characters/heatblast.js';
 
@@ -194,6 +195,7 @@ export class City {
   /** The sound of the place: streets hum more where there's traffic, waves along the quay, birds where there are trees. */
   _sounds(dt, camera, player) {
     const A = this.g.audio; if (!A?.ready || !A.buffers.amb_city || !this.g.started) return; if (!A.loops.amb_city) { A.loop('amb_city', 0); A.loop('amb_water', 0); }
+    { const e = camera.matrixWorld.elements, T = this.g.timeScale ?? 1, E = this._ear ||= {}; E.x = camera.position.x; E.y = camera.position.y; E.z = camera.position.z - CITY_Z; E.rx = e[0]; E.rz = e[2]; (this.cars_ ||= new CarSound(A)).update(1 / 60, this.traffic.cars, E, this.place === 'street' && T > .01 ? (T < .5 ? .5 : 1) : 0, T < .5); }
     if ((this._sn = (this._sn || 0) - dt) > 0) return; this._sn = .25; const x = camera.position.x, z = camera.position.z - CITY_Z, y = camera.position.y, out = this.place === 'street';
     let near = 0; for (const c of this.traffic.cars) { const d = Math.hypot(c.x - x, c.z - z); if (d < 70 && c.v > 1) near += 1 - d / 70; }
     const town = clamp(1 - Math.max(0, WEST_X - x, x - QUAY_X, z - NORTH_Z, QUAY_Z - z) / 130, 0, 1), shore = clamp(1 - Math.max(0, Math.min(QUAY_X - 4 - x, z + 455, 1e9)) / 34, 0, 1) * (z < 300 ? 1 : 0), lake = clamp(1.7 - Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz), 0, 1);
@@ -201,7 +203,7 @@ export class City {
     A.setLoopVolume('amb_city', out ? (.12 + .26 * Math.min(1, near / 3.2)) * (.3 + .7 * town) * (1 - park * .45) * wind : .05, 1.2);
     A.setLoopVolume('amb_water', out ? Math.max(shore * .5, lake * .3) * clamp(1 - (y - 4) / 40, .1, 1) : 0, 1.0); this.birds = out ? Math.max(park, square * .55, hills, .12) * .42 * day * wind : 0;
   }
-  _quiet() { const A = this.g.audio; this.birds = 0; if (A?.loops.amb_city) { A.stopLoop('amb_city', 1); A.stopLoop('amb_water', 1); } }
+  _quiet() { const A = this.g.audio; this.birds = 0; this.cars_?.stop(); this.cars_ = null; if (A?.loops.amb_city) { A.stopLoop('amb_city', 1); A.stopLoop('amb_water', 1); } }
   /** Where the main characters stand, for the soft shadow under them. */
   _feet(player) {
     const g = this.g, F = this._ft ||= [], P = this._fp ||= []; F.length = 0; for (const c of [player.char, g.gwen, g.max, ...(g.extra || [])]) {
