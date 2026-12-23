@@ -33,6 +33,7 @@ async function get(who, over) {
   if (chars[key]) return chars[key];
   let c;
   if (ALIENS[who]) c = await loadAlien(assets, who);
+  else if (who === 'heatblast') c = (await import('../characters/heatblast.js')).makeHeatblast(await assets.vrm('heatblast.vrm'));
   else { const d = CAST[who], { motion = d.motion, move, ...o } = over || {}; c = new Character(await assets.vrm(o.file || d.file), { ...d.cfg, ...o }); if (motion) c.useMotion(await MoveSet.load(motion), { ...(d.move || {}), ...(move || {}) }); }
   c.vrm.scene.traverse((o) => { if (o.isMesh) o.frustumCulled = false; if (o.isMesh && o.name.startsWith('Omnitrix')) o.visible = false; });
   c.root.visible = false; scene.add(c.root); return (chars[key] = c);
@@ -53,7 +54,7 @@ async function strip({ who = 'ben', cfg = null, script = [[0, {}]], secs = 4, ev
     const c = await get(who, cfg); for (const o of Object.values(chars)) o.root.visible = o === c;
     await c.ready; // (motion data still on its way)
     const p = new Player({ ben: c }, world, silent, silent); p.formName = 'ben'; Object.defineProperty(p, 'spec', { get: () => FORMS[form] });
-    p.placeAt(0, 0, 0); c.setPose(null); c.poseW = 0; c.prevPoseW = 0; c.action = null; c.speed = 0; c.animSpeed = 0; c.root.rotation.y = 0; c.talking = 0; c.lookAt(null); c.reset?.(); c.mover?.reset(); c.feet?.reset(); c._g = null;
+    p.placeAt(0, 0, 0); c.setPose(null); c.poseW = 0; c.prevPoseW = 0; c.action = null; c.speed = 0; c.animSpeed = 0; c.root.rotation.y = 0; c.talking = 0; c.lookAt(null); c.reset?.(); c.acting?.reset(); c.fidget = null; c.fidgetW = 0; c.idleTime = 0; c.fidgetsOn = false; c.mover?.reset(); c.feet?.reset(); c._g = null;
     if (setup) await new Function('c', 'p', 'THREE', 'lab', setup)(c, p, THREE, lab);
     const last = {}, H = c.cfg.height, chk = new MotionCheck(c);
     for (let t = 0; t < warm; t += dt) { p.update(dt, inputAt([[0, {}]], 0, {}).input, rig, t); c.update(dt, rig.camera); }
@@ -63,7 +64,7 @@ async function strip({ who = 'ben', cfg = null, script = [[0, {}]], secs = 4, ev
     let n = 0, next = from;
     for (let t = 0; t < secs - 1e-6; t += dt) {
       const { cur, fresh, input } = inputAt(script, t, last);
-      if (fresh) { if ('pose' in cur) c.setPose(cur.pose); if (cur.action) c.playAction(cur.action, cur.dur); if ('talk' in cur) c.say(cur.talk); if ('expr' in cur) c.setExpression(cur.expr); if ('look' in cur) c.lookAt(cur.look ? new THREE.Vector3(...cur.look) : null); if (cur.js) new Function('c', 'p', 'THREE', cur.js)(c, p, THREE); }
+      if (fresh) { if ('pose' in cur) c.setPose(cur.pose); if (cur.action) c.playAction(cur.action, cur.dur); if ('talk' in cur) c.say(!!cur.talk, typeof cur.talk === 'string' ? cur.talk : undefined); if (cur.nod) c.acting?.nod(cur.nod); if ('expr' in cur) c.setExpression(cur.expr); if ('look' in cur) c.lookAt(cur.look ? new THREE.Vector3(...cur.look) : null); if (cur.js) new Function('c', 'p', 'THREE', cur.js)(c, p, THREE); }
       p.controls = cur.controls !== false; p.update(dt, input, rig, t); c.update(dt, rig.camera); scene.updateMatrixWorld(true);
       chk.frame(dt, t, p);
       if (trace && t >= trace[0] && t < trace[1] && c.feet) { const F = c.feet, M = c.mover, y = c.root.rotation.y, fw = [Math.sin(y), Math.cos(y)], q = c.root.position, L = F.leg * c.scale; TR.push([+t.toFixed(3), M.set.takes[M.set.take[Math.floor(M.f)]].name + (M.mirror ? '*' : ''), +M.f.toFixed(1), M.jumps, +M.rate.toFixed(2), +M.stride.toFixed(2), +M.ex.toFixed(3), +(c.bones.hips.position.y * c.scale / M.hipH).toFixed(3), +(F.drop / F.leg).toFixed(3), ...F.side.flatMap((f, k) => [f.on ? 1 : 0, +M.until[k].toFixed(2), +M.ahead[k].toFixed(2), +(((f.W.x - q.x) * fw[0] + (f.W.z - q.z) * fw[1]) / L).toFixed(2), +((f.off.x * fw[0] + f.off.z * fw[1]) / L).toFixed(2), +((f.W.y - q.y) / L).toFixed(2), (() => { const a = f.d1.clone().applyQuaternion(f.qu), b = f.d2.clone().applyQuaternion(f.ql), m = F.m0; return `${Math.round(Math.atan2(a.z * m, -a.y) * 57.3)}/${Math.round(a.angleTo(b) * 57.3)}/${(f.A.distanceTo(f.hj) / (f.l1 + f.l2)).toFixed(3)}`; })()])]); }
@@ -85,13 +86,13 @@ async function strip({ who = 'ben', cfg = null, script = [[0, {}]], secs = 4, ev
 
 /** Clips side by side: one row (or two) per clip, `n` frames spread over the clip (or over from..to seconds). */
 async function sheet({ who = 'ben', cfg = null, clips, n = 10, views = ['side'], w = 120, h = 190, from = 0, to = null, tall = 1.12, pair = 1, raw = false, up = null } = {}) { // up: height of the middle of the picture (share of the body height)
-  await lib.need(...clips.map((x) => x.name || x)); const c = await get(who, cfg); for (const o of Object.values(chars)) o.root.visible = o === c;
+  await lib.need(...clips.map((x) => x.name || x).filter((x) => !lib.clips[x])); const c = await get(who, cfg); for (const o of Object.values(chars)) o.root.visible = o === c;
   const rowsPer = views.length, rows = Math.ceil(clips.length / pair) * rowsPer; renderer.setSize(n * w * pair, rows * h); renderer.setScissorTest(true); renderer.clear();
   const H = c.cfg.height, cam = new THREE.OrthographicCamera(), hh = H * tall / 2, ww = hh * w / h; cam.left = -ww; cam.right = ww; cam.top = hh; cam.bottom = -hh; cam.near = -20; cam.far = 40; cam.updateProjectionMatrix();
   c.root.position.set(0, 0, 0); c.root.rotation.y = 0; c.speed = 0; c.animSpeed = 0; c.fidgetsOn = false; c.talking = 0; c.lookAt(null); c.action = null; const info = [];
   clips.forEach((q, r) => {
     const name = q.name || q, cl = lib.clips[name], a = q.from ?? from, b = q.to ?? to ?? cl.dur;
-    c.setPose(null); c.setPose(name); c.poseW = 1; c.prevPoseW = 0;
+    c.setPose(null); c.action = null; c.setPose(name); c.poseW = 1; c.prevPoseW = 0;
     for (let i = 0; i < n; i++) {
       c.poseT = a + (b - a) * (cl.loop ? i / n : i / Math.max(1, n - 1)); for (let k = 0; k < 3; k++) { c.poseT = a + (b - a) * (cl.loop ? i / n : i / Math.max(1, n - 1)); c.poseW = 1; c.prevPoseW = 0; c.update(1e-4, rig.camera); } scene.updateMatrixWorld(true);
       const hp = c.bones.hips.getWorldPosition(new THREE.Vector3());
@@ -106,6 +107,6 @@ async function sheet({ who = 'ben', cfg = null, clips, n = 10, views = ['side'],
 }
 const lab = { strip, sheet, get, chars, Character, CAST, THREE, renderer, scene, world, rig, Player };
 (async () => {
-  assets = new Assets(renderer); lib = await AnimLibrary.load(); Character.lib = lib; Character.groundAt = () => 0; ({ FORMS } = await import('../game/player.js'));
+  assets = new Assets(renderer); lib = await AnimLibrary.load(); Character.lib = lib; Character.groundAt = () => 0; await lib.loadPack('acting'); ({ FORMS } = await import('../game/player.js'));
   Object.assign(lab, { lib, FORMS }); window.lab = lab; log('Ready'); document.title = 'Motion lab ready';
 })();

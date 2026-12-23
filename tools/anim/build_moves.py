@@ -98,6 +98,14 @@ def loop(Q, h, cycles):
     return dict(Q=Qr, h=hr, st=np.tile([0, sp, 0], (n, 1)), ct=ct, loop=True, err=e, body_yaw=mean_yaw)
 
 
+def settle(Q, h, roll=5.0, lean=3.0):
+    """a sway no bigger than somebody makes while waiting: every joint keeps its rhythm but stays closer to its mean"""
+    s = np.sign(np.sum(Q * Q[len(Q) // 2:len(Q) // 2 + 1], -1, keepdims=True)); s[s == 0] = 1; m = qnorm((Q * s).mean(0, keepdims=True)); up = lambda b: qrot(Q[:, bb.BONES.index(b)] if b in bb.BONES else Q[:, 0], np.tile([0., 1, 0], (len(Q), 1)))
+    side = lambda v: np.degrees(np.arctan2(v[:, 0], v[:, 1])); a, b = side(up('head')), side(up('upperChest')); k = min(1, roll / max(1e-3, np.abs(a - np.median(a)).max()), lean / max(1e-3, np.abs(b - np.median(b)).max()))
+    r = qmul(qinv(m), Q * s); r *= np.where(r[..., 3:] < 0, -1, 1); th = np.arccos(np.clip(r[..., 3:], -1, 1)); sn = np.where(th > 1e-4, np.sin(th * k) / np.maximum(np.sin(th), 1e-6), k)
+    hm = h.mean(0, keepdims=True); print(f'   sway kept at {k:.2f}'); return qmul(m, qnorm(np.concatenate([r[..., :3] * sn, np.cos(th * k)], -1))), hm + (h - hm) * k
+
+
 def build(folder, name):
     who, shots, loops, idles = SETS[name]; T = accad.takes(folder, who); sk = accad.skeleton(folder, who); out = []
     for t in loops:
@@ -112,7 +120,9 @@ def build(folder, name):
         m = accad.load(T[t]); Q, h, _ = retarget(m, sk); Q = accad.level(Q, sk)
         if t not in idles: Q, h, _ = bb.trim(Q, h, 0.5 if t.startswith('Stand') else 0.25)
         elif t == 'Stand': k = int(len(Q) * 0.78); Q, h = Q[:k], h[:k]  # (the end already walks off)
-        xz, yaw = path(Q, h); Qr, hr = relative(Q, h, xz, yaw); out.append(dict(Q=Qr, h=hr, st=steps(xz, yaw), ct=contacts(Q, h), loop=False, name=t, tag='idle' if t in idles else 'move'))
+        xz, yaw = path(Q, h); Qr, hr = relative(Q, h, xz, yaw)
+        if t == 'Sway': Qr, hr = settle(Qr, hr); yaw = yaw * 0; xz = xz * 0
+        out.append(dict(Q=Qr, h=hr, st=steps(xz, yaw), ct=np.ones_like(contacts(Q, h)) if t in idles else contacts(Q, h), loop=False, name=t, tag='idle' if t in idles else 'move'))
     meta, q, hh, st, ct, off = [], [], [], [], [], 0
     for c in out:
         Q = c['Q'][:, bb.BI]; Q = Q * np.where(Q[..., 3:] < 0, -1, 1); n = len(Q)

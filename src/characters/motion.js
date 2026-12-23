@@ -299,7 +299,8 @@ export class Feet {
     });
     // this body's own proportions: the hips ride where the standing foot meets the ground with the performer's knees
     let up = null; if (!o.byHeight && !o.air) this.side.forEach((f, k) => { if (o.contact[k]) { const c = f.toeY - f.tip.y; if (up === null || c > up) up = c; } });
-    if (o.byHeight || o.air) up = 0; if (up !== null) this.raise += (clamp(up, -0.1 * this.leg, 0.14 * this.leg) - this.raise) * Math.min(1, dt * (o.moving ? 9 : 5));
+    if (o.byHeight || o.air) up = 0; else if (o.hold && still) up = null; // (the pelvis is where the acting puts it)
+    if (up !== null) this.raise += (clamp(up, -0.1 * this.leg, 0.14 * this.leg) - this.raise) * Math.min(1, dt * (o.moving ? 9 : 5));
     const rise = (this.raise + (o.moving && o.bob ? o.bob * ch.rest.hips.y : 0)) * o.w; hips.y += rise;
     this.side.forEach((f, k) => {
       f.hj.y += rise; f.knee.y += rise; f.ank.y += rise; f.tip.y += rise;
@@ -322,7 +323,7 @@ export class Feet {
       if (f.want && !f.on) { f.on = true; f.at.copy(f.W).add(f.off); f.yaw = f.wyaw + f.yo; f.landed = true; f.far = Math.hypot(f.off.x, f.off.z); }
       if (f.on) {
         f.at.y = f.W.y; const d = Math.hypot(f.at.x - f.W.x, f.at.z - f.W.z), ya = wrap(f.yaw - f.wyaw);
-        if (still) { const lim = (this.cfg.step ?? 0.13) * this.leg * sc; if (f.want && (d > lim || Math.abs(ya) > 0.5) && !other.step && (other.on || !other.want)) { const od = Math.hypot(other.at.x - other.W.x, other.at.z - other.W.z) + Math.abs(wrap(other.yaw - other.wyaw)) * 0.1; if (d + Math.abs(ya) * 0.1 >= od || !other.on) { f.step = { t: 0, T: clamp(0.24 + d / (this.leg * sc) * 0.25, 0.24, 0.4), from: f.at.clone(), yaw: f.yaw, lift: (0.05 + 0.12 * Math.min(1, d / (this.leg * sc))) * this.leg * sc }; return; } } if (!f.want) f.on = false; } else if (!f.want || d > Math.max(keep, (f.far || 0) + 0.6 * keep)) f.on = false;
+        if (still) { const lim = (o.hold ? 0.4 : this.cfg.step ?? 0.13) * this.leg * sc; if (f.want && (d > lim || Math.abs(ya) > 0.5) && !other.step && (other.on || !other.want)) { const od = Math.hypot(other.at.x - other.W.x, other.at.z - other.W.z) + Math.abs(wrap(other.yaw - other.wyaw)) * 0.1; if (d + Math.abs(ya) * 0.1 >= od || !other.on) { f.step = { t: 0, T: clamp(0.24 + d / (this.leg * sc) * 0.25, 0.24, 0.4), from: f.at.clone(), yaw: f.yaw, lift: (0.05 + 0.12 * Math.min(1, d / (this.leg * sc))) * this.leg * sc }; return; } } if (!f.want) f.on = false; } else if (!f.want || d > Math.max(keep, (f.far || 0) + 0.6 * keep)) f.on = false;
         f.off.subVectors(f.at, f.W); f.yo = clamp(ya, -0.9, 0.9); if (f.on) { f.ov.set(0, 0, 0); f.yv = 0; return; }
         f.ov.set(clamp(-fx, -9, 9), 0, clamp(-fz, -9, 9)); f.yv = clamp(-fy, -9, 9); return; // it leaves the ground from rest, not with a jerk
       }

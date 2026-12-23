@@ -87,10 +87,10 @@ export class Story {
         gwen.seatHeight = top + 0.1; gwen.seatProp = this.cushion; // centred under her pelvis
       }
     }
-    const lap = tbl.localToWorld(V(0.44, 0.765, 0.15)); // right in front of her, so the typing lines up
+    const lap = tbl.localToWorld(V(0.49, 0.765, 0.15)); // right in front of her, so the typing lines up
     world.laptop.position.copy(lap); world.laptop.rotation.y = gwen.root.rotation.y + Math.PI;
     world.laptop.updateMatrixWorld(true); // wrists rest at the front edge of the keyboard
-    gwen.ikTargets = { left: world.laptop.localToWorld(V(-0.07, 0.022, 0.1)), right: world.laptop.localToWorld(V(0.07, 0.022, 0.1)) }; // (the laptop faces her: its +x is her right)
+    gwen.ikTargets = { left: world.laptop.localToWorld(V(-0.07, 0.024, 0.122)), right: world.laptop.localToWorld(V(0.07, 0.024, 0.122)) }; // (the laptop faces her: its +x is her right)
     world.colliders.push({ x: seat.x, z: seat.z, r: 0.35 }, { x: max.root.position.x, z: max.root.position.z, r: 0.35 });
   }
 
@@ -353,7 +353,7 @@ export class Story {
       this.crashFires.push(world.addFire(fp, 0.6, 0.6));
     }
     world.sky.uniforms.uFireGlow.value = 0.25;
-    ben.setPose('shock'); ben.playAction('flinch', 0.6);
+    ben.setPose('duck');
     await d.wait(1.0);
     d.cut(AT(1.4, 1.75, 0.95), AT(0.1, 0, 0.78), 44); // low three-quarter on Ben ducking, the burning crash glow off to the side
     ben.lookAt(rig.camera); ben.setExpression('surprised', 1);

@@ -62,24 +62,27 @@ export class UI {
     d.dialog.classList.remove('hidden');
     d.dlgName.textContent = name; d.dlgName.style.color = COLORS[name] || '#fff';
     d.dlgText.textContent = '';
-    speaker?.say(true);
+    // whoever speaks goes on speaking for as long as the words take aloud, not only while the letters appear; the others listen
+    const secs = Math.min(14, Math.max(0.7, text.length / (13.5 * (this.voice?.rateOf?.(name) || 1)))); let hush = 0;
+    if (speaker) { speaker.say(true, text); hush = setTimeout(() => speaker.say(false), secs * 1000); }
+    for (const c of this.cast?.() || []) if (speaker && c !== speaker && c.root?.visible && c.root.position.distanceToSquared(speaker.root.position) < 150) c.listen?.(speaker, secs);
     this.voice?.speak(name, text);
     return new Promise((resolve) => {
       let i = 0, done = false, timer;
       let autoT = 0;
       const finish = () => {
         if (done) return; done = true;
-        clearInterval(timer); clearTimeout(autoT); speaker?.say(false);
+        clearInterval(timer); clearTimeout(autoT); clearTimeout(hush); speaker?.say(false);
         resolve();
       };
       timer = setInterval(() => {
         i += 1;
         d.dlgText.textContent = text.slice(0, i);
-        if (i >= text.length) { clearInterval(timer); speaker?.say(false); if (auto) autoT = setTimeout(finish, auto); }
+        if (i >= text.length) { clearInterval(timer); if (auto) autoT = setTimeout(finish, auto); }
       }, 26);
       this._typing = {
         advance: () => {
-          if (i < text.length) { i = text.length; d.dlgText.textContent = text; clearInterval(timer); speaker?.say(false); if (auto) autoT = setTimeout(finish, auto); }
+          if (i < text.length) { i = text.length; d.dlgText.textContent = text; clearInterval(timer); if (auto) autoT = setTimeout(finish, auto); }
           else finish();
         },
         finish,

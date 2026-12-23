@@ -143,7 +143,7 @@ async function load() {
   world.forestSet = new Set(scene.children); // what Chapter 3's city hides
   setProgress('Waking up Ben, Gwen and Grandpa Max…');
   const [benV, gwenV, maxV, hbV, animLib, moves] = await Promise.all([
-    assets.vrm(CAST.ben.file), assets.vrm(CAST.gwen.file), assets.vrm(CAST.max.file), assets.vrm('heatblast.vrm'), AnimLibrary.load(),
+    assets.vrm(CAST.ben.file), assets.vrm(CAST.gwen.file), assets.vrm(CAST.max.file), assets.vrm('heatblast.vrm'), AnimLibrary.load().then(async (l) => { await l.loadPack('acting').catch((e) => console.warn('acting', e)); return l; }),
     Promise.all([CAST.ben, CAST.gwen, CAST.max].map((d) => MoveSet.load(d.motion))),
   ]);
   Character.lib = animLib;
@@ -153,6 +153,7 @@ async function load() {
   const gwen = new Character(gwenV, CAST.gwen.cfg);
   const max = new Character(maxV, CAST.max.cfg);
   [ben, gwen, max].forEach((c, i) => c.useMotion(moves[i], [CAST.ben, CAST.gwen, CAST.max][i].move));
+  ui.cast = () => [ben, gwen, max]; // who listens when somebody speaks
   const heatblast = makeHeatblast(hbV);
   fixFaces(gwen, max);
   for (const c of [ben, gwen, max, heatblast]) scene.add(c.root);

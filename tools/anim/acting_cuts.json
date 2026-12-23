@@ -1,0 +1,614 @@
+{
+"calm1": [
+"AF1_ConversationGestures",
+11.2,
+13.5,
+"up calm"
+],
+"calm2": [
+"AF1_ConversationGestures",
+14.6,
+18.7,
+"up calm"
+],
+"calm3": [
+"AF1_ConversationGestures",
+19.0,
+22.6,
+"up calm"
+],
+"calm4": [
+"AF1_ConversationGestures",
+22.7,
+26.5,
+"up calm"
+],
+"calm5": [
+"AF1_ConversationGestures",
+26.3,
+31.0,
+"up calm"
+],
+"calm6": [
+"AF1_ConversationGestures",
+30.9,
+35.0,
+"up calm"
+],
+"calm7": [
+"AF1_ConversationGestures",
+34.9,
+38.2,
+"up calm"
+],
+"calm8": [
+"AF1_ConversationGestures",
+38.9,
+41.6,
+"up calm"
+],
+"calm9": [
+"CMU_18_08",
+9.5,
+15.0,
+"up calm"
+],
+"lively1": [
+"CMU_19_08",
+0.2,
+4.4,
+"up lively"
+],
+"lively2": [
+"CMU_19_08",
+4.2,
+7.6,
+"up lively"
+],
+"lively3": [
+"CMU_19_08",
+7.4,
+11.6,
+"up lively"
+],
+"lively4": [
+"CMU_19_08",
+11.4,
+16.3,
+"up lively"
+],
+"angry1": [
+"CMU_18_10",
+0,
+3.4,
+"up angry"
+],
+"angry2": [
+"CMU_18_10",
+3.2,
+7.8,
+"up angry"
+],
+"angry3": [
+"CMU_18_10",
+8.0,
+11.2,
+"up angry"
+],
+"angry5": [
+"CMU_18_11",
+0,
+3.0,
+"up angry"
+],
+"angry6": [
+"CMU_18_11",
+2.8,
+5.6,
+"up angry"
+],
+"angry7": [
+"CMU_18_11",
+5.4,
+8.3,
+"up angry"
+],
+"angry8": [
+"CMU_18_11",
+8.3,
+12.2,
+"up angry"
+],
+"angry10": [
+"CMU_19_10",
+0,
+3.5,
+"up angry"
+],
+"angry11": [
+"CMU_19_10",
+3.4,
+6.9,
+"up angry"
+],
+"angry13": [
+"CMU_19_10",
+10.1,
+15.0,
+"up angry"
+],
+"angry14": [
+"CMU_19_11",
+0,
+3.2,
+"up angry"
+],
+"angry15": [
+"CMU_19_11",
+3.0,
+6.2,
+"up angry"
+],
+"angry16": [
+"CMU_19_11",
+6.1,
+9.5,
+"up angry"
+],
+"angry17": [
+"CMU_19_11",
+9.4,
+12.6,
+"up angry"
+],
+"angry18": [
+"CMU_19_11",
+12.4,
+15.5,
+"up angry"
+],
+"seat1": [
+"CMU_86_15",
+13.8,
+18.7,
+"up seated calm"
+],
+"seat2": [
+"CMU_86_15",
+18.5,
+23.2,
+"up seated calm"
+],
+"seat3": [
+"CMU_86_15",
+23.0,
+28.3,
+"up seated calm"
+],
+"seat4": [
+"CMU_86_15",
+28.1,
+34.5,
+"up seated calm"
+],
+"seat5": [
+"CMU_86_15",
+34.3,
+37.9,
+"up seated calm"
+],
+"seat8": [
+"CMU_86_15",
+47.6,
+51.4,
+"up seated calm"
+],
+"shrug1": [
+"CMU_141_21",
+0.2,
+1.95,
+"up shrug"
+],
+"shrug2": [
+"CMU_111_25",
+0,
+1.9,
+"up shrug"
+],
+"wave1": [
+"CMU_141_16",
+0,
+1.75,
+"up wave",
+{
+"hold": [
+0.42,
+0.62,
+1.0,
+1.3
+]
+}
+],
+"wave2": [
+"CMU_113_27",
+0.2,
+2.3,
+"up wave"
+],
+"wave3": [
+"CMU_111_37",
+0,
+2.3,
+"up wave"
+],
+"point1": [
+"CMU_13_14",
+1.0,
+3.4,
+"up point"
+],
+"lookA": [
+"AM1_LookAround",
+0.3,
+7.0,
+"idle look",
+{
+"still": true
+}
+],
+"lookB": [
+"AM1_LookAround",
+7.0,
+14.8,
+"idle look",
+{
+"still": true
+}
+],
+"lookC": [
+"AF1_Look",
+0.3,
+9.8,
+"idle look",
+{
+"still": true
+}
+],
+"lookD": [
+"AF1_Look",
+9.8,
+19.8,
+"idle look",
+{
+"still": true
+}
+],
+"swing": [
+"AM2_SwingArms",
+0,
+8.9,
+"idle restless",
+{
+"still": true
+}
+],
+"sway1": [
+"AM1_Sway",
+0.3,
+8.6,
+"idle",
+{
+"still": true
+}
+],
+"sway2": [
+"AF1_Sway",
+0.3,
+11.6,
+"idle",
+{
+"still": true
+}
+],
+"sway3": [
+"AF1_SwayT2",
+0.3,
+13.4,
+"idle",
+{
+"still": true,
+"touch": true
+}
+],
+"sway4": [
+"AM2_Sway",
+0.3,
+10.8,
+"idle",
+{
+"still": true
+}
+],
+"swing2": [
+"AM1_SwingArms",
+0,
+4.4,
+"idle restless",
+{
+"still": true
+}
+],
+"hips1": [
+"CMU_137_19",
+11.8,
+18.4,
+"idle hips",
+{
+"touch": true
+}
+],
+"hips2": [
+"CMU_137_28",
+16.4,
+23.4,
+"idle hips",
+{
+"touch": true
+}
+],
+"hips3": [
+"CMU_137_41",
+29.6,
+35.5,
+"idle hips",
+{
+"touch": true
+}
+],
+"lean1": [
+"CMU_137_19",
+5.0,
+10.2,
+"idle restless"
+],
+"neck1": [
+"AF1_Wait",
+2.4,
+6.7,
+"idle",
+{
+"still": true
+}
+],
+"nails": [
+"AF1_Wait",
+7.2,
+12.0,
+"idle",
+{
+"still": true
+}
+],
+"hip1": [
+"AF1_Wait",
+12.4,
+17.9,
+"idle hips",
+{
+"still": true,
+"touch": true
+}
+],
+"stretch1": [
+"AF1_Wait",
+25.6,
+30.3,
+"idle stretch",
+{
+"still": true
+}
+],
+"cough": [
+"AF1_Wait",
+30.0,
+33.8,
+"idle",
+{
+"still": true
+}
+],
+"rub1": [
+"CMU_137_32",
+7.0,
+13.0,
+"idle old"
+],
+"rub2": [
+"CMU_137_32",
+26.8,
+33.6,
+"idle old"
+],
+"strong1": [
+"CMU_137_41",
+0.5,
+9.0,
+"idle old"
+],
+"strong2": [
+"CMU_137_41",
+9.0,
+15.6,
+"idle old"
+],
+"yawn1": [
+"CMU_141_13",
+0.2,
+2.75,
+"idle stretch"
+],
+"yawn2": [
+"CMU_143_30",
+0.2,
+3.0,
+"idle stretch"
+],
+"yawn3": [
+"CMU_111_32",
+0,
+4.9,
+"idle stretch"
+],
+"yawn4": [
+"CMU_113_23",
+0.5,
+6.6,
+"idle stretch"
+],
+"duck1": [
+"CMU_77_09",
+3.0,
+8.4,
+"react duck",
+{
+"hold": [
+1.6,
+2.1,
+2.7,
+3.2
+]
+}
+],
+"duck2": [
+"CMU_77_09",
+9.2,
+14.8,
+"react duck",
+{
+"hold": [
+1.5,
+2.2,
+3.3,
+4.0
+]
+}
+],
+"laugh1": [
+"CMU_13_14",
+0.4,
+4.4,
+"laugh"
+],
+"laugh2": [
+"CMU_13_14",
+4.4,
+9.4,
+"laugh"
+],
+"laugh3": [
+"CMU_14_17",
+0.4,
+4.6,
+"laugh"
+],
+"laugh4": [
+"CMU_80_44",
+0.5,
+6.0,
+"laugh"
+],
+"happy1": [
+"CMU_79_69",
+0.3,
+3.4,
+"happy"
+],
+"happy2": [
+"CMU_79_69",
+5.0,
+9.0,
+"happy"
+],
+"sad1": [
+"CMU_79_71",
+0.6,
+9.6,
+"idle sad",
+{
+"hold": [
+0.9,
+2.2,
+6.8,
+8.4
+]
+}
+],
+"scared1": [
+"CMU_79_73",
+0.4,
+9.6,
+"idle scared",
+{
+"hold": [
+0.7,
+1.8,
+6.5,
+8.4
+]
+}
+],
+"search1": [
+"CMU_139_01",
+0,
+8.3,
+"look search"
+],
+"search2": [
+"CMU_139_04",
+0,
+7.2,
+"look search"
+],
+"sit1": [
+"CMU_75_19",
+0.3,
+3.2,
+"sitdown"
+],
+"stand1": [
+"CMU_75_19",
+4.2,
+6.7,
+"standup"
+],
+"ready": [
+"AM2_Bounce",
+0,
+5.9,
+"fight",
+{
+"still": true,
+"hold": [
+0.3,
+1.5,
+4.0,
+5.5
+]
+}
+],
+"cower": [
+"CMU_142_16_Scared",
+30.7,
+33.95,
+"react scared",
+{
+"still": true,
+"hold": [
+1.55,
+1.9,
+2.4,
+2.85
+]
+}
+]
+}

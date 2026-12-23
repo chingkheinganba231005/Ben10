@@ -43,6 +43,9 @@ export class Voice {
     return pool.length ? pool[p.pick % pool.length] : null;
   }
 
+  /** How fast a character speaks (1 = normal). */
+  rateOf(name) { return PROFILES[name]?.rate || 1; }
+
   /** Call from a user gesture (the Start button): iOS only allows speech after one. */
   unlock() {
     if (!this.synth || !this.enabled) return;

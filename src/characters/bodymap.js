@@ -45,9 +45,9 @@ export class BodyMap {
     const neck = p.clone().add(rest.neck || _v.set(0, 0, 0)); for (const s of ['left', 'right']) if (rest[s + 'UpperLeg']) this.rest0[s + 'UpperLeg'] = rest.hips.clone().add(rest[s + 'UpperLeg']);
     for (const b of [...this.bones, 'leftUpperLeg', 'rightUpperLeg']) this.f[b] = { P: V(), Q: Q4(), Qi: Q4() };
     // skin of each part in the rest pose
-    const part = new Map(), own = (b, k) => { const n = h.getRawBoneNode(b); if (n) part.set(n, k); }; TRUNK.forEach((b) => own(b, 'trunk')); own('leftUpperLeg', 'leftUpperLeg'); own('rightUpperLeg', 'rightUpperLeg'); own('leftHand', 'hand'); own('leftLowerArm', 'fore'); own('leftUpperArm', 'arm'); own('leftLowerLeg', 'shin'); own('leftFoot', 'shin');
+    const part = new Map(), own = (b, k) => { const n = h.getRawBoneNode(b); if (n) part.set(n, k); }; TRUNK.forEach((b) => own(b, 'trunk')); own('leftUpperLeg', 'leftUpperLeg'); own('rightUpperLeg', 'rightUpperLeg'); own('leftHand', 'hand'); own('leftLowerArm', 'fore'); own('leftUpperArm', 'arm'); own('leftLowerLeg', 'shin'); own('leftFoot', 'shin'); own('head', 'head');
     ch.vrm.scene.traverse((o) => { const m = /^(left|right)UpperLegHalf$/.exec(o.name); if (m) part.set(o, m[1] + 'UpperLeg'); if (o.name === 'leftLowerArmTwist') part.set(o, 'fore'); });
-    const pts = { trunk: [], leftUpperLeg: [], rightUpperLeg: [], hand: [], fore: [], arm: [], shin: [] }, v = V(), inv = new THREE.Matrix4(); ch.vrm.scene.updateMatrixWorld(true); inv.copy(ch.vrm.scene.matrixWorld).invert();
+    const pts = { head: [], trunk: [], leftUpperLeg: [], rightUpperLeg: [], hand: [], fore: [], arm: [], shin: [] }, v = V(), inv = new THREE.Matrix4(); ch.vrm.scene.updateMatrixWorld(true); inv.copy(ch.vrm.scene.matrixWorld).invert();
     ch.vrm.scene.traverse((m) => {
       if (!m.isSkinnedMesh) return; const kind = m.skeleton.bones.map((b) => part.get(b)); if (!kind.some(Boolean)) return; const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = g.attributes.position.count, step = Math.max(1, Math.round(n / 14000));
       for (let i = 0; i < n; i += step) { let k = null, w = 0; for (let c = 0; c < 4; c++) { const x = kind[si.getComponent(i, c)], u = sw.getComponent(i, c); if (x && u > w) { w = u; k = x; } } if (!k) continue; w = 0; for (let c = 0; c < 4; c++) if (kind[si.getComponent(i, c)] === k) w += sw.getComponent(i, c); if (w < 0.55) continue; m.getVertexPosition(i, v); m.localToWorld(v).applyMatrix4(inv); pts[k].push(v.clone()); }
@@ -55,6 +55,10 @@ export class BodyMap {
     const lo = (a) => a.reduce((m, q) => Math.min(m, q.y), 1e9); if (pts.trunk.length < 60) return;
     this.trunk = new Shell(pts.trunk, lo(pts.trunk), neck.y); this.mid = this.bones.map((b, i) => { const a = this.rest0[b].y, n = this.bones[i + 1]; return i === 0 ? a : (a + (n ? this.rest0[n].y : neck.y)) / 2; });
     this.legs = {}; for (const s of ['left', 'right']) { const a = pts[s + 'UpperLeg'], o = this.rest0[s + 'UpperLeg']; if (a.length < 40 || !o) continue; const S = new Shell(a, lo(a), Math.max(o.y, lo(a) + 0.01)); S.side = Math.sign(o.x) || 1; if (S.ok) this.legs[s] = S; }
+    if (rest.neck && rest.head) { // the head with its hair: no hand goes through it on the way to a stretch or a wave
+      this.rest0.neck = neck.clone(); this.rest0.head = neck.clone().add(rest.head); for (const b of ['neck', 'head']) this.f[b] = { P: V(), Q: Q4(), Qi: Q4() };
+      const a = pts.head; if (a.length > 60) { a.sort((x, y) => x.y - y.y); const lo = a[Math.floor(a.length * 0.02)].y, hi = a[Math.floor(a.length * 0.985)].y, S = new Shell(a, lo, hi); if (S.ok) this.head = S; }
+    }
     // the limbs' own thickness
     const thick = (a, A, B, d) => { if (a.length < 12) return d; const ab = _b.copy(B).sub(A).clone(), L = ab.lengthSq(), o = []; for (const q of a) { const t = _v.copy(q).sub(A).dot(ab) / L; if (t > 0.2 && t < 0.85) o.push(_v.addScaledVector(ab, -t).length()); } if (o.length < 6) return d; o.sort((x, y) => x - y); return o[Math.floor(o.length * 0.6)]; };
     const top = this.bones[this.bones.length - 1], A = this.rest0[top].clone().add(rest.leftShoulder || _v.set(0, 0, 0)).add(rest.leftUpperArm), B = A.clone().add(rest.leftLowerArm), C = B.clone().add(rest.leftHand), k = ch.cfg.height / ch.scale;
@@ -69,7 +73,8 @@ export class BodyMap {
     const R = this.ch.rig, rest = this.ch.rest, get = (b, dst) => { const i = R.index.get(b); if (i === undefined || !R.present[i]) return dst.identity(); const j = i * 4; return dst.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]); }; this.get = get;
     let F = this.f.hips; F.P.copy(hipsPos); get('hips', F.Q); let P = F; for (const b of this.bones.slice(1)) { F = this.f[b]; F.P.copy(rest[b]).applyQuaternion(P.Q).add(P.P); F.Q.copy(P.Q).multiply(get(b, _q)); P = F; }
     for (const s of ['left', 'right']) { const b = s + 'UpperLeg'; if (!rest[b]) continue; F = this.f[b]; F.P.copy(rest[b]).applyQuaternion(this.f.hips.Q).add(this.f.hips.P); F.Q.copy(this.f.hips.Q).multiply(get(b, _q)); }
-    for (const b in this.f) this.f[b].Qi.copy(this.f[b].Q).invert(); this.topF = P;
+    this.topF = P; if (this.head) for (const b of ['neck', 'head']) { F = this.f[b]; F.P.copy(rest[b]).applyQuaternion(P.Q).add(P.P); F.Q.copy(P.Q).multiply(get(b, _q)); P = F; }
+    for (const b in this.f) this.f[b].Qi.copy(this.f[b].Q).invert();
   }
 
   /** How far a ball at p sinks into trunk or thighs; adds the way out (model space) to `to`. */
@@ -81,6 +86,7 @@ export class BodyMap {
       c.set(0, 0, 0); for (let n = 0; n < B.length; n++) if (W[n] > 0) { const f = this.f[B[n]]; c.addScaledVector(_l.copy(p).sub(f.P).applyQuaternion(f.Qi).add(this.rest0[B[n]]), W[n]); } y = c.y;
     }
     const e = this.trunk.depth(c, rad + this.pad, d); if (e > 0) { _n.set(0, 0, 0); for (let n = 0; n < B.length; n++) if (W[n] > 0) _n.addScaledVector(_l.copy(d).applyQuaternion(this.f[B[n]].Q), W[n]); _n.normalize(); to.addScaledVector(_n, e); sum += e; }
+    if (this.head) { const f = this.f.head; c.copy(p).sub(f.P).applyQuaternion(f.Qi).add(this.rest0.head); const k = this.head.depth(c, rad + this.pad, d); if (k > 0) { to.addScaledVector(d.applyQuaternion(f.Q), k); sum += k; } }
     if (thigh > 0) for (const s in this.legs) {
       const f = this.f[s + 'UpperLeg']; c.copy(p).sub(f.P).applyQuaternion(f.Qi).add(this.rest0[s + 'UpperLeg']); const k = this.legs[s].depth(c, rad + this.pad, d); if (k <= 0) continue; d.applyQuaternion(f.Q);
       const up = clamp((_l.set(0, 1, 0).applyQuaternion(f.Q).y - 0.65) / 0.3, 0, 1); d.z *= 1 - 0.6 * up; d.y *= 1 - 0.8 * up; if (Math.abs(d.x) < 0.25 && up > 0) d.x += this.legs[s].side * 0.4 * up; d.normalize(); // a swinging leg pushes a hand aside, not ahead of it

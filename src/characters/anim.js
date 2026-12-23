@@ -103,6 +103,19 @@ export class AnimLibrary {
       q: new Int16Array(buf, c.q - base, c.frames * nbc * 4), h: new Int16Array(buf, c.h - base, c.frames * 3) };
   }
 
+  /** Load a small pack with its own index (e.g. 'acting': gestures, idles and reactions cut by tools/anim/build_acting.py). */
+  loadPack(pack) {
+    if (this.banks.has(pack)) return this.banks.get(pack);
+    const at = (this.base || './assets/anim/') + pack, idx = new Map(this.bones.map((b, i) => [b, i]));
+    const p = Promise.all([fetch(at + '.json').then((r) => r.json()), fetch(at + '.bin').then((r) => r.arrayBuffer())]).then(([cat, buf]) => {
+      const names = []; for (const [bn, bank] of Object.entries(cat.banks)) {
+        bank.map = new Int16Array(this.nb).fill(-1); bank.bones.forEach((b, k) => { if (idx.has(b)) bank.map[idx.get(b)] = k; });
+        for (const n of Object.keys(bank.clips)) { this._add(n, bn, bank, buf, 0); names.push(n); }
+      } return names;
+    });
+    this.banks.set(pack, p); p.catch(() => this.banks.delete(pack)); return p;
+  }
+
   /** Load one whole bank (e.g. 'loops', 'bn_acting'). Resolves to its clip names. */
   loadBank(bankName) {
     if (this.banks.has(bankName)) return this.banks.get(bankName);
