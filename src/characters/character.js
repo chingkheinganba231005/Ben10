@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp } from '../core/noise.js';
 import { AnimRig, Pose, blendPose, UPPER_BODY } from './anim.js';
+import { Mover, Feet } from './motion.js';
+import { BodyMap } from './bodymap.js';
+import { rigDrive } from './rigdrive.js';
 
 // ---------------------------------------------------------------------------------------------
 // Appearance helpers
@@ -139,12 +142,15 @@ export class Character {
     this._applyLook(cfg.look || []);
     vrm.scene.updateMatrixWorld(true);
     if (cfg.headLevel) {
-      this._rigidHead();                                   // the head is a rigid skull: no jelly from neck weights
-      if (cfg.neckBack) this._shiftNeck(cfg.neckBack);     // re-stack a forward-poking head over the chest
+      this.drive = rigDrive(this.vrm); if (this.drive) { // rest rotations of the raw upper arms: which way the arms pointed when the model was made
+        const Q0 = vrm.scene.getWorldQuaternion(new THREE.Quaternion()).invert(); this._rawRest = {}; for (const sd of ['left', 'right']) this._rawRest[sd] = Q0.clone().multiply(vrm.humanoid.getRawBoneNode(sd + 'UpperArm').getWorldQuaternion(new THREE.Quaternion()));
+      } else this._rigidHead();                                   // the head is a rigid skull: no jelly from neck weights
+      if (cfg.neckBack && !this.drive) this._shiftNeck(cfg.neckBack);     // re-stack a forward-poking head over the chest
       vrm.scene.updateMatrixWorld(true);
       this.headCenter = this._measureHeadCenter();
     }
-    if (cfg.armIK && !this.isVRM0) { this.torsoShape = this._measureTorso(); this.waist = this._measureWaist(); this.armR = this._measureArmR(); }
+    if (cfg.bodyMap !== false) this.bodyMap = new BodyMap(this);
+    if (cfg.armIK && !this.isVRM0) { this.waist = this._measureWaist(); this.armR = this._measureArmR(); }
     this.keepArmsMask = Character.lib.bones.map((b) => !/Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Little/.test(b));
     this.upperNoArmsMask = null; // (built with the animation state, below)
     vrm.springBoneManager?.setInitState?.();
@@ -153,7 +159,8 @@ export class Character {
     this.rig = new AnimRig(Character.lib, (b) => !!this.bones[b], this.isVRM0);
     this.rig.fingerK = cfg.fingerCurl ?? 0.45;
     const nb = this.rig.nb;
-    this.P = { base: new Pose(nb), a: new Pose(nb), b: new Pose(nb), c: new Pose(nb), t: new Pose(nb) };
+    this.P = { base: new Pose(nb), a: new Pose(nb), b: new Pose(nb), c: new Pose(nb), t: new Pose(nb), live: new Pose(nb) };
+    this.mover = null; this.feet = null; this.intent = null; // movement engine (useMotion)
     this.upperMask = Character.lib.bones.map(UPPER_BODY);
     this.upperNoArmsMask = this.upperMask.map((u, i) => u && this.keepArmsMask[i]);
     this.anim = Object.assign({ idle: 'Idle_Loop', walk: 'Walk_Loop', jog: 'Jog_Fwd_Loop', sprint: 'Sprint_Loop', talk: 'Idle_Talking_Loop', fidgets: [] }, cfg.anim || {});
@@ -260,23 +267,46 @@ export class Character {
     this.action = name; this.actionT = 0;
     this.actionDur = dur ?? (ACTIONS[name] ? 0.5 : (this.rig.clip(name)?.dur || 0.5));
   }
+  /** Move with the movement engine (motion.js): `set` is a loaded MoveSet. Standing, walking, running, turning and
+   *  stopping then come from matched motion capture with planted feet, instead of the blended gait loops. */
+  useMotion(set, cfg = {}) { this.mover = new Mover(this, set, cfg); this.feet = new Feet(this, cfg); this._g = null; return this; }
+
+  /** How the body moves over the ground: measured from where it really is, so any code that moves the root is animated;
+   *  a controller that knows more (where it is heading, the path ahead) puts it in `this.intent` every frame. */
+  _travel(dt) {
+    const p = this.root.position, yaw = this.root.rotation.y, wr = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+    const G = (this._g ||= { x: p.x, z: p.z, y0: yaw, vx: 0, vz: 0, w: 0, yaw, want: 0, dir: yaw, af: 0, sp: 0, path: [0, 1, 2].map(() => ({ x: 0, z: 0, yaw: 0 })) });
+    const dx = p.x - G.x, dz = p.z - G.z, dy = wr(yaw - G.y0); G.x = p.x; G.z = p.z; G.y0 = yaw; G.yaw = yaw; G.jump = false;
+    if (Math.hypot(dx, dz) > Math.max(1.1, 45 * dt) * Math.max(1, this.cfg.height / 1.36)) { G.vx = G.vz = G.w = G.af = 0; G.jump = true; this.feet.reset(); } // placed somewhere else
+    else if (dt > 1e-4) { const k = 1 - Math.exp(-28 * dt); G.vx += (dx / dt - G.vx) * k; G.vz += (dz / dt - G.vz) * k; G.w += (dy / dt - G.w) * (1 - Math.exp(-16 * dt)); }
+    const sp = Math.hypot(G.vx, G.vz), it = this.intent; if (dt > 1e-4) G.af += ((sp - G.sp) / dt - G.af) * (1 - Math.exp(-9 * dt)); G.sp = sp;
+    if (it) { G.want = it.want; G.dir = it.dir; for (let i = 0; i < 3; i++) { const a = G.path[i], b = it.path[i]; a.x = b.x; a.z = b.z; a.yaw = b.yaw; } this.intent = null; } else {
+      G.want = sp; G.dir = sp > 0.05 ? Math.atan2(G.vx, G.vz) : yaw; let x = 0, z = 0, a = 0, w = G.w, t = 0; const v = Math.max(0, sp), h = sp > 0.02 ? Math.atan2(G.vx, G.vz) : yaw;
+      for (let i = 0; i < 3; i++) { const T = [0.27, 0.5, 0.77][i]; for (; t < T - 1e-6; t += T - t > 0.06 ? 0.05 : T - t) { const st = Math.min(0.05, T - t); a += w * st; w *= Math.exp(-2.5 * st); x += Math.sin(h + a) * v * st; z += Math.cos(h + a) * v * st; } const o = G.path[i]; o.x = x; o.z = z; o.yaw = yaw + a; }
+    }
+    return G;
+  }
+
   _clipDef(name, action) {
     const c = name && this.rig.clip(name); if (!c) return null;
     const k = action ? '_actDefs' : '_clipDefs';
     return ((this[k] ||= {})[name] ||= action ? { clip: name, fadeIn: 0.15, fadeOut: 0.25 } : { clip: name, loop: c.loop ?? /_Loop$/.test(name) });
   }
+  /** Does this pose bring its own legs (a crouch, a kick), or is it a gesture on top of the stance? */
+  _legsOf(name) { const d = this._poseDef(name); return !!d && !d.sit && !!d.clip && d.clip !== 'Idle_Loop'; }
   _poseDef(name) { return POSES[name] || this._clipDef(name); }
   lookAt(target) { this.lookTarget = target; } // Vector3 | Object3D | null
 
   /** Sample a pose definition (clip + procedural overrides) into `out`. */
   _samplePose(name, t, out) {
     const def = this._poseDef(name); if (!def) return null;
-    this.rig.sample(def.clip || this.anim.idle, t * (def.rate || 1), out, def.loop !== false);
+    if (this.mover && (!def.clip || def.clip === 'Idle_Loop')) out.copy(this.P.live); // gestures on top of the living, breathing stance
+    else this.rig.sample(def.clip || this.anim.idle, t * (def.rate || 1), out, def.loop !== false);
     if (def.proc) this._applyProc(def.proc(t), out, 1);
     const fix = this.cfg.poseFix?.[name]; // per-body corrections (e.g. thick cartoon arms need the folded arms pulled onto the chest)
     if (fix) for (const b in fix) { const v = fix[b]; this._rotBone(out, b, v[0], v[1], v[2], v[3] !== 0); }
     if (def.ik && this.cfg.armIK && !this.isVRM0) for (const side of ['left', 'right']) if (def.ik[side] && (!def.ik[side].held || this.heldProp)) { const sw = def.ik[side].w ?? def.ik.w; const w = typeof sw === 'function' ? sw(t) : 1; if (w > 0.001) this._armIK(out, side, this._ikSpec(name, side, def.ik[side]), w); }
-    if (def.hands) for (const side of ['left', 'right']) if (def.hands[side]) this._handShape(out, side, HAND_SHAPES[def.hands[side]]);
+    if (def.hands) for (const side of ['left', 'right']) if (def.hands[side]) { const h = HAND_SHAPES[def.hands[side]]; this._handShape(out, side, typeof h === 'function' ? h(t, side) : h); }
     return def;
   }
 
@@ -365,10 +395,6 @@ export class Character {
     if (this.rest.neck) this.rest.neck.z -= d * m0 / this.scale;
   }
 
-  /**
-   * Two ellipsoids that fill the torso (belly/hips in the spine frame, ribcage in the upper-chest frame), measured
-   * from the vertices actually skinned to the trunk, so arms can be kept outside the body (e.g. Max's belly).
-   */
   /** The sides of the waist, where hands rest on the hips: belt height, side surface (model units, rest pose). */
   _measureWaist() {
     const h = this.vrm.humanoid, rest = this.rest;
@@ -420,101 +446,6 @@ export class Character {
     return out;
   }
 
-  _measureTorso() {
-    const h = this.vrm.humanoid, rest = this.rest;
-    const trunk = ['hips', 'spine', 'chest', 'upperChest'].map((b) => h.getRawBoneNode(b)).filter(Boolean);
-    const abs = (b) => { const p = rest.hips.clone(); for (const k of ['spine', 'chest', 'upperChest', 'neck']) { if (!rest[k]) continue; p.add(rest[k]); if (k === b) break; } return p; };
-    const spineP = rest.hips.clone().add(rest.spine), topB = this.bones.upperChest ? 'upperChest' : this.bones.chest ? 'chest' : 'spine';
-    const ucP = abs(topB), neckP = abs('neck');
-    const yMid = (spineP.y + ucP.y) / 2 + (ucP.y - spineP.y) * 0.1;
-    const bands = [{ y0: rest.hips.y, y1: yMid, o: spineP, pts: [] }, { y0: yMid - (ucP.y - spineP.y) * 0.15, y1: neckP.y, o: ucP, pts: [] }];
-    const v = new THREE.Vector3(), inv = new THREE.Matrix4().copy(this.vrm.scene.matrixWorld).invert();
-    this.vrm.scene.traverse((m) => {
-      if (!m.isSkinnedMesh) return; const ids = trunk.map((b) => m.skeleton.bones.indexOf(b)).filter((i) => i >= 0); if (!ids.length) return;
-      const g = m.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, n = g.attributes.position.count;
-      for (let i = 0; i < n; i += 2) {
-        let w = 0; for (let c = 0; c < 4; c++) if (ids.includes(si.getComponent(i, c))) w += sw.getComponent(i, c);
-        if (w < 0.8) continue;
-        m.getVertexPosition(i, v); m.localToWorld(v); v.applyMatrix4(inv); // model units, scene frame
-        for (const bd of bands) if (v.y > bd.y0 && v.y < bd.y1) bd.pts.push(v.x, v.y, v.z);
-      }
-    });
-    const pct = (arr, p) => { if (!arr.length) return 0; const a = Float32Array.from(arr).sort(); return a[Math.min(a.length - 1, Math.floor(p * a.length))]; };
-    const out = [];
-    for (const bd of bands) {
-      const P = bd.pts, xs = [], zs = []; const h0 = bd.y0 + (bd.y1 - bd.y0) * 0.15, h1 = bd.y1 - (bd.y1 - bd.y0) * 0.15;
-      for (let i = 0; i < P.length; i += 3) if (P[i + 1] > h0 && P[i + 1] < h1) { xs.push(Math.abs(P[i])); zs.push(P[i + 2]); }
-      if (xs.length < 20) continue;
-      const rx = pct(xs, 0.9), z0 = pct(zs, 0.04), z1 = pct(zs, 0.96);
-      out.push({ frame: bd === bands[0] ? 'spine' : topB, c: new THREE.Vector3(0, (bd.y0 + bd.y1) / 2, (z0 + z1) / 2).sub(bd.o), r: new THREE.Vector3(rx, (bd.y1 - bd.y0) * 0.5 * 1.35, (z1 - z0) / 2) });
-    }
-    return out.length ? out : null;
-  }
-
-  /**
-   * Keep elbows, forearms and hands out of the torso (and above a surface such as a table): any of them inside the
-   * measured trunk ellipsoids swings the upper arm out to the surface. Works for every animation, mocap or IK.
-   */
-  _armClear(out, hipsPos) {
-    const T = this.torsoShape; if (!T) return;
-    const R = this.rig, rest = this.rest, C = _ac;
-    const q = (b, dst) => { const i = R.index.get(b); if (i === undefined || !R.present[i]) return dst.identity(); const j = i * 4; return dst.set(out.q[j], out.q[j + 1], out.q[j + 2], out.q[j + 3]); };
-    const Q = C.Q.identity(), P = C.P.copy(hipsPos);
-    Q.multiply(q('hips', C.t4));
-    const frames = this._acFrames || (this._acFrames = {}); // (reused every frame: no garbage)
-    for (const b of ['spine', 'chest', 'upperChest']) {
-      if (!this.bones[b]) continue;
-      P.add(C.t.copy(rest[b]).applyQuaternion(Q)); Q.multiply(q(b, C.t4));
-      const f = frames[b] || (frames[b] = { P: new THREE.Vector3(), Q: new THREE.Quaternion(), Qi: new THREE.Quaternion() });
-      f.P.copy(P); f.Q.copy(Q); f.Qi.copy(Q).invert();
-    }
-    const top = frames.upperChest || frames.chest || frames.spine; if (!top) return;
-    const unit = 1 / this.scale, k = this.cfg.height / 1.36;
-    const rads = [0.032 * k * unit, 0.026 * k * unit, 0.03 * k * unit]; // elbow, forearm, hand (+ clothing)
-    const floorY = this.handFloor != null ? (this.handFloor - this.root.position.y) * unit : null;
-    for (const side of ['left', 'right']) {
-      const sh = side + 'Shoulder', ua = side + 'UpperArm', la = side + 'LowerArm', hd = side + 'Hand';
-      if (!this.bones[ua] || !this.bones[la] || !this.bones[hd]) continue;
-      const PQ = C.PQ.copy(top.Q), S = C.S.copy(top.P);
-      if (this.bones[sh]) { S.add(C.t.copy(rest[sh]).applyQuaternion(PQ)); PQ.multiply(q(sh, C.t4)); }
-      S.add(C.t.copy(rest[ua]).applyQuaternion(PQ));
-      const iu = R.index.get(ua) * 4;
-      for (let it = 0; it < 3; it++) {
-        const Rua = C.Rua.copy(PQ).multiply(q(ua, C.t4));
-        const E = C.E.copy(S).add(C.t.copy(rest[la]).applyQuaternion(Rua));
-        const Rla = C.Rla.copy(Rua).multiply(q(la, C.t4));
-        const H = C.H.copy(E).add(C.t.copy(rest[hd]).applyQuaternion(Rla));
-        const Rh = C.Rh.copy(Rla).multiply(q(hd, C.t4));
-        const Hc = C.Hc.copy(H).add(C.t.copy(rest[hd]).multiplyScalar(0.4).applyQuaternion(Rh)); // middle of the hand
-        const pts = [E, C.F.copy(E).lerp(H, 0.5), Hc];
-        let worst = 0, from = null, to = null;
-        for (let pi = 0; pi < 3; pi++) {
-          const pt = pts[pi], rad = rads[pi];
-          for (const e of T) {
-            const fr = frames[e.frame]; if (!fr) continue;
-            const l = C.l.copy(pt).sub(fr.P).applyQuaternion(fr.Qi).sub(e.c);
-            const u = C.u.set(l.x / (e.r.x + rad), l.y / (e.r.y + rad), l.z / (e.r.z + rad)); const m = u.length();
-            if (m >= 1) continue;
-            const pen = 1 - m; if (pen <= worst) continue;
-            u.y *= 0.25; // leave the body sideways/forwards, not by swinging the arm up or down
-            if (u.lengthSq() < 1e-6) u.set(side === 'left' ? 1 : -1, 0, 0); u.normalize();
-            worst = pen; from = pt;
-            to = C.to.set(u.x * (e.r.x + rad), u.y * (e.r.y + rad), u.z * (e.r.z + rad)).add(e.c).applyQuaternion(fr.Q).add(fr.P);
-          }
-          if (floorY != null && pi > 0 && pt.y < floorY + rad && (floorY + rad - pt.y) * 3 > worst) {
-            worst = (floorY + rad - pt.y) * 3; from = pt; to = C.to.copy(pt).setY(floorY + rad);
-          }
-        }
-        if (!from) break;
-        const a = C.a.copy(from).sub(S).normalize(), b = C.b.copy(to).sub(S).normalize();
-        const Rw = C.Rw.setFromUnitVectors(a, b);
-        const ang = 2 * Math.acos(Math.min(1, Math.abs(Rw.w))); if (ang > 0.5) Rw.slerp(_qI, 1 - 0.5 / ang); // a few degrees per pass
-        const nq = C.nq.copy(PQ).invert().multiply(Rw).multiply(Rua);
-        out.q[iu] = nq.x; out.q[iu + 1] = nq.y; out.q[iu + 2] = nq.z; out.q[iu + 3] = nq.w;
-      }
-    }
-  }
-
   /** Straighten the knees by fraction k (mocap idles/runs crouch a lot on short cartoon legs). */
   _kneeEase(pose, k) {
     if (!k) return; const R = this.rig;
@@ -545,6 +476,33 @@ export class Character {
       if (rest[to]) { P.add(_ac.t.copy(rest[to]).applyQuaternion(Q)); need = Math.max(need, footRest + rest[to].y - P.y); }
     }
     return need;
+  }
+
+  /** Arms swing beside the body, not out to the sides: what the performer lifts them outwards beyond a relaxed angle is halved. */
+  _tuck(out, cfg) {
+    const [lim, k] = cfg || [0.2, 0.5], R = this.rig, A = _ac, m0 = this.isVRM0 ? -1 : 1, q = out.q; if (k >= 1) return;
+    for (let n = 0; n < 2; n++) {
+      const s = n ? 'right' : 'left', x = (n ? -1 : 1) * m0, i = R.index.get(s + 'Shoulder') * 4, j = R.index.get(s + 'UpperArm') * 4, qs = A.Q.set(q[i], q[i + 1], q[i + 2], q[i + 3]), qa = A.PQ.set(q[j], q[j + 1], q[j + 2], q[j + 3]);
+      if (!this.bones[s + 'Shoulder']) qs.identity(); const d = A.a.set(x, 0, 0).applyQuaternion(qa).applyQuaternion(qs), a = Math.atan2(d.x * x, -d.y); if (a <= lim) continue;
+      const z = clamp((Math.abs(d.z) - 0.7) / 0.25, 0, 1), over = (a - lim) * (1 - k) * (1 - z * z * (3 - 2 * z)); A.Rw.setFromAxisAngle(A.b.set(0, 0, 1), -over * x); qa.premultiply(qs).premultiply(A.Rw).premultiply(A.nq.copy(qs).invert()); q[j] = qa.x; q[j + 1] = qa.y; q[j + 2] = qa.z; q[j + 3] = qa.w;
+    }
+  }
+
+  /**
+   * Shoulder rhythm of the anatomical rigs: in a real body the collarbone and shoulder blade do about a fifth of every
+   * arm movement. An arm that comes down takes its shoulder down, one that reaches forward or up brings it along. The
+   * arm itself keeps its direction; the shoulder moves under it. Measured from the pose the model was made in.
+   */
+  _shoulderRhythm(out, k = 0.2) {
+    const R = this.rig, A = _ac, m0 = this.isVRM0 ? -1 : 1;
+    const S = (this._shR ||= ['left', 'right'].map((s, i) => { // direction of the arm in the bind pose
+      const rest = this._rawRest?.[s]; if (!rest || !this.bones[s + 'Shoulder']) return null; return { s, x: (i ? -1 : 1) * m0, d: new THREE.Vector3((i ? -1 : 1) * m0, 0, 0).applyQuaternion(rest.clone().invert()) };
+    }));
+    for (const e of S) {
+      if (!e) continue; const i = R.index.get(e.s + 'Shoulder') * 4, j = R.index.get(e.s + 'UpperArm') * 4, q = out.q; const qs = A.Q.set(q[i], q[i + 1], q[i + 2], q[i + 3]), qa = A.PQ.set(q[j], q[j + 1], q[j + 2], q[j + 3]);
+      const d = A.a.set(e.x, 0, 0).applyQuaternion(qa).applyQuaternion(qs), r = A.Rw.setFromUnitVectors(e.d, d); r.slerp(_qI, 1 - k); const n = A.nq.copy(r).multiply(qs); qa.premultiply(qs).premultiply(A.t4.copy(n).invert());
+      q[i] = n.x; q[i + 1] = n.y; q[i + 2] = n.z; q[i + 3] = n.w; q[j] = qa.x; q[j + 1] = qa.y; q[j + 2] = qa.z; q[j + 3] = qa.w;
+    }
   }
 
   /** Arms hang closer to (or, positive armOut, further from) the body: rotate the upper arms in the frontal plane. */
@@ -678,11 +636,19 @@ export class Character {
       T = _ik.T.copy(base).addScaledVector(n, R0 + palm * 0.32).addScaledVector(_ik.F, -palm * (o.reach ?? 0.6));
       if (o.lift) { const L = o.lift(this.poseT); if (L) T.addScaledVector(n, L / this.scale); } // hand raised off the arm (e.g. winding up a slap)
       n.negate(); // palm normal points into the arm
+    } else if (spec.onLeg && this.bodyMap?.legs?.[side]) { // palm resting on top of its own thigh or knee, wherever the leg is
+      const o = spec.onLeg, S0 = this.bodyMap.legs[side], hip = this.bodyMap.rest0[side + 'UpperLeg'], Lt = -rest[side + 'LowerLeg'].y, a = sg * (o.out ?? 0.1), y0 = hip.y - Lt * o.t;
+      const fy = (y0 - S0.y0) / S0.h, r = S0.radius(fy, a), i = clamp(Math.round(fy), 0, S0.cx.length - 1), palm = rest[side + 'MiddleProximal']?.length() || 0.05 * this.cfg.height / this.scale;
+      const TQ = _ik.TQ.copy(hipsQ).multiply(q(side + 'UpperLeg')), TP = _ik.cw.copy(rest[side + 'UpperLeg']).applyQuaternion(hipsQ).add(hipsP);
+      const th = o.over ?? 0, c = Math.cos(th), s = Math.sin(th); // 0: flat on the thigh … 1.5: on the front of the shin, round the kneecap in between
+      _ik.N.set(Math.sin(a) * c, -s, Math.cos(a) * c); _ik.F.set(-sg * (o.turn ?? 0.12), -c, -s); T = _ik.T.set(S0.cx[i] - hip.x, y0 - hip.y, S0.cz[i] - hip.z).addScaledVector(_ik.N, r).applyQuaternion(TQ).add(TP);
+      _ik.N.applyQuaternion(TQ); _ik.F.applyQuaternion(TQ); _ik.F.addScaledVector(_ik.N, -_ik.F.dot(_ik.N)).normalize(); T.addScaledVector(_ik.N, this.bodyMap.rHand).addScaledVector(_ik.F, -palm * (o.reach ?? 0.55)); _ik.N.negate(); _ik.Fm = 0;
     } else {
       const a = spec.at; T = _ik.T.set(a[0] * halfW, a[1] * torso, a[2] * depth).applyQuaternion(chestQ).add(chestP);
       if (spec.F) { _ik.F.set(spec.F[0] * sg, spec.F[1], spec.F[2]).applyQuaternion(chestQ).normalize(); _ik.N.set(spec.N[0] * sg, spec.N[1], spec.N[2]).applyQuaternion(chestQ).normalize(); }
       if (spec.F && spec.Fmix) _ik.Fm = spec.Fmix; else _ik.Fm = 0;
     }
+    if (spec.world && spec.F) { _ik.F.set(spec.F[0] * sg, spec.F[1], spec.F[2]).applyQuaternion(hipsQ).normalize(); _ik.N.set(spec.N[0] * sg, spec.N[1], spec.N[2]).applyQuaternion(hipsQ).normalize(); _ik.Fm = 0; }
     const pole = _ik.pole;
     if (spec.elbow) { const e = spec.elbow; pole.set(e[0] * halfW, e[1] * torso, e[2] * depth).applyQuaternion(chestQ).add(chestP).sub(S).normalize(); }
     else pole.set(spec.pole[0], spec.pole[1], spec.pole[2]).applyQuaternion(chestQ).normalize();
@@ -708,8 +674,8 @@ export class Character {
     put(ua, qua); put(la, qla);
     const sol = (this._armSol ||= { left: { S: new THREE.Vector3(), E: new THREE.Vector3(), W: new THREE.Vector3() }, right: { S: new THREE.Vector3(), E: new THREE.Vector3(), W: new THREE.Vector3() } })[side];
     sol.S.copy(S); sol.E.copy(E); sol.W.copy(Hd);
-    if (spec.F || spec.onArm) { // hand orientation from a finger direction and a palm normal (T-pose: fingers ±X, palm -Y)
-      if (_ik.Fm && !spec.waist && !spec.onArm) _ik.F.lerp(f, _ik.Fm).normalize(); // keep the wrist from kinking: fingers partly follow the forearm
+    if (spec.F || spec.onArm || spec.onLeg) { // hand orientation from a finger direction and a palm normal (T-pose: fingers ±X, palm -Y)
+      if (_ik.Fm && !spec.waist && !spec.onArm && !spec.onLeg) _ik.F.lerp(f, _ik.Fm).normalize(); // keep the wrist from kinking: fingers partly follow the forearm
       const X = _ik.x.copy(_ik.F).multiplyScalar(sg), Y = _ik.y.copy(_ik.N).negate(); Y.addScaledVector(_ik.F, -Y.dot(_ik.F)).normalize();
       const Z = _ik.z.crossVectors(X, Y); _ik.m.makeBasis(X, Y, Z);
       put(hd, _ik.a.copy(Rla).invert().multiply(_ik.h.setFromRotationMatrix(_ik.m)));
@@ -729,7 +695,8 @@ export class Character {
 
     // ---------- locomotion ----------
     // turning on the spot still shuffles the feet a little
-    const want = Math.max(this.speed, Math.min(0.9 * k, Math.abs(this.turnRate) * 0.12 * k));
+    const mv = this.mover, G = mv ? this._travel(dt) : null;
+    const want = mv ? G.sp : Math.max(this.speed, Math.min(0.9 * k, Math.abs(this.turnRate) * 0.12 * k));
     this.animSpeed = damp(this.animSpeed, want, 9, dt);
     const sp = this.animSpeed;
     const ss = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -741,13 +708,13 @@ export class Character {
     const moving = [[A.walk, wMove * (1 - wJog), this.cfg.walkStride ?? 1.4], [A.jog, wMove * wJog * (1 - wSprint), 1.0], [A.sprint, wMove * wJog * wSprint, 1.0]];
     // shared phase so the feet stay in step while blending between gaits
     let cps = 0, wsum = 0;
-    for (const [name, w, mult] of moving) {
+    if (!mv) for (const [name, w, mult] of moving) {
       if (w <= 0) continue; const c = R.clip(name);
       cps += w * sp / Math.max(0.1, c.speed * this.legLen * c.dur * mult); wsum += w;
     }
     const prevPhase = this.phase;
     if (wsum > 0) this.phase = (this.phase + (cps / wsum) * dt) % 1;
-    if (this.grounded && this.speed > 0.4 && wsum > 0) {
+    if (!mv && this.grounded && this.speed > 0.4 && wsum > 0) {
       const a0 = prevPhase, a1 = this.phase;
       const crossed = (x) => (a1 >= a0 ? a0 < x && a1 >= x : a0 < x || a1 >= x);
       if (crossed(0.02) || crossed(0.52)) this.onFootstep?.(this, this.speed);
@@ -755,9 +722,10 @@ export class Character {
 
     // idle (+ talking / fidgets)
     const base = P.base;
-    R.sample(A.idle, t, base);
-    this._armHang(base, this.cfg.armHang); this._kneeEase(base, this.cfg.kneeEase?.[0]);
-    if (this.cfg.idleLegs) { // stand square: the mocap idle has one foot forward (reads as a boxing stance)
+    R.sample(A.idle, mv ? 0 : t, base);
+    if (mv) { mv.update(dt, G); mv.write(base); this._tuck(base, this.cfg.tuck); P.live.copy(base); }
+    else { this._armHang(base, this.cfg.armHang); this._kneeEase(base, this.cfg.kneeEase?.[0]); }
+    if (!mv && this.cfg.idleLegs) { // stand square: the mocap idle has one foot forward (reads as a boxing stance)
       const R2 = this.rig;
       for (const b of ['leftUpperLeg', 'rightUpperLeg', 'leftLowerLeg', 'rightLowerLeg', 'leftFoot', 'rightFoot']) {
         const i = R2.index.get(b); if (i === undefined) continue; const j = i * 4;
@@ -765,7 +733,7 @@ export class Character {
         base.q[j] = _ac.t4.x; base.q[j + 1] = _ac.t4.y; base.q[j + 2] = _ac.t4.z; base.q[j + 3] = _ac.t4.w;
       }
     }
-    if (this.cfg.stance) { // feet about hip-width apart when standing
+    if (!mv && this.cfg.stance) { // feet about hip-width apart when standing
       this._rotBone(base, 'leftUpperLeg', 0, 0, -this.cfg.stance); this._rotBone(base, 'rightUpperLeg', 0, 0, this.cfg.stance);
       this._rotBone(base, 'leftFoot', 0, 0, this.cfg.stance); this._rotBone(base, 'rightFoot', 0, 0, -this.cfg.stance);
     }
@@ -842,7 +810,7 @@ export class Character {
     layerPose(this.pose, this.poseT, this.poseW * (1 - W * 0.9));
 
     // walk / jog / sprint
-    if (W > 0.001) {
+    if (W > 0.001 && !this.mover) {
       const mv = P.b; let first = true, acc = 0;
       for (const [name, w] of moving) {
         if (w <= 0.001) continue; const c = R.clip(name);
@@ -873,19 +841,25 @@ export class Character {
 
     // ---------- additive procedural layer ----------
     // lean into turns and accelerate/brake with the upper body
-    this.lean = damp(this.lean, clamp(this.turnRate * this.speed * 0.045, -0.32, 0.32) * (1 - air), 5, dt);
-    this.pitchLean = damp(this.pitchLean, clamp(this.accel * 0.025, -0.15, 0.18) * W, 4, dt);
-    this._rotBone(base, 'hips', this.pitchLean * 0.5, 0, -this.lean);
-    this._rotBone(base, 'spine', this.pitchLean * 0.5, 0, this.lean * 0.35);
+    let shX = 0, shZ = 0;
+    if (mv) { // the whole body tips about its feet: into a bend, into a start, back against a stop
+      const lc = this.cfg.lean ?? 1; this.lean = damp(this.lean, clamp(Math.atan(G.w * G.sp / 9.8) * 0.42, -0.24, 0.24) * (1 - air) * lc, 7, dt); this.pitchLean = damp(this.pitchLean, clamp(Math.atan(G.af / 9.8) * (G.af > 0 ? 0.3 : 0.12), -0.06, 0.16) * (1 - air) * lc, 8, dt);
+      this._rotBone(base, 'hips', this.pitchLean, 0, -this.lean); this._rotBone(base, 'spine', -this.pitchLean * 0.25, 0, this.lean * 0.3); shX = Math.sin(this.lean) * 0.85; shZ = Math.sin(this.pitchLean) * 0.85;
+    } else {
+      this.lean = damp(this.lean, clamp(this.turnRate * this.speed * 0.045, -0.32, 0.32) * (1 - air), 5, dt);
+      this.pitchLean = damp(this.pitchLean, clamp(this.accel * 0.025, -0.15, 0.18) * W, 4, dt);
+      this._rotBone(base, 'hips', this.pitchLean * 0.5, 0, -this.lean);
+      this._rotBone(base, 'spine', this.pitchLean * 0.5, 0, this.lean * 0.35);
+    }
     // talking head bob
     if (this.talking) { this.talkPhase += dt; this._rotBone(base, 'head', Math.sin(this.talkPhase * 5.3) * 0.03, Math.sin(this.talkPhase * 2.1) * 0.04, 0, false); }
-    if (this.cfg.upright && sitW < 0.99) { // big-headed cartoon bodies: stand a little taller so the head mass sits over the hips
+    if (this.cfg.upright && sitW < 0.99 && !mv) { // big-headed cartoon bodies: stand a little taller so the head mass sits over the hips
       const [ui, um] = Array.isArray(this.cfg.upright) ? this.cfg.upright : [this.cfg.upright, this.cfg.upright];
       const u = (ui + (um - ui) * Math.min(1, sp / 1.2)) * (1 - 0.4 * Math.min(1, Math.max(0, sp - 1.2) / 3)) * (1 - Math.min(1, sitW));
       this._rotBone(base, 'spine', -u * 0.45, 0, 0); this._rotBone(base, 'chest', -u * 0.35, 0, 0);
     }
     // keep the head carried over the shoulders the way a person does (no turtle neck): measure the chain's pitch and correct neck/head
-    if (this.cfg.headLevel) this._levelHead(base, this.cfg.headLevel, sp, sitW);
+    if (this.cfg.headLevel && !(mv && this.cfg.rawHead)) this._levelHead(base, this.cfg.headLevel, sp, sitW);
     // head look-at
     let yaw = 0, pitch = 0;
     if (this.lookTarget) {
@@ -896,7 +870,10 @@ export class Character {
       yaw = clamp(Math.atan2(_v3.x, _v3.z), -1.1, 1.1);
       pitch = clamp(-Math.atan2(_v3.y, Math.hypot(_v3.x, _v3.z)), -0.5, 0.6);
       if (Math.abs(Math.atan2(_v3.x, _v3.z)) > 2.2) { yaw = 0; pitch = 0; }
-    } else if (camera) { camera.getWorldPosition(_v1); this._lookObj.position.copy(_v1); }
+    } else {
+      if (camera) { camera.getWorldPosition(_v1); this._lookObj.position.copy(_v1); }
+      if (mv && G.sp > 0.3) yaw = clamp(Math.atan2(Math.sin(G.dir - G.yaw), Math.cos(G.dir - G.yaw)) * 0.6 + G.w * 0.09, -0.7, 0.7); // the eyes go first into a turn
+    }
     this.headYaw = damp(this.headYaw, yaw, 5, dt); this.headPitch = damp(this.headPitch, pitch, 5, dt);
     this._rotBone(base, 'neck', this.headPitch * 0.4, this.headYaw * 0.4, 0);
     this._rotBone(base, 'head', this.headPitch * 0.6, this.headYaw * 0.6, 0);
@@ -910,11 +887,20 @@ export class Character {
     let hipsY = hr.y + hy * H;
     // feet planted: the pelvis height comes from the legs' own pose (lowest foot/toe/knee on the ground), not the
     // mocap actor's proportions, so short cartoon legs neither float, sink nor crouch
-    const gw = (this.cfg.groundSnap ? 1 : 0) * (1 - air) * (1 - Math.min(1, sitW)) * (this.grounded ? 1 : 0);
+    const gw = (this.cfg.groundSnap && !mv ? 1 : 0) * (1 - air) * (1 - Math.min(1, sitW)) * (this.grounded ? 1 : 0);
     if (gw > 0.001) hipsY = lerp(hipsY, this._groundHipsY(base), gw);
-    B.hips.position.set(hr.x + base.h[0] * H, hipsY, hr.z + base.h[2] * H);
+    const m0 = this.isVRM0 ? -1 : 1; B.hips.position.set(hr.x + (base.h[0] + shX * m0) * H, hipsY, hr.z + (base.h[2] + shZ * m0) * H);
+    if (mv) { // plant the feet
+      const F = this.feet, act = this.action && !(ACTIONS[this.action]?.upper), posed = (this.pose && this.poseW > 0.4 && this._legsOf(this.pose)) || (this.prevPose && this.prevPoseW > 0.6 && this._legsOf(this.prevPose)) || act;
+      const g0 = Character.groundAt, r0 = this.root.position, on = g0 && this.root.parent?.isScene && Math.abs(g0(r0.x, r0.z, r0.y) - r0.y) < 0.12; const sp1 = Math.max(G.sp, 1e-3), ca = Math.cos(G.yaw), sa = Math.sin(G.yaw);
+      const O = (this._fo ||= { dir: { x: 0, z: 1 }, contact: [1, 1], ground: null }); if (G.sp > 0.25) { O.dir.x = (ca * G.vx - sa * G.vz) / sp1; O.dir.z = (sa * G.vx + ca * G.vz) / sp1; } O.ground = on ? (this._gfn ||= (x, z) => Character.groundAt(x, z, this.root.position.y)) : null;
+      O.contact[0] = posed ? 1 : mv.contact[0]; O.contact[1] = posed ? 1 : mv.contact[1]; O.byHeight = !!posed; O.moving = G.sp > 0.12 * k; O.stride = mv.stride; O.until = posed ? null : mv.until; O.since = mv.since; O.bob = posed ? 0 : mv.bob; O.ahead = posed ? null : mv.ahead; O.lift = posed ? null : mv.lift; O.air = !this.grounded || air > 0.5; O.w = (1 - Math.min(1, sitW)) * (this.root.parent ? 1 : 0) * (this.noFeet ? 0 : 1);
+      F.solve(base, B.hips.position, dt, O);
+      for (const f of F.side) if (f.landed) { f.landed = false; if (this.grounded && G.sp > 0.35 * k) this.onFootstep?.(this, G.sp); }
+    }
     // no arm through the body (or the table): measured trunk volumes push elbows/hands back out to the surface
-    this._armClear(base, B.hips.position);
+    if (this.drive && this.cfg.shoulderRhythm !== 0) this._shoulderRhythm(base, this.cfg.shoulderRhythm);
+    if (this.bodyMap?.ready) this.bodyMap.clear(base, B.hips.position, dt, this.handFloor != null ? (this.handFloor - this.root.position.y) / this.scale : null, this.cfg.thighClear ?? 1);
 
     // ---------- write bones ----------
     const q = base.q, names = Character.lib.bones;
@@ -943,7 +929,7 @@ export class Character {
       em.setValue('aa', this._mouth);
       em.setValue('oh', this.talking ? this._mouth * 0.4 * (0.5 + 0.5 * Math.sin(this.talkPhase * 4)) : 0);
     }
-    this.vrm.update(dt);
+    this.vrm.update(dt); this.drive?.();
     // a seat that belongs to this pose (e.g. Max's camp stool) is kept centred under the pelvis
     const sp2 = this.seatProp;
     if (sp2 && sitW > 0.5) {
@@ -1004,7 +990,7 @@ export class Character {
   boneWorld(name, out = new THREE.Vector3()) { return this.bones[name].getWorldPosition(out); }
 }
 
-const _ik = { HQ: new THREE.Quaternion(), q: new THREE.Quaternion(), Q: new THREE.Quaternion(), CQ: new THREE.Quaternion(), PQ: new THREE.Quaternion(), Rua: new THREE.Quaternion(), Rla: new THREE.Quaternion(), a: new THREE.Quaternion(), b: new THREE.Quaternion(), c: new THREE.Quaternion(), h: new THREE.Quaternion(), m: new THREE.Matrix4() };
+const _ik = { TQ: new THREE.Quaternion(), HQ: new THREE.Quaternion(), q: new THREE.Quaternion(), Q: new THREE.Quaternion(), CQ: new THREE.Quaternion(), PQ: new THREE.Quaternion(), Rua: new THREE.Quaternion(), Rla: new THREE.Quaternion(), a: new THREE.Quaternion(), b: new THREE.Quaternion(), c: new THREE.Quaternion(), h: new THREE.Quaternion(), m: new THREE.Matrix4() };
 for (const k of ['P', 'C', 't', 'S', 'T', 'pole', 'd', 'pp', 'E', 'u', 'Hd', 'f', 'x', 'y', 'z', 'HP', 'cw', 'F', 'N']) _ik[k] = new THREE.Vector3();
 const _ac = {};
 for (const k of ['Q', 'PQ', 'Rua', 'Rla', 'Rh', 'Rw', 'nq', 't4']) _ac[k] = new THREE.Quaternion();
@@ -1027,6 +1013,7 @@ const fingers = (p, i, d, spread = [0.06, 0, -0.06, -0.12], extra = [0, 0, 0.05,
   });
   return o;
 };
+const KEYS = { ...fingers(0.36, 0.62, 0.32, [0.06, 0.02, -0.03, -0.08], [0, 0, 0, 0]), ThumbMetacarpal: [0.2, -0.1, 0], ThumbProximal: [0, 0, -0.15], ThumbDistal: [0, 0, -0.2] };
 const HAND_SHAPES = {
   // on the hip: fingers together, wrapped round the back of the waist; thumb opened a little, resting forward
   hip: { ...fingers(0.3, 0.32, 0.18, [0.04, 0, -0.04, -0.08], [0, 0.03, 0.07, 0.12]), ThumbMetacarpal: [0, -0.45, 0], ThumbProximal: [0, 0, -0.08], ThumbDistal: [0, 0, -0.1] },
@@ -1036,6 +1023,10 @@ const HAND_SHAPES = {
   tuck: { ...fingers(0.3, 0.35, 0.2), ThumbMetacarpal: [0.25, -0.2, 0], ThumbProximal: [0, 0, -0.15], ThumbDistal: [0, 0, -0.15] },
   // closed round a stick or handle, thumb wrapped over the fingers
   grip: { ...fingers(1.1, 1.2, 0.8, [0.03, 0, -0.03, -0.06], [0, 0.04, 0.08, 0.12]), ThumbMetacarpal: [0.45, 0.3, -0.15], ThumbProximal: [0, 0, -0.32], ThumbDistal: [0, 0, -0.22] },
+  // relaxed on a knee, the fingers following its curve
+  drape: { ...fingers(0.32, 0.38, 0.22, [0.05, 0.01, -0.03, -0.07], [0, 0.02, 0.05, 0.09]), ThumbMetacarpal: [0.12, -0.22, 0], ThumbProximal: [0, 0, -0.1], ThumbDistal: [0, 0, -0.12] },
+  // on a keyboard: curved fingers, each dropping onto its key in its own time
+  keys: (t, side) => { const s = side === 'left' ? 0 : 7, o = KEYS; ['Index', 'Middle', 'Ring', 'Little'].forEach((f, i) => { const w = 7.3 + i * 1.37 + s * 0.21, k = Math.max(0, Math.sin(t * w + i * 2.1 + s) * Math.sin(t * 0.9 + i + s)) ** 3, lift = 0.1 * Math.sin(t * 1.7 + i + s); o[f + 'Proximal'][2] = -(0.36 + 0.26 * k - lift); o[f + 'Intermediate'][2] = -(0.62 - 0.12 * k); o[f + 'Distal'][2] = -0.32; }); return o; },
   // open, flat palm (a slap)
   flat: { ...fingers(0.08, 0.1, 0.05), ThumbMetacarpal: [0.15, -0.25, 0], ThumbProximal: [0, 0, -0.05], ThumbDistal: [0, 0, -0.05] },
   // fingers crossed behind the back: middle finger over the back of the index, ring and little curled, thumb on them
@@ -1052,7 +1043,7 @@ const CROSS_IK = {
 // seated, holding a roasting stick out over the fire: fist in front of the knee, elbow out and resting low
 const STICK_IK = { held: true, at: [-1.25, -0.72, 2.6], elbow: [-1.7, -0.8, -0.1], shoulder: 0.06 };
 // seated, the free hand resting on top of the knee: palm down, fingers draped forward over the kneecap
-const KNEE_IK = { at: [1.05, -0.86, 2.35], elbow: [1.8, -0.6, 0.2], F: [0.1, -0.55, 1], N: [0, -1, 0.35], shoulder: 0.06 };
+const KNEE_IK = { at: [1.05, -0.86, 2.35], onLeg: { t: 0.93, out: 0.05, over: 0.62, turn: 0.1, reach: 0.5 }, elbow: [1.8, -0.75, -0.1], F: [0.1, -0.55, 1], N: [0, -1, 0.35], shoulder: 0.03 };
 const POSES = {
   crossArms: { clip: 'Idle_FoldArms_Loop', ik: CROSS_IK, hands: { left: 'tuck', right: 'wrap' } },
   bored: { clip: 'Idle_FoldArms_Loop', ik: CROSS_IK, hands: { left: 'tuck', right: 'wrap' }, proc: () => ({ head: [0.1, 0.2, 0.08] }) },
@@ -1096,12 +1087,12 @@ const POSES = {
       leftUpperLeg: [-0.42, 0.3, 0.12], leftLowerLeg: [0.55 + b * 2, 0, 0], leftFoot: [-0.12, 0.25, 0],
       rightUpperLeg: [0.12, 0.35, -0.16], rightLowerLeg: [0.5 + b * 2, 0, 0], rightFoot: [-0.35, 0.3, 0] }; } },
   // typing: hands on the laptop keys (world targets set by the scene), head and shoulders still move
-  type: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true,
-    ik: { left: { world: 'left', pole: [0.7, -1, -0.5], hand: [-1.4, -0.5, 0], bob: [0.012, 13, 0] }, right: { world: 'right', pole: [-0.7, -1, -0.5], hand: [-1.4, -0.5, 0], bob: [0.012, 11, 1] } },
+  type: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true, hands: { left: 'keys', right: 'keys' },
+    ik: { left: { world: 'left', pole: [0.75, -1, -0.6], F: [-0.22, -0.16, 1], N: [0.08, -1, -0.1], shoulder: 0.02 }, right: { world: 'right', pole: [-0.75, -1, -0.6], F: [-0.22, -0.16, 1], N: [0.08, -1, -0.1], shoulder: 0.02 } },
     proc: (t) => ({ spine: [0.1, 0, 0], head: [0.2, Math.sin(t * 0.6) * 0.08, 0] }),
     vary: [{ clip: 'Sitting_Idle_Loop', dur: 4 }, { clip: 'Sitting_Talking_Loop', dur: 4.5 }] },
   // Grandpa Max at the campfire: sitting on a camp stool roasting sausages on a stick, all motion capture.
-  cook: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true, gap: [3, 7], ik: { right: STICK_IK, left: KNEE_IK }, vary: [
+  cook: { clip: 'Sitting_Idle_Loop', sit: true, keepArms: true, gap: [3, 7], hands: { left: 'drape' }, ik: { right: STICK_IK, left: KNEE_IK }, vary: [
     { clip: 'Sitting_Talking_Loop', dur: 5.5, w: 2 },                                     // chats / hums to himself
     { clip: 'Sitting_Idle_Loop', dur: 5, w: 2, proc: (t) => { const k = Math.sin(Math.min(1, t / 5) * Math.PI); // leans in to check the sausages
       return { spine: [0.22 * k, 0, 0], chest: [0.1 * k, 0, 0], head: [0.18 * k, 0, 0] }; } },
@@ -1109,7 +1100,7 @@ const POSES = {
     { clip: 'Sitting_Idle_Loop', dur: 4, w: 1.2, proc: (t) => ({ neck: [0, Math.sin(t * 1.1) * 0.3, 0], head: [-0.05, Math.sin(t * 1.1) * 0.35, 0] }) }, // looks around the camp
   ] },
   // seated, mid-conversation
-  campTalk: { clip: 'Sitting_Talking_Loop', sit: true, keepArms: true, ik: { right: STICK_IK, left: KNEE_IK }, gap: [2, 5], vary: [{ clip: 'Sitting_Idle_Loop', dur: 2.5 }, { clip: 'Sitting_Talking_Loop', start: 3.1, dur: 3.5 }] },
+  campTalk: { clip: 'Sitting_Talking_Loop', sit: true, keepArms: true, hands: { left: 'drape' }, ik: { right: STICK_IK, left: KNEE_IK }, gap: [2, 5], vary: [{ clip: 'Sitting_Idle_Loop', dur: 2.5 }, { clip: 'Sitting_Talking_Loop', start: 3.1, dur: 3.5 }] },
   hero: { clip: 'Spell_Simple_Idle_Loop' },
   // drawing fire in: both arms out towards the flames, palms open, leaning back against the pull, trembling
   absorb: { clip: 'Idle_Loop', proc: (t) => { const q = Math.sin(t * 31) * 0.025 + Math.sin(t * 17) * 0.02; return {

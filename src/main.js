@@ -13,6 +13,7 @@ import { Particles } from './fx/particles.js';
 import { Character } from './characters/character.js';
 import { CAST } from './characters/cast.js';
 import { AnimLibrary } from './characters/anim.js';
+import { MoveSet } from './characters/motion.js';
 import { Omnitrix, makeHoloTexture } from './characters/omnitrix.js';
 import { makeHeatblast, lavaUniforms } from './characters/heatblast.js';
 import { Pod } from './world/pod.js';
@@ -141,14 +142,17 @@ async function load() {
   await world.build(setProgress);
   world.forestSet = new Set(scene.children); // what Chapter 3's city hides
   setProgress('Waking up Ben, Gwen and Grandpa Max…');
-  const [benV, gwenV, maxV, hbV, animLib] = await Promise.all([
+  const [benV, gwenV, maxV, hbV, animLib, moves] = await Promise.all([
     assets.vrm(CAST.ben.file), assets.vrm(CAST.gwen.file), assets.vrm(CAST.max.file), assets.vrm('heatblast.vrm'), AnimLibrary.load(),
+    Promise.all([CAST.ben, CAST.gwen, CAST.max].map((d) => MoveSet.load(d.motion))),
   ]);
   Character.lib = animLib;
+  Character.groundAt = (x, z, y) => Math.max(world.terrain.heightAt(x, z, y), world.collision.groundAt(x, z, y)); // where their feet can stand
   const ben = new Character(benV, CAST.ben.cfg);
   ben.vrm.scene.traverse((o) => { if (o.isMesh && o.name.startsWith('Omnitrix')) { ben.builtinWatch = o; o.visible = false; } });
   const gwen = new Character(gwenV, CAST.gwen.cfg);
   const max = new Character(maxV, CAST.max.cfg);
+  [ben, gwen, max].forEach((c, i) => c.useMotion(moves[i], [CAST.ben, CAST.gwen, CAST.max][i].move));
   const heatblast = makeHeatblast(hbV);
   fixFaces(gwen, max);
   for (const c of [ben, gwen, max, heatblast]) scene.add(c.root);

@@ -181,6 +181,14 @@ tot = Wm[sel].sum(1)
 Wm[sel] *= (1 - a[sel])[:, None]
 Wm[sel, bidx['head']] += a[sel] * tot
 
+def smooth(x): x = np.clip(x, 0, 1); return x * x * (3 - 2 * x)
+
+# the chin and lips hang below the head joint, in front of the neck: they belong to the skull, not to the neck
+fc = cfg.get('face')
+if fc:
+    f = smooth((SPv[:, 1] - fc['y'][0]) / (fc['y'][1] - fc['y'][0])) * smooth((SPv[:, 2] - fc['z'][0]) / (fc['z'][1] - fc['z'][0])) * headish
+    tot = Wm.sum(1); Wm *= (1 - f)[:, None]; Wm[:, bidx['head']] += f * tot
+
 # forearm twist: the lower arm's weight moves to the twist helper towards the wrist
 for s in ('left', 'right'):
     e, w = np.array(J[s + 'LowerArm']), np.array(J[s + 'Hand'])
@@ -237,6 +245,47 @@ for v in np.where(zone)[0]:
         new[lb] += lam[s][v] * lw
         new[bidx[s + 'UpperLegHalf']] += eta[s][v]
     Wm[v] = new
+
+# where one garment hangs over another (a shirt over trousers) its hem moves with what is under it
+for sm in cfg.get('seams', []):
+    from mathutils.kdtree import KDTree
+    under = np.where((spart == sm['under']) & (SPv[:, 1] > sm['y'][0] - 0.12 * H / 1.36))[0]; over = np.where((spart == sm['over']) & (SPv[:, 1] < sm['y'][1]) & (Wm[:, [bidx[b] for b in names if 'Arm' in b or 'Hand' in b or 'Proximal' in b or 'Intermediate' in b or 'Distal' in b or 'Thumb' in b]].sum(1) < 0.05 * Wm.sum(1)))[0]
+    kd = KDTree(len(under)); W0 = Wm / np.maximum(Wm.sum(1, keepdims=True), 1e-9)
+    for i, v in enumerate(under): kd.insert(Vector(SPv[v].tolist()), i)
+    kd.balance(); report['seam_' + sm['over']] = [len(over), len(under)]
+    for v in over:
+        hit = kd.find_n(Vector(SPv[v].tolist()), 4); w = np.array([1 / max(h[2], 1e-4) for h in hit]); w /= w.sum(); t = 1 - smooth((SPv[v, 1] - sm['y'][0]) / (sm['y'][1] - sm['y'][0]))
+        Wm[v] = W0[v] * (1 - t) + t * sum(wi * W0[under[h[1]]] for wi, h in zip(w, hit))
+
+# nothing above the waist follows a thigh
+legs_all = [i for i, b in enumerate(names) if 'Leg' in b or 'Foot' in b or 'Toes' in b]; lift = smooth((SPv[:, 1] - J['hips'][1]) / max(1e-6, J['spine'][1] - J['hips'][1])) * np.isin(spart, list(skin_parts))
+mv = Wm[:, legs_all] * lift[:, None]; Wm[:, legs_all] -= mv; Wm[:, bidx['hips']] += mv.sum(1)
+
+# nor does the upper half of a thigh follow the shin
+for s in ('left', 'right'):
+    a, k = np.array(J[s + 'UpperLeg']), np.array(J[s + 'LowerLeg']); t = (SPv - a) @ (k - a) / ((k - a) @ (k - a)); mv = Wm[:, bidx[s + 'LowerLeg']] * (1 - smooth((t - 0.55) / 0.3)); Wm[:, bidx[s + 'LowerLeg']] -= mv; Wm[:, bidx[s + 'UpperLeg']] += mv
+
+# vertices at the same place move together, and one that disagrees with all its neighbours follows them
+from mathutils.kdtree import KDTree
+kd = KDTree(len(SPv)); near = np.arange(len(SPv))
+for i, v in enumerate(SPv): kd.insert(Vector(v.tolist()), i)
+kd.balance()
+def root(i):
+    while near[i] != i: near[i] = near[near[i]]; i = near[i]
+    return i
+for i, v in enumerate(SPv):
+    for _, k, _ in kd.find_range(Vector(v.tolist()), 5e-4 * H):
+        a, b = root(i), root(k)
+        if a != b: near[max(a, b)] = min(a, b)
+_, weldix = np.unique([root(i) for i in range(len(SPv))], return_inverse=True); weldix = weldix.ravel(); nw = weldix.max() + 1
+Wm /= np.maximum(Wm.sum(1, keepdims=True), 1e-9); Wu = np.zeros((nw, Wm.shape[1])); np.add.at(Wu, weldix, Wm); Wu /= np.maximum(Wu.sum(1, keepdims=True), 1e-9)
+ed = np.array([e.vertices[:] for e in skin.data.edges]); ed = weldix[ed]; ed = np.unique(np.sort(ed[ed[:, 0] != ed[:, 1]], 1), axis=0); report['stray_vertices'] = 0
+for _ in range(4):
+    Nb = np.zeros_like(Wu); cnt = np.zeros(nw); np.add.at(Nb, ed[:, 0], Wu[ed[:, 1]]); np.add.at(Nb, ed[:, 1], Wu[ed[:, 0]]); np.add.at(cnt, ed[:, 0], 1); np.add.at(cnt, ed[:, 1], 1); Nb /= np.maximum(cnt, 1)[:, None]
+    bad = (np.abs(Wu - Nb).sum(1) / 2 > cfg.get('stray', 0.4)) & (cnt > 2)
+    if not bad.any(): break
+    report['stray_vertices'] += int(bad.sum()); Wu[bad] = Nb[bad]
+Wm = Wu[weldix].copy()
 
 # at most 4 influences, normalised
 def limit(W, k=4, eps=0.01):

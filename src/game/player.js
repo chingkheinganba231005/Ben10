@@ -6,7 +6,7 @@ import { emitHeatblastFlames, lavaUniforms } from '../characters/heatblast.js';
 
 // Per-form movement: walk/sprint speed (m/s), jump speed, acceleration, body radius, camera target height
 export const FORMS = {
-  ben: { walk: 2.35, sprint: 5.6, jump: 6.2, acc: 5.5, r: 0.32, cam: 1.36, turn: 11 },
+  ben: { walk: 2.5, sprint: 5.6, jump: 6.2, acc: 5.5, r: 0.32, cam: 1.36, turn: 9.5, foot: { up: 7, down: 6.5, grip: 12 } },
   heatblast: { walk: 5.6, sprint: 8.0, jump: 8.2, acc: 7, r: 0.32, cam: 1.75, turn: 13, aims: true },
   wildmutt: { walk: 5.6, sprint: 9.5, jump: 9.0, acc: 8, r: 0.55, cam: 1.5, turn: 12, lunge: 7, dist: 4.6, side: 0.7 },
   diamondhead: { walk: 3.4, sprint: 6.4, jump: 5.6, acc: 4.5, r: 0.48, cam: 2.2, turn: 9, aims: true, heavy: true, dist: 4.6, side: 0.8 },
@@ -15,6 +15,24 @@ export const FORMS = {
   fourarms: { walk: 3.6, sprint: 7.0, jump: 7.5, acc: 5, r: 0.6, cam: 2.9, turn: 9, heavy: true, dist: 7.8, side: 1.55 },
   stinkfly: { walk: 6.0, sprint: 13.0, jump: 0, acc: 4, r: 0.5, cam: 1.0, turn: 7, fly: true, aims: true, dist: 5.0 },
 };
+
+/**
+ * One tick of the on-foot movement model, with a runner's inertia: speed changes at a limited rate, the heading turns only
+ * as fast as the grip allows at this speed, and a hard reversal brakes first and then pivots. The same function moves the
+ * body and looks ahead (where will it be in half a second?), so the animation can prepare the next step.
+ * s: { x, z, yaw, v, w, a }   S.foot: { up, down: m/s², grip: sideways m/s² }
+ */
+export function steer(s, want, dir, S, dt) {
+  const F = S.foot, diff = want > 0.05 ? wrapAngle(dir - s.yaw) : 0, off = Math.abs(diff); let target = want;
+  if (off > 1.95 && s.v > 0.4 * S.walk) target = 0;                                                  // plant and pivot
+  else if (s.v < 0.35 * S.walk) target *= clamp(1.75 - off, 0.12, 1);                                // from standing: turn, then go
+  else target *= 1 - clamp((off - 0.5) / 1.8, 0, 0.5);                                               // ease off through a sharp turn
+  const dv = target - s.v, lim = dv > 0 ? F.up * (1 - 0.45 * clamp(s.v / S.sprint, 0, 1)) : F.down;
+  s.a += (clamp(dv * 9, -lim, lim) - s.a) * (1 - Math.exp(-20 * dt)); s.v = Math.max(0, s.v + s.a * dt); if (want < 0.05 && s.v < 0.03) { s.v = 0; s.a = 0; }
+  const wm = Math.min(S.turn, F.grip / Math.max(s.v, 0.5)); s.w += (clamp(diff * 8, -wm, wm) - s.w) * (1 - Math.exp(-13 * dt)); s.yaw += s.w * dt;
+  s.x += Math.sin(s.yaw) * s.v * dt; s.z += Math.cos(s.yaw) * s.v * dt; return s;
+}
+const AHEAD = [0.27, 0.5, 0.77];
 
 export class Player {
   constructor(forms, world, particles, audio) {
@@ -29,7 +47,7 @@ export class Player {
     this.onFireballHit = null;
     this.attackCooldown = 0;
     this.sprintToggle = false;
-    this.curSpeed = 0; this.yawRate = 0;
+    this.curSpeed = 0; this.yawRate = 0; this._st = { x: 0, z: 0, yaw: 0, v: 0, w: 0, a: 0 }; this._fut = {}; this._intent = { want: 0, dir: 0, path: [0, 1, 2].map(() => ({ x: 0, z: 0, yaw: 0 })) };
     const coreMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 2.4, 0.9) });
     this._coreGeo = new THREE.SphereGeometry(0.16, 12, 8); this._coreMat = coreMat;
     for (const c of Object.values(forms)) c.onFootstep = (ch, sp) => {
@@ -105,8 +123,13 @@ export class Player {
       const S = this.spec;
       const maxSp = sprint ? S.sprint : S.walk; // GTA-style: a natural walk by default, hold sprint to run
       let target = mag < 0.05 ? 0 : mag * (this.swim ? (sprint ? Math.max(2.7, S.sprint * 0.42) : Math.max(1.5, S.walk * 0.5)) : wade ? maxSp * 0.7 : maxSp);
-      // Turning has angular inertia: fast runners carve wide arcs, and a hard reversal brakes first.
-      if (mag > 0.05) {
+      const foot = !!S.foot && this.grounded && !this.swim;
+      if (foot) { // on foot: the runner's model, plus a look at the path ahead for the animation
+        const st = this._st, dir = mag > 0.05 ? Math.atan2(mv.x, mv.z) : this.yaw; st.x = st.z = 0; st.yaw = this.yaw; st.v = this.curSpeed; st.w = this.yawRate;
+        const v0 = st.v; steer(st, target, dir, S, dt); this.yaw = wrapAngle(st.yaw); this.curSpeed = st.v; this.yawRate = st.w; c.turnRate = st.w; c.accel = damp(c.accel || 0, (st.v - v0) / Math.max(dt, 1e-3), 6, dt);
+        const f = this._fut; Object.assign(f, st); f.x = f.z = 0; let tt = 0, k = 0; const it = this._intent; it.want = target; it.dir = dir;
+        while (k < 3) { const d = Math.min(1 / 30, AHEAD[k] - tt); steer(f, target, dir, S, d); tt += d; if (tt > AHEAD[k] - 1e-4) { const o = it.path[k++]; o.x = f.x; o.z = f.z; o.yaw = f.yaw; } } c.intent = it;
+      } else { this._st.a = 0; if (mag > 0.05) {
         const targetYaw = Math.atan2(mv.x, mv.z);
         const diff = wrapAngle(targetYaw - this.yaw);
         const maxRate = S.turn - clamp((this.curSpeed - 1.5) / 4, 0, 1) * 6.5 * (S.fast ? 0.6 : 1);
@@ -119,10 +142,10 @@ export class Player {
       const prevSp = this.curSpeed;
       const acc = this.swim ? 2.4 : !this.grounded ? 1.5 : target > this.curSpeed ? S.acc : 7.5;
       this.curSpeed = damp(this.curSpeed, target, acc, dt);
-      c.accel = damp(c.accel || 0, (this.curSpeed - prevSp) / Math.max(dt, 1e-3), 6, dt);
+      c.accel = damp(c.accel || 0, (this.curSpeed - prevSp) / Math.max(dt, 1e-3), 6, dt); }
       speed = this.curSpeed;
       const tv = _t.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(this.curSpeed);
-      const grip = this.swim ? 3.5 : this.grounded ? 14 : 2.5;
+      const grip = this.swim ? 3.5 : foot ? 40 : this.grounded ? 14 : 2.5;
       this.vel.x = damp(this.vel.x, tv.x, grip, dt); this.vel.z = damp(this.vel.z, tv.z, grip, dt);
       if (input.pressed('jump') && this.grounded && !S.fly) {
         this.vy = S.jump; this.grounded = false;
@@ -141,7 +164,7 @@ export class Player {
       }
     } else {
       this.vel.x = damp(this.vel.x, 0, 10, dt); this.vel.z = damp(this.vel.z, 0, 10, dt);
-      this.curSpeed = damp(this.curSpeed, 0, 10, dt); this.yawRate = 0; c.turnRate = 0; c.accel = 0;
+      this.curSpeed = damp(this.curSpeed, 0, 10, dt); this.yawRate = 0; c.turnRate = 0; c.accel = 0; this._st.a = 0;
     }
     c.fidgetsOn = this.controls && !!input;
     // gravity & ground (fliers: climb with jump held, and follow the camera's pitch while moving forward)

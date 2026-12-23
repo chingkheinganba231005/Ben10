@@ -30,6 +30,19 @@ const qmul = (a, i, b, j, o, k) => { // o[k] = a[i] * b[j] (x, y, z, w)
   o[k + 2] = aw * bz + ax * by - ay * bx + az * bw; o[k + 3] = aw * bw - ax * bx - ay * by - az * bz;
 };
 
+// Some motion-capture suits put the collarbones in the wrong place for a whole session (degrees up, degrees forward while
+// the arms hang): CMU's sit in a permanent shrug, one of Bandai's performers is pulled back. Clips from them get their
+// collarbones turned back to neutral; the arms keep their direction, only the shoulder under them moves.
+const SHRUG = { cmu: [21, 0], bandai2: [-4.5, -16] };
+const levels = {};
+function levelOf(src) {
+  if (levels[src] !== undefined) return levels[src]; const a = SHRUG[src]; if (!a) return (levels[src] = null);
+  const u = (a[0] * Math.PI) / 180, f = (a[1] * Math.PI) / 180, d = [Math.cos(u) * Math.cos(f), Math.sin(u), Math.cos(u) * Math.sin(f)];
+  return (levels[src] = [1, -1].map((x) => { // shortest turn taking (x d0, d1, d2) to (x, 0, 0)
+    const q = [0, d[2] * x, -d[1] * x, 1 + d[0]], n = Math.hypot(...q); return Float32Array.from(q, (v) => v / n);
+  }));
+}
+
 export class AnimLibrary {
   static async load(base = './assets/anim/') {
     const [h, buf] = await Promise.all([
@@ -158,6 +171,11 @@ export class AnimLibrary {
         else if (FINGER(this.bones[i])) qmul(D, p * 4, this.relaxed, i * 4, D, i * 4);
         else for (let k = 0; k < 4; k++) D[i * 4 + k] = D[p * 4 + k];
       }
+    }
+    const lv = levelOf(c.src);
+    if (lv) for (let k = 0; k < 2; k++) { // D' = chest * level * chest^-1 * D
+      const i = (this._sh ||= ['leftShoulder', 'rightShoulder'].map((b) => this.bones.indexOf(b)))[k], u = this.parentFull[i], t = (this._shT ||= new Float32Array(12)); if (i < 0 || u < 0) continue;
+      t[0] = -D[u * 4]; t[1] = -D[u * 4 + 1]; t[2] = -D[u * 4 + 2]; t[3] = D[u * 4 + 3]; qmul(t, 0, D, i * 4, t, 4); qmul(lv[k], 0, t, 4, t, 8); qmul(D, u * 4, t, 8, D, i * 4);
     }
     return D;
   }

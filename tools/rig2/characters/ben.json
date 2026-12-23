@@ -1,108 +1,350 @@
 {
-  "name": "Ben",
-  "source": "/tmp/claude-0/s/721293312308/scratchpad/rig/src_pack/Ben/Model.obj",
-  "source_zip": "public/assets/characters/ben_10_hero_time_3d_model_pack_download_by_cameroncarson_dhagmy9.zip",
-  "source_member": "Ben/Model.obj",
-  "height": 1.36,
-  "parts": {
-    "eye_left": {
-      "min_verts": 1000,
-      "box": [[0.01, 1.1, 0.0], [0.06, 1.2, 0.12]]
-    },
-    "eye_right": {
-      "min_verts": 1000,
-      "box": [[-0.06, 1.1, 0.0], [-0.01, 1.2, 0.12]]
-    },
-    "body": {
-      "min_verts": 5000,
-      "box": [[-0.1, 0.7, -0.2], [0.1, 0.9, 0.2]]
-    },
-    "legs": {
-      "min_verts": 1000,
-      "box": [[-0.1, 0.2, -0.2], [0.1, 0.45, 0.2]]
-    },
-    "feet": {
-      "min_verts": 500,
-      "box": [[-0.2, 0.0, -0.2], [0.2, 0.1, 0.2]]
-    },
-    "hair": {
-      "min_verts": 1000,
-      "max_verts": 1500,
-      "box": [[-0.15, 1.0, -0.2], [0.15, 1.4, 0.2]]
-    },
-    "hair_spikes": {
-      "max_verts": 150,
-      "box": [[-0.15, 1.25, -0.2], [0.15, 1.4, 0.2]]
-    },
-    "teeth_upper": {
-      "material": "white.png",
-      "box": [[-0.05, 1.08, -0.1], [0.05, 1.1, 0.2]]
-    },
-    "teeth_lower": {
-      "material": "white.png",
-      "box": [[-0.05, 1.06, -0.1], [0.05, 1.08, 0.2]]
-    },
-    "tongue": {
-      "material": "lingua.png"
-    },
-    "brows": {
-      "min_verts": 100,
-      "max_verts": 150,
-      "box": [[-0.1, 1.16, 0.0], [0.1, 1.19, 0.2]]
-    },
-    "lash_upper": {
-      "max_verts": 60,
-      "box": [[-0.1, 1.145, 0.0], [0.1, 1.165, 0.2]]
-    },
-    "lash_lower": {
-      "max_verts": 60,
-      "box": [[-0.1, 1.125, 0.0], [0.1, 1.142, 0.2]]
-    },
-    "omnitrix": {
-      "box": [[0.25, 0.6, -0.1], [0.42, 0.8, 0.1]]
-    }
+ "name": "Ben",
+ "source_zip": "public/assets/characters/ben_10_hero_time_3d_model_pack_download_by_cameroncarson_dhagmy9.zip",
+ "source_member": "Ben/Model.obj",
+ "height": 1.36,
+ "parts": {
+  "eye_left": {
+   "min_verts": 1000,
+   "box": [
+    [
+     0.01,
+     1.1,
+     0.0
+    ],
+    [
+     0.06,
+     1.2,
+     0.12
+    ]
+   ]
   },
-  "joints": {
-    "hips": [0, 0.585, 0.0],
-    "spine": [0, 0.68, -0.015],
-    "chest": [0, 0.79, -0.02],
-    "upperChest": [0, 0.885, -0.02],
-    "neck": [0, 0.99, -0.005],
-    "head": [0, 1.08, -0.005],
-    "headTop": [0, 1.36, 0],
-    "leftShoulder": [0.025, 0.965, 0.0],
-    "leftUpperArm": [0.145, 0.925, -0.045],
-    "leftLowerArm": [0.275, 0.805, -0.06],
-    "leftHand": [0.385, 0.675, -0.015],
-    "leftUpperLeg": [0.085, 0.565, 0.0],
-    "leftLowerLeg": [0.095, 0.32, 0.0],
-    "leftFoot": [0.105, 0.075, -0.04],
-    "leftToes": [0.11, 0.025, 0.06],
-    "leftToeTip": [0.11, 0.02, 0.14],
-    "jaw": [0, 1.12, 0.0],
-    "jawTip": [0, 1.055, 0.095]
+  "eye_right": {
+   "min_verts": 1000,
+   "box": [
+    [
+     -0.06,
+     1.1,
+     0.0
+    ],
+    [
+     -0.01,
+     1.2,
+     0.12
+    ]
+   ]
   },
-  "hand": {
-    "thumb_mcp_back": 0.3
+  "body": {
+   "min_verts": 5000,
+   "box": [
+    [
+     -0.1,
+     0.7,
+     -0.2
+    ],
+    [
+     0.1,
+     0.9,
+     0.2
+    ]
+   ]
   },
-  "skin_parts": ["body", "legs", "feet"],
-  "rigid": {
-    "hair": "head",
-    "hair_spikes": "head",
-    "eye_left": "leftEye",
-    "eye_right": "rightEye",
-    "teeth_upper": "head",
-    "teeth_lower": "jaw",
-    "tongue": "jaw",
-    "brows": "head",
-    "lash_upper": "head",
-    "lash_lower": "head",
-    "omnitrix": "leftLowerArmTwist"
+  "legs": {
+   "min_verts": 1000,
+   "box": [
+    [
+     -0.1,
+     0.2,
+     -0.2
+    ],
+    [
+     0.1,
+     0.45,
+     0.2
+    ]
+   ]
   },
-  "fit": {
-    "shoulder_from_top": 0.45,
-    "clavicle_x": 0.18,
-    "clavicle_neck": 0.67,
-    "clavicle_depth": 0.35
+  "feet": {
+   "min_verts": 500,
+   "box": [
+    [
+     -0.2,
+     0.0,
+     -0.2
+    ],
+    [
+     0.2,
+     0.1,
+     0.2
+    ]
+   ]
+  },
+  "hair": {
+   "min_verts": 1000,
+   "max_verts": 1500,
+   "box": [
+    [
+     -0.15,
+     1.0,
+     -0.2
+    ],
+    [
+     0.15,
+     1.4,
+     0.2
+    ]
+   ]
+  },
+  "hair_spikes": {
+   "max_verts": 150,
+   "box": [
+    [
+     -0.15,
+     1.25,
+     -0.2
+    ],
+    [
+     0.15,
+     1.4,
+     0.2
+    ]
+   ]
+  },
+  "teeth_upper": {
+   "material": "white.png",
+   "box": [
+    [
+     -0.05,
+     1.08,
+     -0.1
+    ],
+    [
+     0.05,
+     1.1,
+     0.2
+    ]
+   ]
+  },
+  "teeth_lower": {
+   "material": "white.png",
+   "box": [
+    [
+     -0.05,
+     1.06,
+     -0.1
+    ],
+    [
+     0.05,
+     1.08,
+     0.2
+    ]
+   ]
+  },
+  "tongue": {
+   "material": "lingua.png"
+  },
+  "brows": {
+   "min_verts": 100,
+   "max_verts": 150,
+   "box": [
+    [
+     -0.1,
+     1.16,
+     0.0
+    ],
+    [
+     0.1,
+     1.19,
+     0.2
+    ]
+   ]
+  },
+  "lash_upper": {
+   "max_verts": 60,
+   "box": [
+    [
+     -0.1,
+     1.145,
+     0.0
+    ],
+    [
+     0.1,
+     1.165,
+     0.2
+    ]
+   ]
+  },
+  "lash_lower": {
+   "max_verts": 60,
+   "box": [
+    [
+     -0.1,
+     1.125,
+     0.0
+    ],
+    [
+     0.1,
+     1.142,
+     0.2
+    ]
+   ]
+  },
+  "omnitrix": {
+   "box": [
+    [
+     0.25,
+     0.6,
+     -0.1
+    ],
+    [
+     0.42,
+     0.8,
+     0.1
+    ]
+   ]
   }
+ },
+ "joints": {
+  "hips": [
+   0,
+   0.585,
+   0.0
+  ],
+  "spine": [
+   0,
+   0.68,
+   -0.015
+  ],
+  "chest": [
+   0,
+   0.79,
+   -0.02
+  ],
+  "upperChest": [
+   0,
+   0.885,
+   -0.02
+  ],
+  "neck": [
+   0,
+   0.99,
+   -0.005
+  ],
+  "head": [
+   0,
+   1.08,
+   -0.005
+  ],
+  "headTop": [
+   0,
+   1.36,
+   0
+  ],
+  "leftShoulder": [
+   0.025,
+   0.965,
+   0.0
+  ],
+  "leftUpperArm": [
+   0.145,
+   0.925,
+   -0.045
+  ],
+  "leftLowerArm": [
+   0.275,
+   0.805,
+   -0.06
+  ],
+  "leftHand": [
+   0.385,
+   0.675,
+   -0.015
+  ],
+  "leftUpperLeg": [
+   0.085,
+   0.565,
+   0.0
+  ],
+  "leftLowerLeg": [
+   0.095,
+   0.32,
+   0.0
+  ],
+  "leftFoot": [
+   0.105,
+   0.075,
+   -0.04
+  ],
+  "leftToes": [
+   0.11,
+   0.025,
+   0.06
+  ],
+  "leftToeTip": [
+   0.11,
+   0.02,
+   0.14
+  ],
+  "jaw": [
+   0,
+   1.12,
+   0.0
+  ],
+  "jawTip": [
+   0,
+   1.055,
+   0.095
+  ]
+ },
+ "hand": {
+  "thumb_mcp_back": 0.3
+ },
+ "skin_parts": [
+  "body",
+  "legs",
+  "feet"
+ ],
+ "rigid": {
+  "hair": "head",
+  "hair_spikes": "head",
+  "eye_left": "leftEye",
+  "eye_right": "rightEye",
+  "teeth_upper": "head",
+  "teeth_lower": "jaw",
+  "tongue": "jaw",
+  "brows": "head",
+  "lash_upper": "head",
+  "lash_lower": "head",
+  "omnitrix": "leftLowerArmTwist"
+ },
+ "fit": {
+  "shoulder_from_top": 0.45,
+  "clavicle_x": 0.18,
+  "clavicle_neck": 0.67,
+  "clavicle_depth": 0.35
+ },
+ "look": "ben_tennyson.vrm",
+ "own": {
+  "omnitrix": "Omnitrix"
+ },
+ "face": {
+  "y": [
+   1.03,
+   1.055
+  ],
+  "z": [
+   0.012,
+   0.034
+  ]
+ },
+ "seams": [
+  {
+   "over": "body",
+   "under": "legs",
+   "y": [
+    0.6,
+    0.68
+   ]
+  }
+ ]
 }

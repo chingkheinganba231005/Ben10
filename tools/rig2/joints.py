@@ -337,6 +337,10 @@ def main(cfg_path, out_path):
         import bodyfit
         J, axes = bodyfit.fit(m, sel, J, cfg, report)
         report.pop('_points', None)
+    for k, v in cfg.get('pin', {}).items():  # joints set by hand (left side; null keeps the fitted coordinate), mirrored to the right
+        J[k] = np.array([J[k][i] if x is None else x for i, x in enumerate(v)], float)
+        if k.startswith('left'): J['right' + k[4:]] = J[k] * np.array([-1, 1, 1.0])
+        if k in axes: axes.pop(k); axes.pop('right' + k[4:], None)
     # centre joints in their limb cross-sections (older, per-joint rules)
     for k, rule in ({} if 'fit' in cfg else cfg.get('centre', {})).items():
         for side in ('left', 'right') if k.startswith('*') else ('',):
